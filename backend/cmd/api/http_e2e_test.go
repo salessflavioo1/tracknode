@@ -208,6 +208,24 @@ func TestAPIPontaAPonta(t *testing.T) {
 				t.Fatalf("depois da adulteração: %v", r)
 			}
 		})
+		t.Run("status da blockchain exige login e reflete o banco e a rede", func(t *testing.T) {
+			if status, _ := c.do("GET", "/api/v1/blockchain/status", "", nil); status != http.StatusUnauthorized {
+				t.Fatalf("sem token = %d, quero 401", status)
+			}
+			st := c.expect(http.StatusOK, "GET", "/api/v1/blockchain/status", auTok, nil) // o auditor também lê
+			if st["enabled"] != true || st["reachable"] != true || st["contractVerified"] != true || st["currentBlock"].(float64) != 42 {
+				t.Fatalf("rede no ar: %v", st)
+			}
+			if st["totalProofs"].(float64) != 1 || st["registeredProofs"].(float64) != 1 || st["pendingProofs"].(float64) != 0 {
+				t.Fatalf("contagens: %v", st)
+			}
+			chain.down = true
+			defer func() { chain.down = false }()
+			st = c.expect(http.StatusOK, "GET", "/api/v1/blockchain/status", opTok, nil)
+			if st["reachable"] != false || st["currentBlock"] != nil || st["totalProofs"].(float64) != 1 {
+				t.Fatalf("rede fora do ar deve continuar respondendo com o que o banco sabe: %v", st)
+			}
+		})
 		t.Run("verificação pública: id desconhecido ou lixo dá 404", func(t *testing.T) {
 			c.expect(http.StatusNotFound, "GET", "/api/v1/public/verifications/00000000-0000-4000-a000-000000000000", "", nil)
 			c.expect(http.StatusNotFound, "GET", "/api/v1/public/verifications/'%20OR%201=1--", "", nil)

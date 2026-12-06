@@ -11,6 +11,22 @@ import (
 	"time"
 )
 
+const countProofs = `-- name: CountProofs :one
+SELECT COUNT(*) AS total, COUNT(on_chain_tx_hash) AS on_chain FROM proofs
+`
+
+type CountProofsRow struct {
+	Total   int64
+	OnChain int64
+}
+
+func (q *Queries) CountProofs(ctx context.Context) (CountProofsRow, error) {
+	row := q.db.QueryRowContext(ctx, countProofs)
+	var i CountProofsRow
+	err := row.Scan(&i.Total, &i.OnChain)
+	return i, err
+}
+
 const getProof = `-- name: GetProof :one
 SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at FROM proofs WHERE event_id = ?
 `

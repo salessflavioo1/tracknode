@@ -3,6 +3,7 @@ package proof
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"time"
 )
 
@@ -14,6 +15,8 @@ type Repository interface {
 	FindByEventIDs(ctx context.Context, eventIDs []string) (map[string]Proof, error)
 	ListPendingOnChain(ctx context.Context, limit int) ([]Proof, error)
 	MarkOnChain(ctx context.Context, eventID, txHash string, at time.Time) error
+	// Count devolve o total de provas e quantas já têm o recibo on-chain.
+	Count(ctx context.Context) (total, onChain int64, err error)
 }
 
 // ChainRegistry é a porta para o contrato ProofRegistry. O adaptador
@@ -21,12 +24,22 @@ type Repository interface {
 type ChainRegistry interface {
 	Register(ctx context.Context, h Hash) (txHash string, err error)
 	Exists(ctx context.Context, h Hash) (bool, error)
+	// Inspect diz se a rede responde, se o contrato está lá e em que bloco ela está.
+	Inspect(ctx context.Context) (ChainInfo, error)
+}
+
+// ChainInfo é o retrato da blockchain naquele instante.
+type ChainInfo struct {
+	ContractVerified bool
+	CurrentBlock     uint64
 }
 
 type Service struct {
 	repo  Repository
 	chain ChainRegistry // nil = integração desligada: toda prova fica pendente
 	now   func() time.Time
+	// failures conta as tentativas de registro que falharam desde que o processo subiu (não é persistido).
+	failures atomic.Int64
 }
 
 func NewService(repo Repository, chain ChainRegistry) *Service {
@@ -73,6 +86,7 @@ func (s *Service) RetryPending(ctx context.Context, limit int) (int, error) {
 	for _, p := range pending {
 		tx, err := s.chain.Register(ctx, p.Hash)
 		if err != nil {
+			s.failures.Add(1)
 			return done, fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
 		}
 		if err := s.repo.MarkOnChain(ctx, p.EventID, tx, s.now()); err != nil {

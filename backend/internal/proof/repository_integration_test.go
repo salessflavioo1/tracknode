@@ -95,6 +95,18 @@ func TestRepositoryContrato(t *testing.T) {
 				t.Fatalf("lista vazia: %v %v", empty, err)
 			}
 		})
+		t.Run("contagem de provas e de recibos on-chain", func(t *testing.T) {
+			total, onChain, err := repo.Count(ctx)
+			if err != nil || total != 3 || onChain != 1 { // só a ids[0] foi marcada acima
+				t.Fatalf("total=%d onChain=%d err=%v, quero 3 e 1", total, onChain, err)
+			}
+			if err := repo.MarkOnChain(ctx, ids[1], "0xfeed", t0); err != nil {
+				t.Fatal(err)
+			}
+			if _, onChain, _ := repo.Count(ctx); onChain != 2 {
+				t.Fatalf("depois de marcar mais uma: %d", onChain)
+			}
+		})
 		t.Run("não encontrado", func(t *testing.T) {
 			if _, err := repo.FindByEventID(ctx, "nada"); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("erro = %v", err)

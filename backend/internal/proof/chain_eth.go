@@ -22,6 +22,7 @@ type EthBackend interface {
 // Este é o único arquivo do módulo que conhece go-ethereum.
 type EthRegistry struct {
 	backend  EthBackend
+	address  common.Address
 	contract *proofregistry.ProofRegistry
 	auth     *bind.TransactOpts
 }
@@ -31,7 +32,7 @@ func NewEthRegistry(backend EthBackend, address common.Address, auth *bind.Trans
 	if err != nil {
 		return nil, fmt.Errorf("ligar ao contrato ProofRegistry: %w", err)
 	}
-	return &EthRegistry{backend: backend, contract: c, auth: auth}, nil
+	return &EthRegistry{backend: backend, address: address, contract: c, auth: auth}, nil
 }
 
 // Register grava o hash e espera o bloco confirmar. É seguro repetir: se o hash já está
@@ -87,4 +88,18 @@ func (r *EthRegistry) findRegistration(ctx context.Context, h Hash) (string, boo
 		return "", false, fmt.Errorf("ler registro do hash: %w", err)
 	}
 	return "", false, errors.New("hash existe no contrato mas o evento de registro não foi encontrado")
+}
+
+// Inspect consulta o bloco atual e confere se há código de contrato no endereço configurado
+// (endereço errado ou rede trocada aparecem como contrato não verificado).
+func (r *EthRegistry) Inspect(ctx context.Context) (ChainInfo, error) {
+	header, err := r.backend.HeaderByNumber(ctx, nil)
+	if err != nil {
+		return ChainInfo{}, fmt.Errorf("ler o bloco atual: %w", err)
+	}
+	code, err := r.backend.CodeAt(ctx, r.address, nil)
+	if err != nil {
+		return ChainInfo{}, fmt.Errorf("ler o código do contrato: %w", err)
+	}
+	return ChainInfo{ContractVerified: len(code) > 0, CurrentBlock: header.Number.Uint64()}, nil
 }

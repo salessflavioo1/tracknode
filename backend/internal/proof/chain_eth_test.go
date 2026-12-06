@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient/simulated"
@@ -125,5 +126,29 @@ func TestServiceComContratoReal(t *testing.T) {
 	e.Location = "outro lugar"
 	if v, _ := svc.Verify(ctx, e); v.Seal != SealTampered {
 		t.Fatalf("dados alterados: %s", v.Seal)
+	}
+}
+
+func TestEthRegistryInspect(t *testing.T) {
+	reg, _ := newSimulatedRegistry(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	info, err := reg.Inspect(ctx)
+	if err != nil {
+		t.Fatalf("Inspect: %v", err)
+	}
+	if !info.ContractVerified || info.CurrentBlock == 0 {
+		t.Fatalf("contrato implantado deveria constar: %+v", info)
+	}
+
+	// o mesmo nó, mas um endereço sem contrato: a rede responde e o contrato não é verificado
+	wrong, err := NewEthRegistry(reg.backend, common.HexToAddress("0x000000000000000000000000000000000000dEaD"), reg.auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err = wrong.Inspect(ctx)
+	if err != nil || info.ContractVerified {
+		t.Fatalf("endereço sem contrato: %+v err=%v", info, err)
 	}
 }

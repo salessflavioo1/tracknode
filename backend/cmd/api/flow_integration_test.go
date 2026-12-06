@@ -27,6 +27,13 @@ func (c *memChain) Register(_ context.Context, h proof.Hash) (string, error) {
 	c.set[h] = true
 	return "0x" + h.Hex(), nil
 }
+func (c *memChain) Inspect(context.Context) (proof.ChainInfo, error) {
+	if c.down {
+		return proof.ChainInfo{}, errors.New("rpc fora do ar")
+	}
+	return proof.ChainInfo{ContractVerified: true, CurrentBlock: 42}, nil
+}
+
 func (c *memChain) Exists(_ context.Context, h proof.Hash) (bool, error) {
 	if c.down {
 		return false, errors.New("rpc fora do ar")

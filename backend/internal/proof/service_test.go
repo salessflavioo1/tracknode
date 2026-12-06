@@ -41,6 +41,17 @@ func (r *fakeRepo) FindByEventIDs(_ context.Context, ids []string) (map[string]P
 	return out, nil
 }
 
+func (r *fakeRepo) Count(context.Context) (int64, int64, error) {
+	var total, onChain int64
+	for _, p := range r.proofs {
+		total++
+		if p.OnChainTxHash != "" {
+			onChain++
+		}
+	}
+	return total, onChain, nil
+}
+
 func (r *fakeRepo) ListPendingOnChain(_ context.Context, limit int) ([]Proof, error) {
 	var out []Proof
 	for _, p := range r.proofs {
@@ -60,6 +71,8 @@ func (r *fakeRepo) MarkOnChain(_ context.Context, id, tx string, at time.Time) e
 
 type fakeChain struct {
 	down       bool
+	noContract bool // rede responde, mas não há contrato no endereço configurado
+	hang       bool // a rede não responde: só devolve quando o contexto expira
 	registered map[Hash]bool
 }
 
@@ -73,6 +86,17 @@ func (c *fakeChain) Register(_ context.Context, h Hash) (string, error) {
 	}
 	c.registered[h] = true
 	return "0xtx", nil
+}
+
+func (c *fakeChain) Inspect(ctx context.Context) (ChainInfo, error) {
+	if c.hang {
+		<-ctx.Done()
+		return ChainInfo{}, ctx.Err()
+	}
+	if c.down {
+		return ChainInfo{}, errChainDown
+	}
+	return ChainInfo{ContractVerified: !c.noContract, CurrentBlock: 7812450}, nil
 }
 
 func (c *fakeChain) Exists(_ context.Context, h Hash) (bool, error) {

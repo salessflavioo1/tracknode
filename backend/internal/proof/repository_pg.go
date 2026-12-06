@@ -99,6 +99,14 @@ func (r *PGRepository) ListPendingOnChain(ctx context.Context, limit int) ([]Pro
 	return out, nil
 }
 
+func (r *PGRepository) Count(ctx context.Context) (int64, int64, error) {
+	row, err := r.q(ctx).CountProofs(ctx)
+	if err != nil {
+		return 0, 0, fmt.Errorf("contar provas: %w", err)
+	}
+	return row.Total, row.OnChain, nil
+}
+
 // MarkOnChain só grava se a prova ainda estiver pendente: um segundo reenvio não troca o recibo.
 func (r *PGRepository) MarkOnChain(ctx context.Context, eventID, txHash string, at time.Time) error {
 	n, err := r.q(ctx).MarkProofOnChain(ctx, dbpg.MarkProofOnChainParams{

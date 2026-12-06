@@ -9,3 +9,6 @@ SELECT * FROM proofs WHERE on_chain_tx_hash IS NULL ORDER BY created_at, event_i
 
 -- name: MarkProofOnChain :execrows
 UPDATE proofs SET on_chain_tx_hash = $1, on_chain_at = $2 WHERE event_id = $3 AND on_chain_tx_hash IS NULL;
+
+-- name: CountProofs :one
+SELECT COUNT(*) AS total, COUNT(on_chain_tx_hash) AS on_chain FROM proofs;

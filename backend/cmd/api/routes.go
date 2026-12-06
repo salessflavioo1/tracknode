@@ -10,6 +10,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/event"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 	"github.com/salessflavioo1/tracknode/backend/internal/product"
+	"github.com/salessflavioo1/tracknode/backend/internal/proof"
 	"github.com/salessflavioo1/tracknode/backend/internal/verification"
 )
 
@@ -56,6 +57,7 @@ func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
 
 	product.NewHandler(a.products).Register(mux, read, write)
 	event.NewHandler(a.events).Register(mux, read, write)
+	proof.NewHandler(a.proofs).Register(mux, read)
 	verification.NewHandler(a.verify).Register(mux, publicGuard)
 
 	return httpx.Chain(mux,
