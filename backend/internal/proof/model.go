@@ -1,0 +1,72 @@
+package proof
+
+import (
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+)
+
+var (
+	ErrNotFound     = errors.New("prova não encontrada")
+	ErrConflict     = errors.New("já existe prova para o evento")
+	ErrInvalidEvent = errors.New("dados do evento inválidos para prova")
+)
+
+// Hash é o SHA-256 da serialização canônica de um evento.
+type Hash [32]byte
+
+func (h Hash) Hex() string { return hex.EncodeToString(h[:]) }
+
+func ParseHash(s string) (Hash, error) {
+	var h Hash
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		return h, fmt.Errorf("hash inválido: %w", err)
+	}
+	if len(b) != len(h) {
+		return h, fmt.Errorf("hash inválido: esperado %d bytes, recebido %d", len(h), len(b))
+	}
+	copy(h[:], b)
+	return h, nil
+}
+
+// EventData é a visão do evento que entra na prova. O módulo event
+// converte o seu modelo para este DTO na composição (cmd/api).
+// Coordenadas ficam em graus × 1e5 (inteiro) para a prova não depender de float.
+type EventData struct {
+	EventID     string
+	ProductID   string
+	Status      string
+	Location    string
+	Description string
+	OccurredAt  time.Time
+	LatitudeE5  *int64
+	LongitudeE5 *int64
+}
+
+// Proof é a prova gravada no banco. OnChainTxHash vazio significa prova pendente.
+type Proof struct {
+	EventID       string
+	Hash          Hash
+	CreatedAt     time.Time
+	OnChainTxHash string
+	OnChainAt     *time.Time
+}
+
+type Seal string
+
+const (
+	SealIntact   Seal = "INTACT"
+	SealPending  Seal = "PENDING"
+	SealTampered Seal = "TAMPERED"
+)
+
+// Verification é o resultado que alimenta o selo de integridade.
+type Verification struct {
+	EventID        string
+	Seal           Seal
+	LocalMatches   bool
+	OnChainChecked bool
+	OnChainMatches bool
+}

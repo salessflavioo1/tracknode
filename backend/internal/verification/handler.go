@@ -1,0 +1,101 @@
+package verification
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
+)
+
+type api interface {
+	Verify(ctx context.Context, productID string) (Report, error)
+}
+
+type Handler struct{ svc api }
+
+func NewHandler(svc api) *Handler { return &Handler{svc: svc} }
+
+// Register expõe a rota pública (sem autenticação): somente leitura, sem dados de usuários.
+// A guarda (ex.: limite por IP) vem de cmd/api.
+func (h *Handler) Register(mux *http.ServeMux, guard httpx.Middleware) {
+	mux.Handle("GET /api/v1/public/verifications/{productId}", guard(http.HandlerFunc(h.get)))
+}
+
+type reportJSON struct {
+	Product   productJSON   `json:"product"`
+	Seal      Seal          `json:"seal"`
+	CheckedAt string        `json:"checkedAt"`
+	Events    []eventReport `json:"events"`
+}
+
+type productJSON struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	SKU         string  `json:"sku"`
+	Origin      *string `json:"origin"`
+	LotCode     *string `json:"lotCode"`
+	Description *string `json:"description"`
+	Status      string  `json:"status"`
+}
+
+type eventReport struct {
+	ID             string   `json:"id"`
+	Status         string   `json:"status"`
+	Stage          string   `json:"stage"`
+	Location       *string  `json:"location"`
+	Description    *string  `json:"description"`
+	Timestamp      string   `json:"timestamp"`
+	Latitude       *float64 `json:"latitude"`
+	Longitude      *float64 `json:"longitude"`
+	ProofHash      string   `json:"proofHash"`
+	OnChainTxHash  *string  `json:"onChainTxHash"`
+	Seal           Seal     `json:"seal"`
+	LocalMatches   bool     `json:"localMatches"`
+	OnChainChecked bool     `json:"onChainChecked"`
+	OnChainMatches bool     `json:"onChainMatches"`
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("productId")
+	if _, err := uuid.Parse(id); err != nil { // evita consulta ao banco com lixo vindo de QR adulterado
+		httpx.Error(w, http.StatusNotFound, "not_found", ErrProductNotFound.Error())
+		return
+	}
+	rep, err := h.svc.Verify(r.Context(), id)
+	if errors.Is(err, ErrProductNotFound) {
+		httpx.Error(w, http.StatusNotFound, "not_found", ErrProductNotFound.Error())
+		return
+	}
+	if err != nil {
+		httpx.InternalError(w)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, toJSON(rep))
+}
+
+func toJSON(r Report) reportJSON {
+	out := reportJSON{
+		Product: productJSON{
+			ID: r.Product.ID, Name: r.Product.Name, SKU: r.Product.SKU, Origin: httpx.Ptr(r.Product.Origin),
+			LotCode: httpx.Ptr(r.Product.LotCode), Description: httpx.Ptr(r.Product.Description), Status: r.Product.Status,
+		},
+		Seal: r.Seal, CheckedAt: httpx.FormatTime(r.CheckedAt), Events: make([]eventReport, len(r.Events)),
+	}
+	for i, er := range r.Events {
+		e := er.Event
+		j := eventReport{
+			ID: e.ID, Status: e.Status, Stage: e.Stage, Location: httpx.Ptr(e.Location), Description: httpx.Ptr(e.Description),
+			Timestamp: httpx.FormatTime(e.OccurredAt), ProofHash: e.ProofHash, OnChainTxHash: httpx.Ptr(e.OnChainTxHash),
+			Seal: er.Check.Seal, LocalMatches: er.Check.LocalMatches, OnChainChecked: er.Check.OnChainChecked, OnChainMatches: er.Check.OnChainMatches,
+		}
+		if e.LatitudeE5 != nil && e.LongitudeE5 != nil {
+			lat, lon := float64(*e.LatitudeE5)/1e5, float64(*e.LongitudeE5)/1e5
+			j.Latitude, j.Longitude = &lat, &lon
+		}
+		out.Events[i] = j
+	}
+	return out
+}

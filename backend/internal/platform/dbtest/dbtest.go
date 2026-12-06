@@ -1,0 +1,129 @@
+// Package dbtest cria um banco isolado por teste em cada SGBD suportado. Os alvos vêm de
+// variáveis de ambiente (padrões = docker-compose.test.yml, "make db-up"); um alvo
+// inalcançável é pulado com t.Skip, nunca simulado.
+package dbtest
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+
+	"github.com/salessflavioo1/tracknode/backend/db"
+	pdb "github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+)
+
+type Target struct {
+	Name    string
+	Dialect pdb.Dialect
+	DSN     string
+}
+
+func Targets() []Target {
+	env := func(k, def string) string {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+		return def
+	}
+	return []Target{
+		{"postgres18", pdb.Postgres, env("TEST_DB_PG", "postgres://tracknode:tracknode@127.0.0.1:15432/tracknode?sslmode=disable")},
+		{"mysql8.0", pdb.MySQL, env("TEST_DB_MYSQL80", "root:tracknode@tcp(127.0.0.1:13380)/tracknode")},
+		{"mysql8.4", pdb.MySQL, env("TEST_DB_MYSQL84", "root:tracknode@tcp(127.0.0.1:13384)/tracknode")},
+		{"mariadb11.8", pdb.MySQL, env("TEST_DB_MARIADB118", "root:tracknode@tcp(127.0.0.1:13318)/tracknode")},
+	}
+}
+
+// Env é um banco migrado e vazio, descartado ao fim do teste.
+type Env struct {
+	Dialect pdb.Dialect
+	DB      *sql.DB
+	M       *pdb.Manager
+}
+
+// Each roda fn como subteste em cada SGBD disponível.
+func Each(t *testing.T, fn func(t *testing.T, e Env)) {
+	t.Helper()
+	for _, tg := range Targets() {
+		t.Run(tg.Name, func(t *testing.T) { fn(t, open(t, tg)) })
+	}
+}
+
+func open(t *testing.T, tg Target) Env {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	admin, err := pdb.Open(ctx, tg.Dialect, tg.DSN)
+	if err != nil {
+		t.Skipf("%s indisponível (rode 'make db-up'): %v", tg.Name, err)
+	}
+	name := "t_" + randHex(6)
+	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+		_ = admin.Close()
+		t.Fatalf("criar banco %s: %v", name, err)
+	}
+	conn, err := pdb.Open(ctx, tg.Dialect, withDB(t, tg, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = conn.Close()
+		_, _ = admin.Exec("DROP DATABASE " + name)
+		_ = admin.Close()
+	})
+	if err := pdb.Migrate(ctx, conn, tg.Dialect, db.Migrations); err != nil {
+		t.Fatalf("migrar %s: %v", tg.Name, err)
+	}
+	return Env{Dialect: tg.Dialect, DB: conn, M: pdb.NewManager(conn)}
+}
+
+func withDB(t *testing.T, tg Target, name string) string {
+	t.Helper()
+	if tg.Dialect == pdb.Postgres {
+		u, err := url.Parse(tg.DSN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.Path = "/" + name
+		return u.String()
+	}
+	cfg, err := mysql.ParseDSN(tg.DSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.DBName = name
+	return cfg.FormatDSN()
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Exec roda SQL portável ("?" vira $n no PostgreSQL) — usado só para semear dados de outros módulos.
+func (e Env) Exec(t *testing.T, q string, args ...any) {
+	t.Helper()
+	if _, err := e.DB.Exec(pdb.Rebind(e.Dialect, q), args...); err != nil {
+		t.Fatalf("semear: %v", err)
+	}
+}
+
+func (e Env) SeedProduct(t *testing.T, id, sku string) {
+	t.Helper()
+	now := time.Now().UTC()
+	e.Exec(t, `INSERT INTO products (id, name, sku, current_status, created_at, updated_at) VALUES (?, ?, ?, 'CREATED', ?, ?)`, id, "Produto "+sku, sku, now, now)
+}
+
+func (e Env) SeedEvent(t *testing.T, id, productID string) {
+	t.Helper()
+	now := time.Now().UTC()
+	e.Exec(t, `INSERT INTO events (id, product_id, status, stage, occurred_at, recorded_at, client_event_id, created_at) VALUES (?, ?, 'CREATED', 'ORIGIN', ?, ?, ?, ?)`, id, productID, now, now, id, now)
+}

@@ -1,0 +1,131 @@
+// Código derivado de repository_pg.go por scripts/derive-mysql-repos.sh. Não edite à mão.
+
+package proof
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	dbmysql "github.com/salessflavioo1/tracknode/backend/internal/platform/dbgen/mysql"
+)
+
+// MySQLRepository persiste provas no MySQL 8.0, MySQL LTS e MariaDB LTS (sqlc sobre database/sql).
+type MySQLRepository struct{ m *db.Manager }
+
+func NewMySQLRepository(m *db.Manager) *MySQLRepository { return &MySQLRepository{m: m} }
+
+func (r *MySQLRepository) q(ctx context.Context) *dbmysql.Queries {
+	return dbmysql.New(r.m.Executor(ctx))
+}
+
+func (r *MySQLRepository) Save(ctx context.Context, p Proof) error {
+	err := r.q(ctx).InsertProof(ctx, dbmysql.InsertProofParams{EventID: p.EventID, Hash: p.Hash.Hex(), CreatedAt: p.CreatedAt})
+	if db.IsUniqueViolation(err) {
+		return ErrConflict
+	}
+	if err != nil {
+		return fmt.Errorf("inserir prova: %w", err)
+	}
+	return nil
+}
+
+func (r *MySQLRepository) FindByEventID(ctx context.Context, eventID string) (Proof, error) {
+	row, err := r.q(ctx).GetProof(ctx, eventID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Proof{}, ErrNotFound
+	}
+	if err != nil {
+		return Proof{}, fmt.Errorf("ler prova: %w", err)
+	}
+	return toProofMySQL(row)
+}
+
+// FindByEventIDs busca várias provas de uma vez (em lotes). Eventos sem prova ficam fora do mapa.
+// O IN tem tamanho variável, então o SQL é escrito aqui em vez de gerado pelo sqlc.
+func (r *MySQLRepository) FindByEventIDs(ctx context.Context, ids []string) (map[string]Proof, error) {
+	out := make(map[string]Proof, len(ids))
+	for start := 0; start < len(ids); start += lookupChunk {
+		chunk := ids[start:min(start+lookupChunk, len(ids))]
+		query := db.Rebind(db.MySQL, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at FROM proofs WHERE event_id IN (`+
+			strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)`)
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		if err := r.scanProofs(ctx, query, args, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (r *MySQLRepository) scanProofs(ctx context.Context, query string, args []any, out map[string]Proof) error {
+	rows, err := r.m.Executor(ctx).QueryContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("buscar provas em lote: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row dbmysql.Proof
+		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt); err != nil {
+			return fmt.Errorf("ler prova em lote: %w", err)
+		}
+		p, err := toProofMySQL(row)
+		if err != nil {
+			return err
+		}
+		out[p.EventID] = p
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("percorrer provas em lote: %w", err)
+	}
+	return nil
+}
+
+func (r *MySQLRepository) ListPendingOnChain(ctx context.Context, limit int) ([]Proof, error) {
+	rows, err := r.q(ctx).ListPendingProofs(ctx, int32(limit))
+	if err != nil {
+		return nil, fmt.Errorf("listar provas pendentes: %w", err)
+	}
+	out := make([]Proof, 0, len(rows))
+	for _, row := range rows {
+		p, err := toProofMySQL(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// MarkOnChain só grava se a prova ainda estiver pendente: um segundo reenvio não troca o recibo.
+func (r *MySQLRepository) MarkOnChain(ctx context.Context, eventID, txHash string, at time.Time) error {
+	n, err := r.q(ctx).MarkProofOnChain(ctx, dbmysql.MarkProofOnChainParams{
+		OnChainTxHash: db.NullString(txHash), OnChainAt: db.NullTime(&at), EventID: eventID,
+	})
+	if err != nil {
+		return fmt.Errorf("marcar prova como registrada: %w", err)
+	}
+	if n == 0 {
+		if _, err := r.FindByEventID(ctx, eventID); err != nil {
+			return err // não existe
+		}
+	}
+	return nil
+}
+
+func toProofMySQL(row dbmysql.Proof) (Proof, error) {
+	h, err := ParseHash(row.Hash)
+	if err != nil {
+		return Proof{}, fmt.Errorf("hash gravado inválido no evento %s: %w", row.EventID, err)
+	}
+	return Proof{
+		EventID: row.EventID, Hash: h, CreatedAt: row.CreatedAt.UTC(),
+		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
+	}, nil
+}

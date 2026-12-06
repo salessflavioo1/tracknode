@@ -1,0 +1,310 @@
+package event
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakeRepo struct {
+	byClient map[string]Event
+	byID     map[string]Event
+	inserts  int
+	// beforeInsert permite simular a corrida com outra requisição.
+	beforeInsert func(r *fakeRepo, e Event) error
+}
+
+func newFakeRepo() *fakeRepo {
+	return &fakeRepo{byClient: map[string]Event{}, byID: map[string]Event{}}
+}
+
+func (r *fakeRepo) Insert(_ context.Context, e Event) error {
+	if r.beforeInsert != nil {
+		if err := r.beforeInsert(r, e); err != nil {
+			return err
+		}
+	}
+	r.inserts++
+	r.byClient[e.ClientEventID], r.byID[e.ID] = e, e
+	return nil
+}
+func (r *fakeRepo) FindByClientEventID(_ context.Context, id string) (Event, error) {
+	if e, ok := r.byClient[id]; ok {
+		return e, nil
+	}
+	return Event{}, ErrNotFound
+}
+func (r *fakeRepo) FindByID(_ context.Context, id string) (Event, error) {
+	if e, ok := r.byID[id]; ok {
+		return e, nil
+	}
+	return Event{}, ErrNotFound
+}
+func (r *fakeRepo) ListByProduct(_ context.Context, pid string) ([]Event, error) {
+	var out []Event
+	for _, e := range r.byID {
+		if e.ProductID == pid {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+type fakeTx struct{ calls int }
+
+func (t *fakeTx) WithinTx(ctx context.Context, fn func(context.Context) error) error {
+	t.calls++
+	return fn(ctx)
+}
+
+type fakeProducts struct {
+	err    error
+	called []string
+}
+
+func (p *fakeProducts) ApplyStatus(_ context.Context, id, status string) error {
+	p.called = append(p.called, id+"="+status)
+	return p.err
+}
+
+type fakeProofs struct {
+	err       error
+	lookupErr error
+	recorded  []ProofInput
+	known     map[string]ProofInfo
+}
+
+func (p *fakeProofs) Record(_ context.Context, in ProofInput) error {
+	if p.err != nil {
+		return p.err
+	}
+	p.recorded = append(p.recorded, in)
+	return nil
+}
+func (p *fakeProofs) Lookup(context.Context, []string) (map[string]ProofInfo, error) {
+	return p.known, p.lookupErr
+}
+
+type fixture struct {
+	svc      *Service
+	repo     *fakeRepo
+	tx       *fakeTx
+	products *fakeProducts
+	proofs   *fakeProofs
+}
+
+func newFixture() fixture {
+	f := fixture{repo: newFakeRepo(), tx: &fakeTx{}, products: &fakeProducts{}, proofs: &fakeProofs{}}
+	f.svc = NewService(f.repo, f.tx, f.products, f.proofs)
+	f.svc.now = func() time.Time { return time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC) }
+	return f
+}
+
+const (
+	pid = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
+	cid = "c1000000-0000-4000-a000-000000000001"
+)
+
+func input() CreateInput {
+	return CreateInput{ProductID: pid, Status: "ARRIVED_AT_HUB", Location: "  CD São Luís ", ClientEventID: cid,
+		RecordedAt: time.Date(2026, 12, 5, 11, 31, 0, 0, time.FixedZone("BRT", -3*3600))}
+}
+
+func TestStatusDoEventoDefineEtapaEStatusDoProduto(t *testing.T) {
+	want := map[Status][2]string{
+		"CREATED": {"ORIGIN", "CREATED"}, "MANUFACTURED": {"ORIGIN", "IN_PRODUCTION"},
+		"PICKED_UP": {"TRANSPORT", "IN_TRANSIT"}, "IN_TRANSIT": {"TRANSPORT", "IN_TRANSIT"}, "OUT_FOR_DELIVERY": {"TRANSPORT", "IN_TRANSIT"},
+		"ARRIVED_AT_HUB": {"RECEIPT", "IN_TRANSIT"}, "STORED": {"RECEIPT", "IN_WAREHOUSE"},
+		"DELIVERED": {"DELIVERY", "DELIVERED"}, "RETURNED": {"EXCEPTION", "RETURNED"}, "CANCELLED": {"EXCEPTION", "CANCELLED"},
+	}
+	if len(transitions) != len(want) {
+		t.Fatalf("tabela tem %d status, esperados %d", len(transitions), len(want))
+	}
+	for status, w := range want {
+		t.Run(string(status), func(t *testing.T) {
+			f := newFixture()
+			in := input()
+			in.Status = status
+			in.ClientEventID = "c9000000-0000-4000-a000-000000000009"
+			e, err := f.svc.Create(context.Background(), in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(e.Stage) != w[0] || f.products.called[0] != pid+"="+w[1] {
+				t.Fatalf("stage=%s produto=%v, quero %v", e.Stage, f.products.called, w)
+			}
+		})
+	}
+}
+
+func TestCreateGravaEventoProdutoEProvaNaMesmaTransacao(t *testing.T) {
+	f := newFixture()
+	e, err := f.svc.Create(context.Background(), input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.tx.calls != 1 || f.repo.inserts != 1 || len(f.proofs.recorded) != 1 || len(f.products.called) != 1 {
+		t.Fatalf("tx=%d inserts=%d provas=%d produtos=%d, quero 1 de cada", f.tx.calls, f.repo.inserts, len(f.proofs.recorded), len(f.products.called))
+	}
+	if e.Location != "CD São Luís" || e.OccurredAt.Nanosecond() != 123456000 || e.RecordedAt.Location() != time.UTC {
+		t.Fatalf("normalização: %+v", e)
+	}
+	p := f.proofs.recorded[0]
+	if p.EventID != e.ID || p.Location != "CD São Luís" || !p.OccurredAt.Equal(e.OccurredAt) {
+		t.Fatalf("a prova deve usar exatamente o que foi gravado: %+v", p)
+	}
+}
+
+func TestCreateEhIdempotentePorClientEventID(t *testing.T) {
+	f := newFixture()
+	first, err := f.svc.Create(context.Background(), input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.svc.Create(context.Background(), input())
+	if err != nil || second.ID != first.ID {
+		t.Fatalf("segundo = %+v err=%v, quero o mesmo evento", second, err)
+	}
+	if f.repo.inserts != 1 || len(f.proofs.recorded) != 1 || len(f.products.called) != 1 {
+		t.Fatalf("repetir não pode duplicar efeitos: inserts=%d provas=%d produtos=%d", f.repo.inserts, len(f.proofs.recorded), len(f.products.called))
+	}
+}
+
+func TestCreateCorridaDeClientEventIDDevolveOVencedor(t *testing.T) {
+	f := newFixture()
+	winner := Event{ID: "vencedor", ProductID: pid, ClientEventID: cid}
+	f.repo.beforeInsert = func(r *fakeRepo, _ Event) error {
+		r.byClient[cid] = winner // a outra requisição gravou entre a conferência e o insert
+		return ErrDuplicateClientEvent
+	}
+	got, err := f.svc.Create(context.Background(), input())
+	if err != nil || got.ID != "vencedor" {
+		t.Fatalf("got=%+v err=%v, quero o evento vencedor", got, err)
+	}
+}
+
+func TestCreateFalhasPropagam(t *testing.T) {
+	t.Run("produto inexistente", func(t *testing.T) {
+		f := newFixture()
+		f.products.err = ErrProductNotFound
+		if _, err := f.svc.Create(context.Background(), input()); !errors.Is(err, ErrProductNotFound) {
+			t.Fatalf("erro = %v", err)
+		}
+		if f.repo.inserts != 0 || len(f.proofs.recorded) != 0 {
+			t.Fatal("nada deveria ser gravado")
+		}
+	})
+	t.Run("falha ao gravar a prova faz o Create falhar (a transação desfaz o resto)", func(t *testing.T) {
+		f := newFixture()
+		boom := errors.New("disco cheio")
+		f.proofs.err = boom
+		if _, err := f.svc.Create(context.Background(), input()); !errors.Is(err, boom) {
+			t.Fatalf("erro = %v", err)
+		}
+	})
+}
+
+func TestCreateValidacoes(t *testing.T) {
+	i64 := func(n int64) *int64 { return &n }
+	tests := map[string]func(in *CreateInput){
+		"status desconhecido":     func(in *CreateInput) { in.Status = "TELETRANSPORTADO" },
+		"sem produto":             func(in *CreateInput) { in.ProductID = " " },
+		"clientEventId não UUID":  func(in *CreateInput) { in.ClientEventID = "123" },
+		"sem recordedAt":          func(in *CreateInput) { in.RecordedAt = time.Time{} },
+		"latitude sem longitude":  func(in *CreateInput) { in.LatitudeE5 = i64(1) },
+		"latitude fora de faixa":  func(in *CreateInput) { in.LatitudeE5, in.LongitudeE5 = i64(90_00001), i64(0) },
+		"longitude fora de faixa": func(in *CreateInput) { in.LatitudeE5, in.LongitudeE5 = i64(0), i64(-180_00001) },
+		"precisão negativa":       func(in *CreateInput) { in.AccuracyCm = i64(-1) },
+		"local longo demais":      func(in *CreateInput) { in.Location = strings.Repeat("a", 201) },
+		"descrição longa demais":  func(in *CreateInput) { in.Description = strings.Repeat("a", 2001) },
+	}
+	for name, mutate := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture()
+			in := input()
+			mutate(&in)
+			if _, err := f.svc.Create(context.Background(), in); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("erro = %v, quero ErrInvalid", err)
+			}
+			if f.tx.calls != 0 {
+				t.Fatal("entrada inválida não deveria abrir transação")
+			}
+		})
+	}
+	t.Run("coordenadas nos limites passam", func(t *testing.T) {
+		f := newFixture()
+		in := input()
+		in.LatitudeE5, in.LongitudeE5 = i64(-90_00000), i64(180_00000)
+		if _, err := f.svc.Create(context.Background(), in); err != nil {
+			t.Fatalf("limites deveriam ser aceitos: %v", err)
+		}
+	})
+}
+
+func TestListByProductAnexaProvaQuandoExiste(t *testing.T) {
+	f := newFixture()
+	f.repo.byID["e1"] = Event{ID: "e1", ProductID: pid}
+	f.repo.byID["e2"] = Event{ID: "e2", ProductID: pid}
+	f.proofs.known = map[string]ProofInfo{"e1": {Hash: "abc", OnChainTxHash: "0x1"}}
+
+	list, err := f.svc.ListByProduct(context.Background(), pid)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list=%v err=%v", list, err)
+	}
+	for _, e := range list {
+		switch e.ID {
+		case "e1":
+			if e.Proof == nil || e.Proof.Hash != "abc" {
+				t.Fatalf("e1 sem prova: %+v", e)
+			}
+		case "e2":
+			if e.Proof != nil {
+				t.Fatalf("e2 não tem prova, veio %+v", e.Proof)
+			}
+		}
+	}
+}
+
+func TestCreateDevolveOEventoComAProva(t *testing.T) {
+	f := newFixture()
+	// a prova só existe depois que o Record roda: proofRecorder devolve o que foi "gravado"
+	f.svc.proofs = proofRecorder{f.proofs}
+
+	e, err := f.svc.Create(context.Background(), input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Proof == nil || e.Proof.Hash != "hash-de-"+e.ID {
+		t.Fatalf("o evento criado deveria trazer a prova: %+v", e.Proof)
+	}
+	again, err := f.svc.Create(context.Background(), input())
+	if err != nil || again.Proof == nil || again.ID != e.ID {
+		t.Fatalf("o retry idempotente também deveria trazer a prova: %+v err=%v", again, err)
+	}
+}
+
+func TestCreateNaoFalhaSeALeituraDaProvaFalhar(t *testing.T) {
+	f := newFixture()
+	f.proofs.lookupErr = errors.New("banco lento")
+	e, err := f.svc.Create(context.Background(), input())
+	if err != nil || e.Proof != nil || f.repo.inserts != 1 {
+		t.Fatalf("o evento já está gravado: e=%+v err=%v inserts=%d", e, err, f.repo.inserts)
+	}
+}
+
+// proofRecorder lembra o que foi gravado para o Lookup devolver, como o repositório real faria.
+type proofRecorder struct{ *fakeProofs }
+
+func (p proofRecorder) Lookup(_ context.Context, ids []string) (map[string]ProofInfo, error) {
+	out := map[string]ProofInfo{}
+	for _, r := range p.recorded {
+		for _, id := range ids {
+			if r.EventID == id {
+				out[id] = ProofInfo{Hash: "hash-de-" + id}
+			}
+		}
+	}
+	return out, nil
+}

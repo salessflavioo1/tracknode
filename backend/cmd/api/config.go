@@ -1,0 +1,133 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+)
+
+// Config vem só de variáveis de ambiente; segredos nunca ficam no repositório.
+type Config struct {
+	HTTPAddr      string
+	Dialect       db.Dialect
+	DSN           string
+	AutoMigrate   bool
+	AdminEmail    string // semeia o primeiro ADMIN quando não há usuários
+	AdminPassword string
+	Chain         *ChainConfig // nil = integração com a blockchain desligada
+	RetryInterval time.Duration
+	JWTSecret     []byte
+	AccessTTL     time.Duration
+	RefreshTTL    time.Duration
+	RateLimit     bool
+	TrustedProxy  []netip.Prefix
+	CORSOrigins   []string
+}
+
+type ChainConfig struct {
+	RPCURL          string
+	ContractAddress string
+	PrivateKeyHex   string
+	ChainID         int64
+}
+
+func loadConfig(getenv func(string) string) (Config, error) {
+	def := func(k, d string) string {
+		if v := getenv(k); v != "" {
+			return v
+		}
+		return d
+	}
+	cfg := Config{HTTPAddr: def("HTTP_ADDR", ":8080"), AutoMigrate: def("AUTO_MIGRATE", "true") == "true",
+		AdminEmail: getenv("ADMIN_EMAIL"), AdminPassword: getenv("ADMIN_PASSWORD")}
+
+	d, err := db.ParseDriver(getenv("DB_DRIVER"))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Dialect = d
+	if cfg.DSN = getenv("DB_DSN"); cfg.DSN == "" {
+		return Config{}, errors.New("DB_DSN é obrigatório")
+	}
+
+	if cfg.RetryInterval, err = time.ParseDuration(def("PROOF_RETRY_INTERVAL", "30s")); err != nil || cfg.RetryInterval < time.Second {
+		return Config{}, fmt.Errorf("PROOF_RETRY_INTERVAL inválido (mínimo 1s): %q", getenv("PROOF_RETRY_INTERVAL"))
+	}
+	if cfg.JWTSecret = []byte(getenv("AUTH_JWT_SECRET")); len(cfg.JWTSecret) < 32 {
+		return Config{}, errors.New("AUTH_JWT_SECRET é obrigatório e precisa ter pelo menos 32 bytes")
+	}
+	if cfg.AccessTTL, err = time.ParseDuration(def("AUTH_ACCESS_TTL", "15m")); err != nil || cfg.AccessTTL < time.Minute || cfg.AccessTTL > time.Hour {
+		return Config{}, fmt.Errorf("AUTH_ACCESS_TTL inválido (entre 1m e 1h): %q", getenv("AUTH_ACCESS_TTL"))
+	}
+	if cfg.RefreshTTL, err = time.ParseDuration(def("AUTH_REFRESH_TTL", "720h")); err != nil || cfg.RefreshTTL < time.Hour {
+		return Config{}, fmt.Errorf("AUTH_REFRESH_TTL inválido (mínimo 1h): %q", getenv("AUTH_REFRESH_TTL"))
+	}
+	cfg.RateLimit = def("RATE_LIMIT", "true") != "false"
+	if cfg.TrustedProxy, err = parseProxies(getenv("TRUSTED_PROXIES")); err != nil {
+		return Config{}, err
+	}
+	if cfg.CORSOrigins, err = parseOrigins(getenv("CORS_ALLOWED_ORIGINS")); err != nil {
+		return Config{}, err
+	}
+	if (cfg.AdminEmail == "") != (cfg.AdminPassword == "") {
+		return Config{}, errors.New("ADMIN_EMAIL e ADMIN_PASSWORD devem ser definidos juntos")
+	}
+
+	if rpc := getenv("ETH_RPC_URL"); rpc != "" {
+		id, err := strconv.ParseInt(def("ETH_CHAIN_ID", "1"), 10, 64)
+		if err != nil || id <= 0 {
+			return Config{}, fmt.Errorf("ETH_CHAIN_ID inválido: %q", getenv("ETH_CHAIN_ID"))
+		}
+		c := &ChainConfig{RPCURL: rpc, ContractAddress: getenv("ETH_CONTRACT_ADDRESS"), PrivateKeyHex: getenv("ETH_PRIVATE_KEY"), ChainID: id}
+		if c.ContractAddress == "" || c.PrivateKeyHex == "" {
+			return Config{}, errors.New("ETH_RPC_URL exige ETH_CONTRACT_ADDRESS e ETH_PRIVATE_KEY")
+		}
+		cfg.Chain = c
+	}
+	return cfg, nil
+}
+
+// parseProxies aceita CIDRs ou IPs soltos separados por vírgula (ex.: "10.0.0.0/8, 192.168.1.5").
+func parseProxies(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %q não é IP nem CIDR", part)
+		}
+		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+	}
+	return out, nil
+}
+
+// parseOrigins aceita só origens exatas (esquema://host[:porta]); curinga não é permitido.
+func parseOrigins(raw string) ([]string, error) {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		u, err := url.Parse(part)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+			(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || strings.Contains(u.Host, "*") {
+			return nil, fmt.Errorf("CORS_ALLOWED_ORIGINS: %q não é uma origem válida (use esquema://host[:porta], sem curinga)", part)
+		}
+		out = append(out, strings.ToLower(u.Scheme+"://"+u.Host))
+	}
+	return out, nil
+}

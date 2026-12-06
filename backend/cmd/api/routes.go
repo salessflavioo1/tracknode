@@ -1,0 +1,66 @@
+package main
+
+import (
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/auth"
+	"github.com/salessflavioo1/tracknode/backend/internal/event"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
+	"github.com/salessflavioo1/tracknode/backend/internal/product"
+	"github.com/salessflavioo1/tracknode/backend/internal/verification"
+)
+
+// routeOpts reúne a política de abuso e de origem; o zero value é "sem limite, sem CORS".
+type routeOpts struct {
+	RateLimit      bool
+	TrustedProxies []netip.Prefix // proxies reversos cujo X-Forwarded-For é confiável
+	CORSOrigins    []string
+}
+
+// Limites por janela. Login é o mais apertado: tentativa de senha é o ataque mais barato.
+const (
+	loginPerIP    = 10 // por minuto
+	loginPerEmail = 10 // por 15 minutos, contra adivinhação distribuída entre muitos IPs
+	refreshPerIP  = 30 // por minuto
+	publicPerIP   = 60 // por minuto
+)
+
+// routes monta o roteador. Leitura exige login; escrita exige ADMIN ou OPERATOR;
+// só a verificação pública e o login/refresh/logout dispensam token.
+func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	var authOpts []auth.HandlerOption
+	publicGuard := func(next http.Handler) http.Handler { return next }
+	if opts.RateLimit {
+		ip := httpx.ByIP(opts.TrustedProxies)
+		authOpts = append(authOpts,
+			auth.WithLoginGuard(httpx.RateLimit(httpx.NewRateLimiter(loginPerIP, time.Minute), ip)),
+			auth.WithRefreshGuard(httpx.RateLimit(httpx.NewRateLimiter(refreshPerIP, time.Minute), ip)),
+			auth.WithEmailLimiter(httpx.NewRateLimiter(loginPerEmail, 15*time.Minute)),
+		)
+		publicGuard = httpx.RateLimit(httpx.NewRateLimiter(publicPerIP, time.Minute), ip)
+	}
+
+	authHandler := auth.NewHandler(a.users, authOpts...)
+	authHandler.Register(mux)
+	guards := authHandler.Guards()
+	read := guards.Authenticated
+	write := func(next http.Handler) http.Handler { return guards.Authenticated(auth.RequireWrite()(next)) }
+
+	product.NewHandler(a.products).Register(mux, read, write)
+	event.NewHandler(a.events).Register(mux, read, write)
+	verification.NewHandler(a.verify).Register(mux, publicGuard)
+
+	return httpx.Chain(mux,
+		httpx.Recover(func(v any) { log.Error("pânico em handler", "valor", v) }),
+		httpx.CORS(opts.CORSOrigins),
+		httpx.SecureHeaders,
+	)
+}

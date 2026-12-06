@@ -1,0 +1,132 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	dbpg "github.com/salessflavioo1/tracknode/backend/internal/platform/dbgen/pg"
+)
+
+// PGRepository persiste usuários no PostgreSQL (sqlc sobre database/sql com pgx).
+type PGRepository struct{ m *db.Manager }
+
+func NewPGRepository(m *db.Manager) *PGRepository { return &PGRepository{m: m} }
+
+func (r *PGRepository) q(ctx context.Context) *dbpg.Queries { return dbpg.New(r.m.Executor(ctx)) }
+
+func (r *PGRepository) Insert(ctx context.Context, u User) error {
+	err := r.q(ctx).InsertUser(ctx, dbpg.InsertUserParams{
+		ID: u.ID, Email: u.Email, PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active,
+		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
+	})
+	if db.IsUniqueViolation(err) {
+		return ErrEmailConflict
+	}
+	if err != nil {
+		return fmt.Errorf("inserir usuário: %w", err)
+	}
+	return nil
+}
+
+func (r *PGRepository) FindByID(ctx context.Context, id string) (User, error) {
+	row, err := r.q(ctx).GetUser(ctx, id)
+	return fromPG(row, err)
+}
+
+func (r *PGRepository) FindByEmail(ctx context.Context, email string) (User, error) {
+	row, err := r.q(ctx).GetUserByEmail(ctx, email)
+	return fromPG(row, err)
+}
+
+func (r *PGRepository) List(ctx context.Context) ([]User, error) {
+	rows, err := r.q(ctx).ListUsers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listar usuários: %w", err)
+	}
+	out := make([]User, len(rows))
+	for i, row := range rows {
+		out[i] = toUserPG(row)
+	}
+	return out, nil
+}
+
+func (r *PGRepository) Update(ctx context.Context, u User) error {
+	n, err := r.q(ctx).UpdateUser(ctx, dbpg.UpdateUserParams{
+		PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active, UpdatedAt: u.UpdatedAt, ID: u.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("atualizar usuário: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func fromPG(row dbpg.User, err error) (User, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("ler usuário: %w", err)
+	}
+	return toUserPG(row), nil
+}
+
+func toUserPG(row dbpg.User) User {
+	return User{
+		ID: row.ID, Email: row.Email, PasswordHash: row.PasswordHash, Role: Role(row.Role), Active: row.Active,
+		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
+	}
+}
+
+func (r *PGRepository) InsertRefresh(ctx context.Context, t RefreshToken) error {
+	err := r.q(ctx).InsertRefreshToken(ctx, dbpg.InsertRefreshTokenParams{
+		ID: t.ID, UserID: t.UserID, FamilyID: t.FamilyID, TokenHash: t.TokenHash, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
+	})
+	if err != nil {
+		return fmt.Errorf("inserir refresh token: %w", err)
+	}
+	return nil
+}
+
+func (r *PGRepository) FindRefreshByHash(ctx context.Context, hash string) (RefreshToken, error) {
+	row, err := r.q(ctx).GetRefreshTokenByHash(ctx, hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return RefreshToken{}, ErrNotFound
+	}
+	if err != nil {
+		return RefreshToken{}, fmt.Errorf("ler refresh token: %w", err)
+	}
+	return RefreshToken{
+		ID: row.ID, UserID: row.UserID, FamilyID: row.FamilyID, TokenHash: row.TokenHash,
+		CreatedAt: row.CreatedAt.UTC(), ExpiresAt: row.ExpiresAt.UTC(), UsedAt: db.TimePtr(row.UsedAt), RevokedAt: db.TimePtr(row.RevokedAt),
+	}, nil
+}
+
+// MarkRefreshUsed é atômico: só uma chamada concorrente recebe true para o mesmo token.
+func (r *PGRepository) MarkRefreshUsed(ctx context.Context, id string, at time.Time) (bool, error) {
+	n, err := r.q(ctx).MarkRefreshTokenUsed(ctx, dbpg.MarkRefreshTokenUsedParams{UsedAt: db.NullTime(&at), ID: id})
+	if err != nil {
+		return false, fmt.Errorf("marcar refresh token como usado: %w", err)
+	}
+	return n == 1, nil
+}
+
+func (r *PGRepository) RevokeFamily(ctx context.Context, familyID string, at time.Time) error {
+	if _, err := r.q(ctx).RevokeRefreshFamily(ctx, dbpg.RevokeRefreshFamilyParams{RevokedAt: db.NullTime(&at), FamilyID: familyID}); err != nil {
+		return fmt.Errorf("revogar família: %w", err)
+	}
+	return nil
+}
+
+func (r *PGRepository) RevokeUserSessions(ctx context.Context, userID string, at time.Time) error {
+	if _, err := r.q(ctx).RevokeUserRefreshTokens(ctx, dbpg.RevokeUserRefreshTokensParams{RevokedAt: db.NullTime(&at), UserID: userID}); err != nil {
+		return fmt.Errorf("revogar sessões do usuário: %w", err)
+	}
+	return nil
+}

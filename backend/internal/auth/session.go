@@ -1,0 +1,154 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+)
+
+// Login confere as credenciais e abre uma sessão nova (uma família de refresh tokens).
+func (s *Service) Login(ctx context.Context, email, password string) (Session, error) {
+	u, err := s.Authenticate(ctx, email, password)
+	if err != nil {
+		return Session{}, err
+	}
+	sess, err := s.issue(ctx, u, uuid.NewString())
+	if err != nil {
+		return Session{}, err
+	}
+	return sess, nil
+}
+
+type refreshOutcome int
+
+const (
+	refreshOK refreshOutcome = iota
+	refreshRejected
+)
+
+// Refresh troca um refresh token por um par novo. O token é de uso único: reapresentar um
+// token já usado (ou usar dois ao mesmo tempo) revoga a família inteira, pois indica roubo.
+func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
+	hash := hashToken(raw)
+	var (
+		out     Session
+		outcome = refreshRejected
+	)
+	// A revogação por reuso precisa ser confirmada (commit) mesmo quando o resultado é recusa,
+	// por isso a recusa é sinalizada por "outcome" e não por erro de dentro da transação.
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		rt, err := s.sessions.FindRefreshByHash(ctx, hash)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("buscar refresh token: %w", err)
+		}
+		now := s.now()
+		if rt.RevokedAt != nil || !now.Before(rt.ExpiresAt) {
+			return nil
+		}
+		used, err := s.sessions.MarkRefreshUsed(ctx, rt.ID, now)
+		if err != nil {
+			return fmt.Errorf("marcar refresh token como usado: %w", err)
+		}
+		if rt.UsedAt != nil || !used {
+			if err := s.sessions.RevokeFamily(ctx, rt.FamilyID, now); err != nil {
+				return fmt.Errorf("revogar família por reuso: %w", err)
+			}
+			return nil
+		}
+		u, err := s.repo.FindByID(ctx, rt.UserID)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("buscar usuário da sessão: %w", err)
+		}
+		if !u.Active {
+			if err := s.sessions.RevokeFamily(ctx, rt.FamilyID, now); err != nil {
+				return fmt.Errorf("revogar família de usuário inativo: %w", err)
+			}
+			return nil
+		}
+		if out, err = s.issue(ctx, u, rt.FamilyID); err != nil {
+			return err
+		}
+		outcome = refreshOK
+		return nil
+	})
+	if err != nil {
+		return Session{}, err
+	}
+	if outcome != refreshOK {
+		return Session{}, ErrInvalidToken
+	}
+	return out, nil
+}
+
+// Logout revoga a família do refresh token. É idempotente: token desconhecido não é erro.
+func (s *Service) Logout(ctx context.Context, raw string) error {
+	rt, err := s.sessions.FindRefreshByHash(ctx, hashToken(raw))
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("buscar refresh token: %w", err)
+	}
+	if err := s.sessions.RevokeFamily(ctx, rt.FamilyID, s.now()); err != nil {
+		return fmt.Errorf("revogar sessão: %w", err)
+	}
+	return nil
+}
+
+// ParseAccess valida o access token do cabeçalho Authorization.
+func (s *Service) ParseAccess(token string) (Claims, error) {
+	c, err := s.tokens.Parse(token)
+	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+	if !c.Role.Valid() || c.UserID == "" {
+		return Claims{}, ErrInvalidToken
+	}
+	return c, nil
+}
+
+func (s *Service) issue(ctx context.Context, u User, familyID string) (Session, error) {
+	access, accessExp, err := s.tokens.Issue(Claims{UserID: u.ID, Role: u.Role}, s.accessTTL)
+	if err != nil {
+		return Session{}, fmt.Errorf("emitir access token: %w", err)
+	}
+	raw, err := newRefreshValue()
+	if err != nil {
+		return Session{}, err
+	}
+	now := s.now()
+	rt := RefreshToken{
+		ID: uuid.NewString(), UserID: u.ID, FamilyID: familyID, TokenHash: hashToken(raw),
+		CreatedAt: now, ExpiresAt: now.Add(s.refreshTTL),
+	}
+	if err := s.sessions.InsertRefresh(ctx, rt); err != nil {
+		return Session{}, fmt.Errorf("gravar refresh token: %w", err)
+	}
+	return Session{AccessToken: access, AccessExpiresAt: accessExp, RefreshToken: raw, RefreshExpiresAt: rt.ExpiresAt, User: u}, nil
+}
+
+func newRefreshValue() (string, error) {
+	b := make([]byte, 32) // 256 bits
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("gerar refresh token: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func hashToken(raw string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(raw)))
+	return hex.EncodeToString(sum[:])
+}
