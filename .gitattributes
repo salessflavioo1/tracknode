@@ -1,0 +1,16 @@
+# Binários
+*.png binary
+*.jar binary
+*.woff binary
+*.woff2 binary
+
+# Estatística de linguagens do GitHub: só conta o que é código do projeto.
+# Biblioteca de terceiros copiada para o repositório:
+contracts/lib/** linguist-vendored
+# Gerado por ferramenta (sqlc, abigen, Room); regenere em vez de editar:
+backend/internal/platform/dbgen/** linguist-generated
+backend/internal/platform/ethereum/** linguist-generated
+mobile/app/schemas/** linguist-generated
+# Documentação, protótipo e evidências não são código:
+docs/** linguist-documentation
+artifacts/** linguist-documentation
