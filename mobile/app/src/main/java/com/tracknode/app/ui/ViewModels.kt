@@ -21,15 +21,19 @@ import com.tracknode.app.domain.ScannedCode
 import com.tracknode.app.domain.User
 import com.tracknode.app.domain.VerificationReport
 import com.tracknode.app.domain.parseScannedCode
+import com.tracknode.app.domain.ignoreSilentRefresh
 import com.tracknode.app.domain.pendingProofIds
+import com.tracknode.app.domain.pendingQueueKey
+import com.tracknode.app.domain.verificationCoversTimeline
 import com.tracknode.app.domain.proofRefreshDelayMs
 import com.tracknode.app.domain.timelineFingerprint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -208,38 +212,58 @@ class ProductDetailViewModel(private val c: AppContainer, private val productId:
     val canWrite: StateFlow<Boolean> = c.sessionStore.session.map { it?.user?.role?.canWrite == true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    // Cada carga ganha um número; só a mais recente grava na tela (uma resposta lenta e antiga não desfaz uma nova).
+    private var loadGen = 0
+
+    // O mesmo para o veredito: recarga que o invalida também descarta a conferência que ainda estava a caminho.
+    private var verifyGen = 0
+
     init {
         load()
-        // Quando o WorkManager entrega (ou o servidor recusa) um evento, a fila deste produto muda: a tela se atualiza
-        // sozinha, sem depender de o app pausar e retomar, e sem piscar o indicador de carregamento.
+        // A fila deste produto muda quando o WorkManager entrega um evento (ou o servidor o recusa). Compara a fila de
+        // agora com a que a tela mostra, em vez de "pular a primeira emissão": assim uma mudança que ocorre durante a
+        // carga também é pega, assim que a tela fica pronta.
         viewModelScope.launch {
-            c.outboxDao.observeByProduct(productId)
-                .map { queue -> queue.map { it.clientEventId to it.rejection } }
-                .distinctUntilChanged()
-                .drop(1) // a primeira emissão é o estado de agora, não uma mudança
-                .collect { if (_state.value is DetailState.Loaded) load(quiet = true) }
+            combine(
+                c.outboxDao.observeByProduct(productId).map { q -> q.map { it.clientEventId to it.rejection } }.distinctUntilChanged(),
+                _state,
+            ) { queue, s ->
+                val shown = (s as? DetailState.Loaded)?.detail?.pending?.let(::pendingQueueKey)
+                shown != null && shown != queue
+            }.filter { it }.collect { load(quiet = true) }
         }
     }
 
+    /** [quiet]: recarrega sem piscar o indicador e sem trocar a tela por erro; só vale quando já há dados na tela. */
     fun load(quiet: Boolean = false) {
-        if (!quiet) {
+        val silent = quiet && _state.value is DetailState.Loaded
+        val gen = ++loadGen
+        if (!silent) {
             _state.value = DetailState.Loading
-            _verify.value = VerifyState.Idle // recarga completa: o veredito antigo não vale mais
+            discardVerdict() // recarga completa: o veredito antigo não vale mais
         }
         viewModelScope.launch {
             val res = c.products.detail(productId)
-            // Atualização silenciosa que falha não troca a tela boa por um erro: mantém o que já está na tela.
-            if (quiet && res is ApiResult.Failure) return@launch
-            if (quiet && res is ApiResult.Ok) {
-                // Silenciosa: o veredito só cai quando os eventos de fato mudaram (evento novo ou prova registrada).
-                val before = (_state.value as? DetailState.Loaded)?.detail?.events?.let(::timelineFingerprint)
-                if (before != timelineFingerprint(res.value.events)) _verify.value = VerifyState.Idle
+            if (gen != loadGen) return@launch // chegou uma carga mais nova: esta resposta é velha
+            if (silent) {
+                if (res is ApiResult.Failure) return@launch // mantém a tela boa
+                val shown = (_state.value as? DetailState.Loaded)?.detail
+                if (res is ApiResult.Ok) {
+                    if (ignoreSilentRefresh(shown?.fromCache, res.value.fromCache)) return@launch
+                    // O veredito só cai quando os eventos de fato mudaram (evento novo ou prova registrada).
+                    if (shown?.events?.let(::timelineFingerprint) != timelineFingerprint(res.value.events)) discardVerdict()
+                }
             }
             _state.value = when (res) {
                 is ApiResult.Ok -> DetailState.Loaded(res.value)
                 is ApiResult.Failure -> DetailState.Failed(res.error.toMessage())
             }
         }
+    }
+
+    private fun discardVerdict() {
+        verifyGen++
+        _verify.value = VerifyState.Idle
     }
 
     /**
@@ -263,9 +287,17 @@ class ProductDetailViewModel(private val c: AppContainer, private val productId:
     fun verifyIntegrity() {
         if (_verify.value == VerifyState.Running) return
         _verify.value = VerifyState.Running
+        val gen = ++verifyGen
         viewModelScope.launch {
-            _verify.value = when (val res = c.api.verification(productId)) {
-                is ApiResult.Ok -> VerifyState.Done(res.value)
+            val res = c.api.verification(productId)
+            if (gen != verifyGen) return@launch // a tela foi recarregada no meio: este resultado não vale mais
+            _verify.value = when (res) {
+                is ApiResult.Ok -> {
+                    val shown = (_state.value as? DetailState.Loaded)?.detail?.events?.mapTo(hashSetOf()) { it.id }.orEmpty()
+                    // O servidor guarda o relatório por alguns segundos: pode ser anterior a um evento que a tela já mostra.
+                    if (verificationCoversTimeline(res.value.events.mapTo(hashSetOf()) { it.eventId }, shown)) VerifyState.Done(res.value)
+                    else VerifyState.Failed("O servidor ainda não conferiu o evento mais recente. Tente de novo em instantes.")
+                }
                 is ApiResult.Failure -> VerifyState.Failed(res.error.toMessage())
             }
         }

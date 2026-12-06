@@ -15,3 +15,15 @@ fun pendingProofIds(events: List<TimelineEvent>, fromCache: Boolean): Set<String
 
 /** Muda quando o conjunto de eventos ou o estado on-chain de algum deles muda; um veredito antigo só vale enquanto isto for igual. */
 fun timelineFingerprint(events: List<TimelineEvent>): List<Pair<String, String?>> = events.map { it.id to it.onChainTxHash }
+
+/**
+ * Uma recarga silenciosa que cai no cache (a rede falhou por um instante) não pode trocar uma tela que já está online
+ * pelo "Offline: dados salvos": o botão de verificar sumiria e a consulta da prova pendente pararia sem aviso.
+ */
+fun ignoreSilentRefresh(shownFromCache: Boolean?, incomingFromCache: Boolean): Boolean = shownFromCache == false && incomingFromCache
+
+/** O veredito só vale se o servidor conferiu todos os eventos que a tela mostra; relatório em cache no servidor pode ser mais antigo. */
+fun verificationCoversTimeline(reportEventIds: Set<String>, timelineEventIds: Set<String>): Boolean = reportEventIds.containsAll(timelineEventIds)
+
+/** Impressão da fila offline de um produto: muda quando um item entra, sai ou é recusado. */
+fun pendingQueueKey(pending: List<PendingEvent>): List<Pair<String, String?>> = pending.map { it.clientEventId to it.rejection }

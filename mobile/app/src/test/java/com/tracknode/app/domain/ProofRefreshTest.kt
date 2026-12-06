@@ -42,3 +42,32 @@ class ProofRefreshTest {
         assertNotEquals(timelineFingerprint(before), timelineFingerprint(listOf(event("1"), event("2", tx = "0xabc"))))
     }
 }
+
+class DetailRefreshRulesTest {
+    @Test
+    fun `recarga silenciosa do cache nao troca uma tela online`() {
+        assertTrue(ignoreSilentRefresh(shownFromCache = false, incomingFromCache = true))
+        assertTrue(!ignoreSilentRefresh(shownFromCache = false, incomingFromCache = false)) // online -> online atualiza
+        assertTrue(!ignoreSilentRefresh(shownFromCache = true, incomingFromCache = true)) // já era cache
+        assertTrue(!ignoreSilentRefresh(shownFromCache = true, incomingFromCache = false)) // voltou a rede: atualiza
+        assertTrue(!ignoreSilentRefresh(shownFromCache = null, incomingFromCache = true)) // nada na tela ainda
+    }
+
+    @Test
+    fun `veredito so vale se cobre todos os eventos da tela`() {
+        assertTrue(verificationCoversTimeline(setOf("1", "2", "3"), setOf("1", "2", "3")))
+        assertTrue(verificationCoversTimeline(setOf("1", "2", "3"), setOf("1", "2"))) // relatório com a mais
+        assertTrue(!verificationCoversTimeline(setOf("1", "2"), setOf("1", "2", "3"))) // relatório antigo do servidor
+        assertTrue(verificationCoversTimeline(emptySet(), emptySet()))
+    }
+
+    @Test
+    fun `impressao da fila muda quando item entra, sai ou e recusado`() {
+        fun item(id: String, rejection: String? = null) = PendingEvent(id, "p", "STORED", null, null, null, null, null, "2026-12-06T20:00:00.000000Z", rejection)
+        val base = pendingQueueKey(listOf(item("a")))
+        assertEquals(base, pendingQueueKey(listOf(item("a"))))
+        assertNotEquals(base, pendingQueueKey(listOf(item("a"), item("b"))))
+        assertNotEquals(base, pendingQueueKey(emptyList()))
+        assertNotEquals(base, pendingQueueKey(listOf(item("a", "Acesso negado"))))
+    }
+}
