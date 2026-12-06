@@ -99,7 +99,11 @@ func (c *fakeChain) Inspect(ctx context.Context) (ChainInfo, error) {
 	return ChainInfo{ContractVerified: !c.noContract, CurrentBlock: 7812450}, nil
 }
 
-func (c *fakeChain) Exists(_ context.Context, h Hash) (bool, error) {
+func (c *fakeChain) Exists(ctx context.Context, h Hash) (bool, error) {
+	if c.hang {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
 	if c.down {
 		return false, errChainDown
 	}
@@ -246,5 +250,39 @@ func TestLookupFazUmaConsultaEIgnoraInexistentes(t *testing.T) {
 	}
 	if got, _ := svc.Lookup(ctx, nil); len(got) != 0 || repo.batchCalls != 1 {
 		t.Fatalf("lista vazia não deveria consultar o banco: %v consultas=%d", got, repo.batchCalls)
+	}
+}
+
+func TestVerifyNaoEsperaUmaRedeQueNaoResponde(t *testing.T) {
+	old := existsTimeout
+	existsTimeout = 60 * time.Millisecond
+	t.Cleanup(func() { existsTimeout = old })
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := sampleEvent()
+	if _, err := svc.Record(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RetryPending(ctx, 10); err != nil { // registrada enquanto a rede ainda responde
+		t.Fatal(err)
+	}
+	chain.hang = true
+
+	start := time.Now()
+	for i := 0; i < 5; i++ { // vários eventos do mesmo produto
+		v, err := svc.Verify(ctx, e)
+		if err != nil || v.Seal != SealPending || v.OnChainChecked {
+			t.Fatalf("rede travada deve dar prova pendente, não erro nem adulterado: %+v err=%v", v, err)
+		}
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("a verificação travou %v esperando a rede (o disjuntor deveria pular as demais)", took)
+	}
+
+	chain.hang = false
+	svc.readDownUntil.Store(0) // passou o tempo de espera
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealIntact {
+		t.Fatalf("com a rede de volta o selo volta a íntegro: %+v", v)
 	}
 }

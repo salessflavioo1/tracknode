@@ -40,7 +40,16 @@ type Service struct {
 	now   func() time.Time
 	// failures conta as tentativas de registro que falharam desde que o processo subiu (não é persistido).
 	failures atomic.Int64
+	// readDownUntil (UnixNano) é o disjuntor das consultas: depois de uma falha, as próximas pulam a rede por um instante.
+	readDownUntil atomic.Int64
 }
+
+// Limites de tempo das chamadas à blockchain: uma rede que aceita a conexão e não responde não pode prender quem pede.
+var (
+	existsTimeout   = 3 * time.Second
+	registerTimeout = 30 * time.Second // inclui esperar a transação ser minerada
+	readCooldown    = 10 * time.Second
+)
 
 func NewService(repo Repository, chain ChainRegistry) *Service {
 	return &Service{repo: repo, chain: chain, now: func() time.Time { return time.Now().UTC() }}
@@ -84,7 +93,9 @@ func (s *Service) RetryPending(ctx context.Context, limit int) (int, error) {
 	}
 	done := 0
 	for _, p := range pending {
-		tx, err := s.chain.Register(ctx, p.Hash)
+		rctx, cancel := context.WithTimeout(ctx, registerTimeout)
+		tx, err := s.chain.Register(rctx, p.Hash)
+		cancel()
 		if err != nil {
 			s.failures.Add(1)
 			return done, fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
@@ -118,9 +129,17 @@ func (s *Service) Verify(ctx context.Context, current EventData) (Verification, 
 		v.Seal = SealPending
 		return v, nil
 	}
-	exists, err := s.chain.Exists(ctx, p.Hash)
+	// Blockchain inalcançável (ou lenta demais) não prova adulteração: prova pendente de confirmação. Depois de uma falha
+	// a rede é pulada por [readCooldown]: uma rede travada custa o limite uma vez, não uma vez por evento.
+	if s.now().UnixNano() < s.readDownUntil.Load() {
+		v.Seal = SealPending
+		return v, nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, existsTimeout)
+	exists, err := s.chain.Exists(cctx, p.Hash)
+	cancel()
 	if err != nil {
-		// Blockchain inalcançável não prova adulteração: prova pendente de confirmação.
+		s.readDownUntil.Store(s.now().Add(readCooldown).UnixNano())
 		v.Seal = SealPending
 		return v, nil
 	}
