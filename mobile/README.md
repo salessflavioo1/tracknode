@@ -8,6 +8,7 @@ Kotlin · Jetpack Compose (Material 3) · Room · WorkManager · CameraX + ML Ki
 ## Comandos
 ```
 ./gradlew :app:testDebugUnitTest   # testes de JVM (sem aparelho)
+./gradlew :app:connectedDebugAndroidTest  # testes instrumentais (exigem emulador ou aparelho; ver abaixo)
 ./gradlew :app:assembleDebug       # APK de debug (aponta para http://10.0.2.2:8080/, a API do host vista do emulador)
 ./gradlew :app:assembleRelease     # release minificado (R8); a assinatura é configurada fora do repositório
 ```
@@ -19,10 +20,12 @@ A URL da API vem de `gradle.properties` (`tracknode.apiBaseUrl.debug` e `.releas
 - **Selo:** o texto diz o resultado (Íntegro, Prova pendente, Adulterado); a cor só reforça.
 - **QR:** `https://<host>/v/<uuid>` abre o produto (App Link); EAN-13 e SKU viram busca por SKU.
 
+## Testes instrumentais
+Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. 17 testes.
+
 ## Pendências conhecidas
-- Tela Início sem o card de status da blockchain do protótipo: falta o endpoint no back-end.
-- App Link com `autoVerify`: a API já serve `/.well-known/assetlinks.json` (configure `ANDROID_CERT_SHA256`), mas o proxy do domínio do QR precisa encaminhar esse caminho a ela. Falta conferir num aparelho com o domínio real.
-- Testes instrumentados (Room e WorkManager) ainda não escritos.
+- Ler um QR **com a câmera** num aparelho físico: o emulador só entrega imagem sintética (a decodificação em si já é testada).
+- App Link com `autoVerify`: a API serve `/.well-known/assetlinks.json` (configure `ANDROID_CERT_SHA256`), mas o proxy do domínio do QR precisa encaminhar esse caminho a ela. Falta conferir num aparelho com o domínio real.
 
 ## Teste em emulador (fumaça)
 Os testes de JVM não pegam o que só o Android faz. Três defeitos só apareceram rodando num aparelho, por isso este roteiro vale a cada mudança em sessão, rede ou navegação:
@@ -43,3 +46,4 @@ Lições que viraram regra:
 - **Ler o corpo da resposta é leitura de rede bloqueante**: `HttpExecutor` roda em `Dispatchers.IO`, senão respostas em pedaços dão `NetworkOnMainThreadException` na thread principal.
 - **`PreviewView` do CameraX em modo padrão (SurfaceView) vaza por cima de telas roláveis**: use `COMPATIBLE`.
 - Não instalamos o emulador no CI: ele fica para a máquina de quem mexe nesses pontos.
+- O card "Blockchain" da tela Início mostra "Tentativas com falha", não provas: cada rodada do reenvio com a rede fora conta uma.

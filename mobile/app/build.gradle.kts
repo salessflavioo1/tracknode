@@ -17,6 +17,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Domínio dos QR codes impressos (App Link). Troque por ambiente com -PappLinkHost=...
         manifestPlaceholders["appLinkHost"] = providers.gradleProperty("appLinkHost").getOrElse("hml.tracknode.example")
     }
@@ -83,4 +84,11 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver3)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.work.testing)
+    androidTestImplementation(libs.zxing.core) // só gera os QR/EAN que o ML Kit vai ler no teste
+    androidTestImplementation(libs.kotlinx.coroutines.android)
 }
