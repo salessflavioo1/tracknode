@@ -1,0 +1,22 @@
+# build
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+backend/bin/
+frontend/node_modules/
+frontend/dist/
+mobile/**/build/
+mobile/.gradle/
+.idea/
+# segredos
+.env
+.env.*
+!.env.example
+*.key
+# ferramentas locais
+.playwright-mcp/
+mobile/local.properties
+mobile/.kotlin/
+*.jks
+*.keystore
+.claude/settings.local.json

@@ -1,0 +1,9 @@
+[tools]
+android-sdk = "latest"
+foundry = "latest"
+gradle = "latest"
+java = "temurin-21"
+kotlin = "latest"
+node = "24"
+pnpm = "11.19.0"
+sqlc = "latest"

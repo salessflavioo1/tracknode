@@ -1,0 +1,77 @@
+# AGENTS.md — Diretrizes do Projeto (Projeto Modular)
+
+## Visão Geral e Stack
+
+Monólito modular construído do zero com foco em simplicidade operacional, tipagem forte e baixo acoplamento.
+
+- **Back-end:** Go idiomático (imperativo) · Arquitetura em Camadas Modular · `net/http` · `database/sql` nos quatro bancos, com `sqlc` por dialeto: `pgx` (via `pgx/v5/stdlib`) no PostgreSQL e `go-sql-driver/mysql` no MySQL/MariaDB (ADR 0002).
+- **Bancos de Dados Suportados (Multi-SGBD):** PostgreSQL (LTS mais recente), MySQL 8.0, MySQL (LTS mais recente) e MariaDB (LTS mais recente). Alvos atuais dos testes: PostgreSQL 18, MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
+- **Front-end:** TypeScript (paradigma funcional) · Feature-Sliced Design (FSD) · React · Vite · TanStack Query.
+- **Mobile (app de operação):** Android nativo · Kotlin · Jetpack Compose (Material 3) · Room (cache offline) · WorkManager (fila offline) · Android Keystore (tokens) · App Links (QR `/v/{id}`) · CameraX/ML Kit (QR e EAN-13). Fica em `mobile/`.
+- **Blockchain:** Solidity · Foundry (`forge` testes/deploy, `anvil` Ethereum local) · bindings Go via `abigen` (go-ethereum). Contrato `ProofRegistry` em `contracts/`.
+- **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
+- **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
+
+## Arquitetura e Fronteiras
+
+### Back-end (`backend/internal/<dominio>/`)
+
+- **Fluxo interno unidirecional:** `handler` (HTTP) → `service` (regras de negócio) → `repository` (persistência SQL).
+- **SOLID pragmático (apenas S e ID):**
+  - **S (Single Responsibility):** Cada camada e pacote tem responsabilidade única. `handler` não contém regra de negócio; `repository` não decide regra de domínio.
+  - **I & D (Interface Segregation & Dependency Inversion):** Somente o `service` (consumidor) define interfaces pequenas para suas dependências externas (Repository ou portas entre módulos). Não crie interfaces genéricas ou desnecessárias.
+- **Isolamento entre módulos:** Os módulos de domínio não podem importar pacotes internos uns dos outros livremente. Integrações entre domínios ocorrem via contratos explícitos (interfaces/DTOs) compostos na camada de composição/entrada (ex.: `cmd/api`).
+- **Isolamento Multi-SGBD:** Detalhes de driver e dialeto SQL (PostgreSQL, MySQL 8.0/LTS, MariaDB LTS) ficam restritos à camada `repository` e `db/`. O `service` nunca depende de sintaxe ou comportamento específico de um banco.
+
+#### Módulos de domínio e prova on-chain
+
+- **Módulos:** `auth` (usuários e perfis `ADMIN`/`OPERATOR`/`AUDITOR`), `product` (produtos e lotes), `event` (eventos logísticos da cadeia) e `proof` (prova SHA-256 e registro on-chain).
+- **Porta `proof` → blockchain:** o `service` de `proof` declara uma interface pequena (ex.: `ChainRegistry` com registrar e consultar hash). O adaptador `go-ethereum`/`abigen` fica em `backend/internal/proof/chain_eth.go` (ou `backend/internal/platform/ethereum/`) e é injetado em `cmd/api`. Nenhum `service` importa go-ethereum nem conhece detalhes de Ethereum.
+- **Porta `event` → `proof`:** `event` define a porta de que precisa (calcular e registrar prova de um evento); `cmd/api` conecta os módulos. `event` nunca importa `proof` diretamente.
+- **Blockchain nunca bloqueia o evento:** o evento e a prova SHA-256 local são gravados no banco na mesma transação. O registro on-chain é assíncrono; se falhar, o evento permanece com `onChainTxHash` nulo (prova pendente) e um reenviador tenta de novo quando a rede voltar. Falha de blockchain nunca retorna erro ao criador do evento.
+- **Selo de integridade (verificação):** `Íntegro` só com prova local conferida **e** registro on-chain conferido; `Prova pendente` quando a prova local confere mas o on-chain não foi confirmado; `Adulterado` quando os dados atuais não batem com a prova ou com o registro on-chain.
+- **Contrato (`contracts/`):** `ProofRegistry` guarda apenas o hash (nunca dados de negócio ou pessoais), é imutável por evento (registrar duas vezes o mesmo hash não sobrescreve) e emite evento Solidity no registro. Testes em `forge`; deploy local em `anvil`. Chaves e RPC vêm de ambiente, nunca do repositório.
+- **Endpoint público de verificação:** rota somente leitura, sem autenticação, que devolve apenas dados de verificação (produto, linha do tempo, selo). Sem dados de usuários.
+
+### Mobile (`mobile/`)
+
+- **Cliente do mesmo back-end HTTP.** Regra de negócio e prova ficam no servidor; o app só valida formato.
+- **Offline:** leituras vêm do Room; eventos criados sem rede entram na fila do WorkManager com `clientEventId` (UUID) idempotente e são reenviados quando a rede volta. Resposta 403 da fila deixa o item visível como não enviado.
+- **Navegação:** quatro abas (Início, Produtos, Escanear, Perfil), cada uma com pilha própria. App Link `/v/{id}` abre o produto na aba Escanear (guarda o link até o login).
+- **Segredos:** tokens no Android Keystore. Nunca em `SharedPreferences` em texto puro.
+- **Protótipo de referência:** `docs/prototipo/tracknode-prototipo-app.html` (cenários de rede, blockchain, perfil e permissões).
+
+### Front-end (`frontend/src/`)
+
+- **Escopo:** página pública de verificação por QR (`/v/{id}`) e, se necessário, ferramentas web. O app de operação é o `mobile/`.
+
+- **Hierarquia estrita FSD (de cima para baixo):** `app` → `pages` → `widgets` → `features` → `entities` → `shared`.
+- Camadas inferiores nunca importam camadas superiores, e fatias da mesma camada não se importam diretamente.
+- Priorize dados imutáveis (`readonly`), funções puras para regras/transformações e tipos discriminados / `Result` para falhas previsíveis.
+
+## Invariantes de Código e Domínio
+
+- **Dinheiro:** Sempre representado em centavos como `int64` no Go (e `number` inteiro no TS). Nunca utilize `float32`/`float64` para valores monetários.
+- **Go Idiomático:** Fluxo imperativo explícito com tratamento imediato de erros (`if err != nil`), contexto propagado (`context.Context`) e SQL explícito sem ORMs.
+- **Persistência Portável:** Schema, migrations e queries devem respeitar os engines suportados (PostgreSQL LTS, MySQL 8.0, MySQL LTS e MariaDB LTS), com seleção do banco ativo feita exclusivamente na inicialização (`cmd/api`).
+- **Prova SHA-256:** o hash é calculado sobre uma serialização canônica e determinística do evento (campos em ordem fixa, UTF-8, sem espaços variáveis). A mesma função de canonização é a única fonte para criar e para verificar a prova.
+- **Timestamps:** UTC com precisão de microssegundos (ISO-8601 com `Z`), iguais em PostgreSQL, MySQL e MariaDB.
+- **Idempotência:** criação de evento aceita `clientEventId` (UUID) e repetir o mesmo `clientEventId` não duplica o evento.
+- **Senhas:** mínimo de 12 caracteres, armazenadas só com hash forte (argon2id ou bcrypt). Nunca registre senha, token ou chave privada em log.
+- **Sessão (ADR 0003):** access token JWT HS256 de 15 min + refresh token opaco de uso único com rotação, guardado só como SHA-256. Rotas de leitura exigem login, escrita exige `ADMIN`/`OPERATOR`, gestão de usuários só `ADMIN`; apenas login/refresh/logout e a verificação pública dispensam token. Contrato em `docs/api.md`.
+- **TanStack Query:** Queries e mutations de domínio residem em `entities/<dominio>` (ou `features/<acao>` quando envolver fluxo composto), com invalidação explícita de cache.
+
+## Pirâmide de Testes Pragmática
+
+- **~70% Unitários:** Regras de negócio no `service` (usando fakes leves para as interfaces do domínio) e funções puras no front-end.
+- **~25% Integração:** Camada `repository` contra instâncias reais dos SGBDs suportados e `handler` com `net/http/httptest`.
+- **Contrato:** `forge test` cobre registro, imutabilidade e consulta do `ProofRegistry`. O adaptador Go roda em teste de integração contra o EVM simulado em processo do go-ethereum (`ethclient/simulated`, sem rede); o `anvil` serve ao ambiente local de desenvolvimento; `service` usa fake da porta da blockchain, incluindo o cenário "blockchain fora do ar".
+- **Mobile:** unitários JVM para ViewModels e regras puras; instrumentados só para Room e WorkManager.
+- **~5% E2E:** Apenas fluxos críticos ponta a ponta com Playwright (`npx playwright test`).
+
+## Uso de MCPs (Design, Navegador e Contexto)
+
+- **Prototipação e Aprovação de UI (Paper MCP):** Use para explorar layout, hierarquia, estados e fluxos visuais de telas antes de escrever componentes de interface, economizando tokens de geração/refatoração de código.
+- **Modo de Uso Ideal:** Defina e aprove a estrutura visual no Paper primeiro; só então implemente os componentes na arquitetura do front-end (FSD). Evite consultar frames inteiros repetidamente para microajustes que já podem ser resolvidos direto no código.
+- **Validação em Execução (Playwright MCP):** Use para testar a aplicação rodando em `localhost` e registrar evidências visuais em `artifacts/screenshots/<fluxo>.png`.
+- **Restrição de Contexto:** Acione MCPs apenas quando a tarefa exigir contexto externo visual, de navegador ou de grafo; para leitura local de arquivos e logs, prefira ferramentas nativas ou delegação econômica.

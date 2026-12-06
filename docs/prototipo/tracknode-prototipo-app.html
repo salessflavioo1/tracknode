@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Protótipo do app TrackNode</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: o aparelho Android no centro do palco; à direita, o painel de cenários que muda rede, perfil, permissões e blockchain.
+   Cores do app = tema Material 3 de mobile/shared/.../ui/theme/Theme.kt (azul tech sobre ardósia). */
+:root {
+  --page-bg: #eef2f7; --page-fg: #0f172a; --page-muted: #475569; --page-line: #cbd5e1; --page-card: #ffffff;
+  --page-accent: #1f5bff; --page-accent-soft: #dce6ff;
+  --font-ui: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Roboto", system-ui, sans-serif;
+  --font-mono: "Roboto Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --frame: #1e293b;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --page-bg: #070c18; --page-fg: #e2e8f0; --page-muted: #94a3b8; --page-line: #273449; --page-card: #111827;
+  --page-accent: #8ab4ff; --page-accent-soft: #1a3fa8; --frame: #334155; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --page-bg: #070c18; --page-fg: #e2e8f0; --page-muted: #94a3b8; --page-line: #273449; --page-card: #111827;
+  --page-accent: #8ab4ff; --page-accent-soft: #1a3fa8; --frame: #334155; color-scheme: dark }
+
+/* Paleta do app (claro). O aparelho segue o sistema, como o app (requisito 0007, N7), ou o tema escolhido no painel. */
+.phone {
+  --primary: #1f5bff; --on-primary: #fff; --primary-container: #dce6ff; --on-primary-container: #0a2a7a;
+  --secondary-container: #e2e8f0; --on-secondary-container: #0f172a;
+  --tertiary: #b45309; --error: #b91c1c;
+  --bg: #f8fafc; --on-bg: #0f172a; --on-variant: #475569; --outline: #64748b; --outline-variant: #cbd5e1;
+  --sc-lowest: #fff; --sc-low: #f4f7fa; --sc: #f1f5f9; --sc-high: #e9eef4; --sc-highest: #e2e8f0;
+  --scrim: rgba(15, 23, 42, .45);
+}
+@media (prefers-color-scheme: dark) { .phone:not([data-scheme="light"]) {
+  --primary: #8ab4ff; --on-primary: #002a78; --primary-container: #1a3fa8; --on-primary-container: #dce6ff;
+  --secondary-container: #334155; --on-secondary-container: #e2e8f0;
+  --tertiary: #fcd34d; --error: #fca5a5;
+  --bg: #0b1120; --on-bg: #e2e8f0; --on-variant: #cbd5e1; --outline: #94a3b8; --outline-variant: #334155;
+  --sc-lowest: #020617; --sc-low: #111827; --sc: #151e2e; --sc-high: #1e293b; --sc-highest: #273449;
+  --scrim: rgba(0, 0, 0, .6); color-scheme: dark } }
+.phone[data-scheme="dark"] {
+  --primary: #8ab4ff; --on-primary: #002a78; --primary-container: #1a3fa8; --on-primary-container: #dce6ff;
+  --secondary-container: #334155; --on-secondary-container: #e2e8f0;
+  --tertiary: #fcd34d; --error: #fca5a5;
+  --bg: #0b1120; --on-bg: #e2e8f0; --on-variant: #cbd5e1; --outline: #94a3b8; --outline-variant: #334155;
+  --sc-lowest: #020617; --sc-low: #111827; --sc: #151e2e; --sc-high: #1e293b; --sc-highest: #273449;
+  --scrim: rgba(0, 0, 0, .6); color-scheme: dark }
+.phone[data-scheme="light"] { color-scheme: light }
+
+* { box-sizing: border-box }
+body { background: var(--page-bg); color: var(--page-fg); font-family: var(--font-ui);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 48px }
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 24px }
+.intro { display: grid; gap: 6px; max-width: 70ch }
+.intro h1 { font-family: var(--font-display); font-weight: 600; font-size: 1.75rem; margin: 0; letter-spacing: -.01em; text-wrap: balance;
+  display: flex; align-items: center; gap: 10px }
+.intro h1 svg { width: 32px; height: 32px; flex: none }
+.intro p { margin: 0; color: var(--page-muted); line-height: 1.55 }
+.stage { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; align-items: start }
+@media (max-width: 860px) { .stage { grid-template-columns: minmax(0, 1fr); justify-items: center } }
+
+/* ---------- Painel de cenários ---------- */
+.panel { display: grid; gap: 16px; width: 100%; min-width: 0 }
+.group { background: var(--page-card); border: 1px solid var(--page-line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; min-width: 0 }
+.group h2 { margin: 0; font: 600 .72rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .08em; color: var(--page-muted) }
+.group p { margin: 0; font-size: .85rem; color: var(--page-muted); line-height: 1.45 }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.row > .lbl { min-width: 9.5rem; font-size: .9rem }
+.seg { display: inline-flex; border: 1px solid var(--page-line); border-radius: 999px; overflow: hidden }
+.seg button { border: 0; background: transparent; color: var(--page-fg); font: 500 .82rem var(--font-ui); padding: 6px 12px; cursor: pointer }
+.seg button + button { border-left: 1px solid var(--page-line) }
+.seg button[aria-pressed="true"] { background: var(--page-accent-soft); color: var(--page-fg); font-weight: 600 }
+.pbtn { border: 1px solid var(--page-line); background: transparent; color: var(--page-fg); border-radius: 999px; padding: 7px 13px;
+  font: 500 .84rem var(--font-ui); cursor: pointer; text-align: left }
+.pbtn:hover, .seg button:hover { border-color: var(--page-accent) }
+.pbtn:disabled { opacity: .45; cursor: default }
+.pbtn small { color: var(--page-muted); font-weight: 400 }
+.where { font: 500 .85rem var(--font-mono); background: var(--page-bg); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere }
+.log { font-size: .82rem; color: var(--page-muted); display: grid; gap: 4px; max-height: 9.5rem; overflow: auto }
+.log div { overflow-wrap: anywhere }
+.accounts { display: grid; gap: 6px }
+.accounts .pbtn { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px }
+:focus-visible { outline: 2px solid var(--page-accent); outline-offset: 2px }
+
+/* ---------- Aparelho ---------- */
+.device { padding: 10px; border-radius: 46px; background: var(--frame); box-shadow: 0 24px 60px -24px rgba(15, 23, 42, .5); max-width: 100% }
+.phone { width: 360px; max-width: calc(100vw - 52px); height: 760px; border-radius: 36px; overflow: hidden; position: relative;
+  background: var(--bg); color: var(--on-bg); font-family: var(--font-ui); font-size: 14px; display: flex; flex-direction: column; isolation: isolate }
+.statusbar { height: 28px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px;
+  font: 500 13px var(--font-ui); position: relative; z-index: 5 }
+.statusbar .cam { position: absolute; left: 50%; top: 7px; width: 12px; height: 12px; border-radius: 50%; background: #0b0f17; transform: translateX(-50%) }
+.statusbar .icons { display: flex; gap: 5px; align-items: center }
+.statusbar svg { width: 15px; height: 15px; fill: currentColor }
+.screen { flex: 1; position: relative; overflow: hidden; min-height: 0 }
+.sysnav { height: 44px; flex: none; display: flex; justify-content: space-around; align-items: center; background: var(--sc); position: relative; z-index: 4 }
+.sysnav.glass { background: transparent }
+.sysnav button { width: 56px; height: 36px; border: 0; background: transparent; color: var(--on-variant); cursor: pointer; border-radius: 18px; display: grid; place-items: center }
+.sysnav button:hover { background: var(--sc-high) }
+.sysnav svg { width: 18px; height: 18px; fill: currentColor }
+
+/* pager das abas: as quatro ficam compostas (estado e rolagem sobrevivem à troca) */
+.shell { position: absolute; inset: 0 }
+.track { display: flex; height: 100%; width: 400%; transition: transform .28s cubic-bezier(.2, 0, 0, 1); touch-action: pan-y }
+.track.jump { transition: none }
+@media (prefers-reduced-motion: reduce) { .track { transition: none } }
+.page { width: 25%; height: 100%; position: relative; overflow: hidden }
+.page > .view { position: absolute; inset: 0; display: flex; flex-direction: column }
+.topbar { height: 64px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 16px; background: var(--bg); transition: background .2s; position: relative; z-index: 2 }
+.topbar.scrolled { background: var(--sc) }
+.topbar.has-back { padding-left: 4px }
+.topbar h1 { font: 500 22px/28px var(--font-ui); margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.content { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 100px; display: flex; flex-direction: column; gap: 16px; scrollbar-width: thin }
+.content.tight { gap: 12px }
+.content.flush { padding: 0 0 100px; gap: 0 }
+.navbar { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; display: flex; z-index: 3;
+  background: color-mix(in srgb, var(--sc) 72%, transparent); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent) }
+.navbar button { flex: 1; border: 0; background: transparent; color: var(--on-variant); display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding-top: 12px; font: 500 12px var(--font-ui); cursor: pointer }
+.navbar .ind { width: 64px; height: 32px; border-radius: 16px; display: grid; place-items: center; transition: background .2s }
+.navbar svg { width: 24px; height: 24px; fill: currentColor }
+.navbar button[aria-selected="true"] { color: var(--on-bg); font-weight: 600 }
+.navbar button[aria-selected="true"] .ind { background: var(--secondary-container); color: var(--on-secondary-container) }
+.navbar button:hover .ind { background: var(--sc-high) }
+
+/* Componentes Material 3 com as formas do tema (8 / 12 / 16 / 24 / 28) */
+.icon-btn { width: 48px; height: 48px; border: 0; border-radius: 24px; background: transparent; color: var(--on-bg); display: grid; place-items: center; cursor: pointer; flex: none }
+.icon-btn:hover { background: var(--sc-high) }
+.icon-btn svg { width: 24px; height: 24px; fill: currentColor }
+.btn { height: 40px; border-radius: 20px; border: 0; padding: 0 24px; font: 500 14px var(--font-ui); letter-spacing: .01em; cursor: pointer;
+  background: var(--primary); color: var(--on-primary); display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none }
+.btn.full { width: 100% }
+.btn.outlined { background: transparent; color: var(--primary); border: 1px solid var(--outline) }
+.btn.text { background: transparent; color: var(--primary); padding: 0 12px }
+.btn:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 1px 2px rgba(0,0,0,.2) }
+.btn.outlined:hover:not(:disabled), .btn.text:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 8%, transparent); box-shadow: none; filter: none }
+.btn:disabled { background: color-mix(in srgb, var(--on-bg) 12%, transparent); color: color-mix(in srgb, var(--on-bg) 38%, transparent); cursor: default }
+.btn.outlined:disabled { background: transparent; border-color: color-mix(in srgb, var(--on-bg) 12%, transparent) }
+.btn.text:disabled { background: transparent }
+.card { background: var(--sc-highest); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.card.ev { padding: 12px; gap: 4px }
+.card.ev .btn.outlined { align-self: flex-start; margin-top: 4px }
+.t-headline { font: 600 24px/32px var(--font-ui) }
+.t-title-l { font: 600 22px/28px var(--font-ui) }
+.t-title-m { font: 600 16px/24px var(--font-ui); letter-spacing: .01em }
+.t-title-s { font: 500 14px/20px var(--font-ui); letter-spacing: .01em }
+.t-body-m { font: 400 14px/20px var(--font-ui) }
+.t-body-s { font: 400 12px/16px var(--font-ui); letter-spacing: .02em }
+.t-label-s { font: 500 11px/16px var(--font-ui); letter-spacing: .03em; overflow-wrap: anywhere }
+.muted { color: var(--on-variant) } .err { color: var(--error) } .warn { color: var(--tertiary) } .prim { color: var(--primary) }
+.stack4 { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.kv { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.kv b { font: 600 16px/24px var(--font-ui); font-variant-numeric: tabular-nums }
+
+.field { position: relative; width: 100% }
+.field input, .field textarea { width: 100%; height: 56px; border: 1px solid var(--outline); border-radius: 8px; background: transparent; color: var(--on-bg);
+  font: 400 16px var(--font-ui); padding: 16px; outline: none; resize: none; display: block }
+.field textarea { height: auto; min-height: 56px; padding-top: 18px; line-height: 22px }
+.field label { position: absolute; left: 12px; top: 18px; padding: 0 4px; font: 400 16px/20px var(--font-ui); color: var(--on-variant);
+  pointer-events: none; transition: all .15s; background: var(--bg); max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.field input:focus, .field textarea:focus { border: 2px solid var(--primary); padding: 15px }
+.field textarea:focus { padding-top: 17px }
+.field input:focus + label, .field textarea:focus + label, .field input:not(:placeholder-shown) + label, .field textarea:not(:placeholder-shown) + label {
+  top: -8px; font-size: 12px; line-height: 16px }
+.field input:focus + label, .field textarea:focus + label { color: var(--primary) }
+.dialog .field label { background: var(--sc-high) }
+.lot { display: flex; align-items: center; gap: 4px; padding: 0 16px 8px }
+
+.chip { height: 32px; border-radius: 12px; border: 1px solid var(--outline); background: transparent; color: var(--on-variant);
+  font: 500 14px var(--font-ui); padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; align-self: flex-start; flex: none }
+.chip[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); border-color: transparent; padding-left: 8px }
+.chip svg { width: 18px; height: 18px; fill: currentColor }
+.chip:hover:not(:disabled) { background: color-mix(in srgb, var(--on-bg) 8%, transparent) }
+.chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--secondary-container); filter: brightness(.97) }
+.chip:disabled { opacity: .38; cursor: default }
+.chips { display: flex; gap: 8px; flex-wrap: wrap }
+
+.li { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--on-bg); padding: 12px 16px; cursor: pointer; font: inherit }
+.li:hover { background: color-mix(in srgb, var(--on-bg) 6%, transparent) }
+.li + .divider { margin: 0 16px; border-top: 1px solid var(--outline-variant) }
+.check { display: flex; align-items: center; gap: 4px; cursor: pointer; margin-left: -10px; user-select: none }
+.check .box { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px }
+.check:hover .box { background: color-mix(in srgb, var(--on-bg) 8%, transparent) }
+.check input { width: 18px; height: 18px; accent-color: var(--primary); margin: 0; cursor: pointer }
+
+.spinner { width: 40px; height: 40px; border-radius: 50%; border: 4px solid color-mix(in srgb, var(--primary) 20%, transparent); border-top-color: var(--primary);
+  animation: spin .9s linear infinite; flex: none }
+.spinner.sm { width: 20px; height: 20px; border-width: 3px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s } }
+
+/* Selo de integridade: o texto diz o resultado, a cor reforça (requisito 0010) */
+.seal { border-radius: 8px; padding: 12px; color: #fff; display: flex; flex-direction: column; gap: 2px; margin-top: 4px }
+.seal.ok { background: #15803d } .seal.pend { background: #b45309 } .seal.bad { background: #b91c1c }
+.seal strong { font: 700 16px/24px var(--font-ui) }
+
+/* Login */
+.login { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 24px }
+.wordmark { font: 700 28px/36px var(--font-ui); margin: 0 }
+.wordmark span { color: var(--primary) }
+.lockup { display: flex; align-items: center; gap: 10px; flex: 1 }
+.lockup svg { width: 28px; height: 28px }
+.lockup .wordmark { font-size: 22px; line-height: 28px }
+
+/* Escanear: visor da câmera simulado */
+.viewfinder { width: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 0; background: radial-gradient(circle at 30% 25%, #374151, #0b0f17 75%);
+  position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 12px; gap: 6px; flex: none }
+.viewfinder .frame { position: absolute; inset: 18%; border-radius: 16px; box-shadow: 0 0 0 999px rgba(0,0,0,.25) }
+.viewfinder .frame::before, .viewfinder .frame::after { content: ""; position: absolute; left: 8%; right: 8%; height: 2px; background: #8ab4ff; top: 50%;
+  box-shadow: 0 0 12px #8ab4ff; animation: sweep 2.4s ease-in-out infinite }
+.viewfinder .frame::after { display: none }
+@keyframes sweep { 0%, 100% { top: 12% } 50% { top: 88% } }
+@media (prefers-reduced-motion: reduce) { .viewfinder .frame::before { animation: none } }
+.corner { position: absolute; width: 26px; height: 26px; border-color: #fff; border-style: solid; border-width: 0 }
+.c1 { left: 0; top: 0; border-left-width: 3px; border-top-width: 3px; border-top-left-radius: 12px }
+.c2 { right: 0; top: 0; border-right-width: 3px; border-top-width: 3px; border-top-right-radius: 12px }
+.c3 { left: 0; bottom: 0; border-left-width: 3px; border-bottom-width: 3px; border-bottom-left-radius: 12px }
+.c4 { right: 0; bottom: 0; border-right-width: 3px; border-bottom-width: 3px; border-bottom-right-radius: 12px }
+.sim { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px }
+.sim span { width: 100%; color: #cbd5e1; font: 500 10px var(--font-ui); text-transform: uppercase; letter-spacing: .08em }
+.sim button { border: 1px dashed #94a3b8; background: rgba(15, 23, 42, .7); color: #f1f5f9; border-radius: 12px; padding: 5px 10px; font: 500 12px var(--font-ui); cursor: pointer }
+.sim button:hover { border-color: #fff }
+
+/* Diálogos (app e sistema) */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; padding: 24px; z-index: 20 }
+.dialog { background: var(--sc-high); border-radius: 28px; padding: 24px; width: 100%; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 12px 32px rgba(0,0,0,.3) }
+.dialog h2 { margin: 0; font: 400 24px/32px var(--font-ui) }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 8px }
+.perm { text-align: center; gap: 12px }
+.perm svg { width: 28px; height: 28px; fill: var(--primary); margin: 0 auto }
+.perm h2 { font-size: 18px; line-height: 26px }
+.perm .opts { display: flex; flex-direction: column; gap: 8px }
+.perm .opts button { border: 0; border-radius: 20px; padding: 12px; background: var(--sc-lowest); color: var(--primary); font: 500 14px var(--font-ui); cursor: pointer }
+.perm .opts button:hover { background: var(--sc-low) }
+.toastline { position: absolute; left: 12px; right: 12px; bottom: 92px; z-index: 6; background: #1e293b; color: #f1f5f9; border-radius: 8px; padding: 10px 14px;
+  font-size: 13px; box-shadow: 0 6px 18px rgba(0,0,0,.25); pointer-events: none }
+</style>
+
+<div class="wrap">
+  <header class="intro">
+    <h1><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="hg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3B7BFF"/><stop offset="1" stop-color="#1645E0"/></linearGradient></defs><path d="M32 6 L54.52 19 L54.52 45 L32 58 L9.48 45 L9.48 19 Z" fill="url(#hg)" stroke="url(#hg)" stroke-width="6" stroke-linejoin="round"/><path d="M17 33 L27 43 L40.99 27.46" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="33" r="4.5" fill="#fff"/><circle cx="27" cy="43" r="4.5" fill="#fff"/><path d="M38.5 23 a6.5 6.5 0 1 1 13 0 a6.5 6.5 0 1 1 -13 0 Z M42.4 23 a2.6 2.6 0 1 1 5.2 0 a2.6 2.6 0 1 1 -5.2 0 Z" fill="#fff" fill-rule="evenodd"/></svg>Protótipo do app TrackNode</h1>
+    <p>O app Android de operação como está no <code>main</code>: login, as quatro abas com pilha própria, produtos e lotes, linha do tempo com selo de integridade, registro de evento com fila offline, leitura de QR e código de barras, e cadastro de usuários. Os dados são de exemplo. Use o painel para trocar perfil, rede, blockchain e permissões.</p>
+  </header>
+
+  <div class="stage">
+    <div class="device">
+      <div class="phone" id="phone">
+        <div class="statusbar"><span id="clock">14:32</span><span class="cam" aria-hidden="true"></span><span class="icons" id="sbicons"></span></div>
+        <div class="screen" id="screen"></div>
+        <nav class="sysnav" id="sysnav" aria-label="Navegação do sistema">
+          <button type="button" id="sysBack" aria-label="Voltar do sistema"><svg viewBox="0 0 24 24"><path d="M17 4.5v15L5.5 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+          <button type="button" id="sysHome" aria-label="Início do sistema"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+          <button type="button" id="sysRecents" aria-label="Recentes" disabled><svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+        </nav>
+      </div>
+    </div>
+
+    <aside class="panel" aria-label="Cenários do protótipo">
+      <section class="group">
+        <h2>Onde você está</h2>
+        <div class="where" id="where">login</div>
+        <div class="log" id="log" aria-live="polite"></div>
+      </section>
+
+      <div class="grid2">
+        <section class="group">
+          <h2>Contas de exemplo</h2>
+          <p>Preenche o login. Qualquer senha serve, menos <code>errada</code>.</p>
+          <div class="accounts">
+            <button type="button" class="pbtn" data-fill="admin@tracknode.example">Administrador <small>admin@tracknode.example</small></button>
+            <button type="button" class="pbtn" data-fill="operador@tracknode.example">Operador <small>operador@tracknode.example</small></button>
+            <button type="button" class="pbtn" data-fill="auditor@tracknode.example">Auditor <small>auditor@tracknode.example</small></button>
+          </div>
+        </section>
+
+        <section class="group">
+          <h2>Ambiente</h2>
+          <div class="row"><span class="lbl">Rede do aparelho</span><span class="seg" data-key="online"><button type="button" data-v="1">Online</button><button type="button" data-v="0">Sem rede</button></span></div>
+          <div class="row"><span class="lbl">Blockchain</span><span class="seg" data-key="chain"><button type="button" data-v="1">Registrando</button><button type="button" data-v="0">Fora do ar</button></span></div>
+          <div class="row"><span class="lbl">Fila recusada (403)</span><span class="seg" data-key="reject"><button type="button" data-v="0">Não</button><button type="button" data-v="1">Sim</button></span></div>
+          <div class="row"><span class="lbl">Tema do aparelho</span><span class="seg" data-key="scheme"><button type="button" data-v="system">Sistema</button><button type="button" data-v="light">Claro</button><button type="button" data-v="dark">Escuro</button></span></div>
+        </section>
+
+        <section class="group">
+          <h2>Permissões do Android</h2>
+          <div class="row"><span class="lbl">Câmera</span><span class="seg" data-key="cam"><button type="button" data-v="ask">Perguntar</button><button type="button" data-v="granted">Permitida</button><button type="button" data-v="denied">Negada</button></span></div>
+          <div class="row"><span class="lbl">Localização</span><span class="seg" data-key="loc"><button type="button" data-v="ask">Perguntar</button><button type="button" data-v="granted">Permitida</button><button type="button" data-v="denied">Negada</button></span></div>
+        </section>
+
+        <section class="group">
+          <h2>Acontecimentos</h2>
+          <button type="button" class="pbtn" id="actLink">Abrir pelo QR impresso <small>(link /v/{id})</small></button>
+          <button type="button" class="pbtn" id="actTamper">Adulterar um evento no banco</button>
+          <button type="button" class="pbtn" id="actExpire">Expirar a sessão</button>
+          <button type="button" class="pbtn" id="actReset">Recomeçar do zero</button>
+        </section>
+      </div>
+
+      <section class="group">
+        <h2>O que é simulado</h2>
+        <p>Câmera, GPS, Keystore e WorkManager do Android aparecem como comportamento, sem hardware. Os botões tracejados dentro do visor fazem o papel do código lido pela câmera. O selo verde só aparece com prova conferida on-chain; com a blockchain fora do ar, o evento é criado mesmo assim e o selo fica amarelo até o reenvio.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- utilidades ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let seed = 20261205;
+const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const hex = n => Array.from({ length: n }, () => '0123456789abcdef'[Math.floor(rnd() * 16)]).join('');
+const uuid = () => `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+// Timestamps em microssegundos, como o backend devolve (invariante MICROS)
+const iso = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}.${pad(d.getUTCMilliseconds(), 3)}${pad(Math.floor(rnd() * 1000), 3)}Z`;
+const isoShort = d => iso(d).replace(/\.\d+Z$/, 'Z');
+const PUBLIC_BASE = 'https://hml.tracknode.example';
+
+/* ---------- rótulos (Labels.kt) ---------- */
+const PRODUCT_STATUS = { CREATED: 'Criado', IN_PRODUCTION: 'Em produção', IN_TRANSIT: 'Em trânsito', IN_WAREHOUSE: 'Em armazém', DELIVERED: 'Entregue', RETURNED: 'Devolvido', CANCELLED: 'Cancelado' };
+const EVENT_STATUS = { CREATED: 'Criado', MANUFACTURED: 'Fabricado', PICKED_UP: 'Coletado', IN_TRANSIT: 'Em trânsito', ARRIVED_AT_HUB: 'Chegou ao centro', STORED: 'Armazenado', OUT_FOR_DELIVERY: 'Saiu para entrega', DELIVERED: 'Entregue', RETURNED: 'Devolvido', CANCELLED: 'Cancelado' };
+const STAGE = { ORIGIN: 'Origem', TRANSPORT: 'Transporte', RECEIPT: 'Recebimento', DELIVERY: 'Entrega', EXCEPTION: 'Exceção' };
+// EventStatusOption (ordem da cadeia) e TrackingStatus.toProductStatus() do backend
+const OPTIONS = [
+  ['CREATED', 'ORIGIN', 'CREATED'], ['MANUFACTURED', 'ORIGIN', 'IN_PRODUCTION'],
+  ['PICKED_UP', 'TRANSPORT', 'IN_TRANSIT'], ['IN_TRANSIT', 'TRANSPORT', 'IN_TRANSIT'], ['OUT_FOR_DELIVERY', 'TRANSPORT', 'IN_TRANSIT'],
+  ['ARRIVED_AT_HUB', 'RECEIPT', 'IN_TRANSIT'], ['STORED', 'RECEIPT', 'IN_WAREHOUSE'],
+  ['DELIVERED', 'DELIVERY', 'DELIVERED'], ['RETURNED', 'EXCEPTION', 'RETURNED'], ['CANCELLED', 'EXCEPTION', 'CANCELLED'],
+];
+const optionOf = s => OPTIONS.find(o => o[0] === s);
+const ROLE = { ADMIN: 'Administrador', OPERATOR: 'Operador', AUDITOR: 'Auditor' };
+const MIN_PASSWORD = 12;
+const NO_NET = 'Sem conexão com o servidor.';
+const fixed5 = v => { const s = Math.round(Math.abs(v) * 1e5); return `${v < 0 && s ? '-' : ''}${Math.floor(s / 1e5)}.${pad(s % 1e5, 5)}`; };
+const coords = e => e.latitude == null ? null : `Local GPS: ${fixed5(e.latitude)}, ${fixed5(e.longitude)}${e.accuracyMeters != null ? ` (±${Math.ceil(e.accuracyMeters)} m)` : ''}`;
+
+/* ---------- ícones (TrackNodeIcons.kt) ---------- */
+const P = {
+  home: 'M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z',
+  products: 'M3,13h2v-2H3v2zM3,17h2v-2H3v2zM3,9h2V7H3v2zM7,13h14v-2H7v2zM7,17h14v-2H7v2zM7,7v2h14V7H7z',
+  scan: 'M9.5,6.5v3h-3v-3H9.5M11,5H5v6h6V5L11,5zM9.5,14.5v3h-3v-3H9.5M11,13H5v6h6V13L11,13zM17.5,6.5v3h-3v-3H17.5M19,5h-6v6h6V5L19,5zM13,13h1.5v1.5H13V13zM14.5,14.5H16V16h-1.5V14.5zM16,13h1.5v1.5H16V13zM13,16h1.5v1.5H13V16zM14.5,17.5H16V19h-1.5V17.5zM16,16h1.5v1.5H16V16zM17.5,14.5H19V16h-1.5V14.5zM17.5,17.5H19V19h-1.5V17.5zM22,7h-2V4h-3V2h5V7zM22,22v-5h-2v3h-3v2H22zM2,22h5v-2H4v-3H2V22zM2,2v5h2V4h3V2H2z',
+  profile: 'M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z',
+  back: 'M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z',
+  check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+  camera: 'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3.17L15 2H9z',
+  pin: 'M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z',
+};
+const ico = (p, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${P[p]}"/></svg>`;
+const SYMBOL = id => `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3B7BFF"/><stop offset="1" stop-color="#1645E0"/></linearGradient></defs><path d="M32 6 L54.52 19 L54.52 45 L32 58 L9.48 45 L9.48 19 Z" fill="url(#${id})" stroke="url(#${id})" stroke-width="6" stroke-linejoin="round"/><path d="M17 33 L27 43 L40.99 27.46" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="33" r="4.5" fill="#fff"/><circle cx="27" cy="43" r="4.5" fill="#fff"/><path d="M38.5 23 a6.5 6.5 0 1 1 13 0 a6.5 6.5 0 1 1 -13 0 Z M42.4 23 a2.6 2.6 0 1 1 5.2 0 a2.6 2.6 0 1 1 -5.2 0 Z" fill="#fff" fill-rule="evenodd"/></svg>`;
+
+/* ---------- dados de exemplo ("backend") ---------- */
+let DB;
+function seedData() {
+  seed = 20261205;
+  const now = Date.now();
+  const products = [];
+  const events = {};
+  const mk = (name, sku, lot, origin, desc, chain, daysAgo) => {
+    const id = uuid();
+    const created = new Date(now - daysAgo * 864e5);
+    const p = { id, name, sku, lotCode: lot, origin, description: desc, currentStatus: 'CREATED', createdAt: iso(created), updatedAt: iso(created) };
+    const evs = [];
+    let t = created.getTime();
+    chain.forEach(([status, location, description, gps, onchain = true]) => {
+      t += (6 + rnd() * 20) * 36e5;
+      const d = new Date(t);
+      evs.unshift({
+        id: uuid(), productId: id, status, stage: optionOf(status)[1], location, description, timestamp: iso(d),
+        transactionHash: hex(64), onChainTxHash: onchain ? '0x' + hex(64) : null,
+        latitude: gps ? gps[0] : null, longitude: gps ? gps[1] : null, accuracyMeters: gps ? gps[2] : null,
+        clientEventId: uuid(), recordedAt: isoShort(d),
+      });
+      p.currentStatus = optionOf(status)[2]; p.updatedAt = iso(d);
+    });
+    products.unshift(p); events[id] = evs;
+    return p;
+  };
+  mk('Café especial torrado 250 g', '7891000100011', 'L2026-11A', 'Patrocínio, MG', 'Arábica catuaí amarelo, torra média. Marca Piloto.',
+    [['CREATED', 'Torrefação Marca Piloto', 'Cadastro do lote na torrefação'], ['MANUFACTURED', 'Torrefação Marca Piloto', 'Torra e embalagem concluídas', [-18.94376, -46.99312, 9.4]],
+     ['PICKED_UP', 'Doca 2, Patrocínio', 'Coleta pela transportadora'], ['IN_TRANSIT', 'BR-365, km 412', null], ['ARRIVED_AT_HUB', 'Centro de distribuição São Luís', 'Conferido por amostragem', [-2.5307, -44.3068, 12.6]],
+     ['STORED', 'CD São Luís, rua C, nível 3', null]], 12);
+  mk('Café especial em grãos 1 kg', '7891000100028', 'L2026-11A', 'Patrocínio, MG', null,
+    [['CREATED', 'Torrefação Marca Piloto', null], ['MANUFACTURED', 'Torrefação Marca Piloto', null], ['PICKED_UP', 'Doca 2, Patrocínio', null], ['IN_TRANSIT', 'BR-262', 'Saída do estado de MG']], 11);
+  mk('Mel silvestre 500 g', '7891000200014', 'M2026-10', 'Barreirinhas, MA', 'Mel de florada silvestre, envase em vidro.',
+    [['CREATED', 'Apiário Lençóis', null], ['MANUFACTURED', 'Entreposto Barreirinhas', 'Envase', [-2.75183, -42.82641, 18.2]],
+     ['PICKED_UP', 'Entreposto Barreirinhas', null], ['ARRIVED_AT_HUB', 'Centro de distribuição São Luís', null], ['OUT_FOR_DELIVERY', 'São Luís, rota 7', null], ['DELIVERED', 'Loja Renascença, São Luís', 'Recebido pelo gerente', [-2.50412, -44.29874, 6.1]]], 20);
+  mk('Azeite extra virgem 500 ml', '7891000300011', 'A2026-09B', 'Serra da Mantiqueira, MG', null,
+    [['CREATED', 'Lagar Mantiqueira', null], ['MANUFACTURED', 'Lagar Mantiqueira', 'Prensagem a frio'], ['STORED', 'Lagar Mantiqueira, adega', null, null, false]], 6);
+  const suspect = mk('Cachaça envelhecida 700 ml', '7891000400018', 'C2026-08', 'Salinas, MG', 'Lote usado no teste de adulteração.',
+    [['CREATED', 'Alambique Salinas', null], ['MANUFACTURED', 'Alambique Salinas', 'Engarrafamento'], ['PICKED_UP', 'Alambique Salinas', null], ['RETURNED', 'CD São Luís', 'Selo do lacre rompido']], 30);
+  mk('Queijo meia-cura 1 kg', '7891000500015', 'Q2026-11', 'Serra da Canastra, MG', null,
+    [['CREATED', 'Queijaria São Roque', null], ['MANUFACTURED', 'Queijaria São Roque', 'Maturação de 22 dias']], 3);
+  mk('Doce de leite 400 g', '7891000600012', 'Q2026-11', 'Serra da Canastra, MG', null, [['CREATED', 'Queijaria São Roque', null]], 2);
+  mk('Farinha d’água 1 kg', '7891000700019', null, 'Bragança, PA', 'Sem lote informado.', [], 1);
+  const users = [
+    { id: uuid(), email: 'admin@tracknode.example', role: 'ADMIN', active: true },
+    { id: uuid(), email: 'auditor@tracknode.example', role: 'AUDITOR', active: true },
+    { id: uuid(), email: 'conferente.cd@tracknode.example', role: 'OPERATOR', active: false },
+    { id: uuid(), email: 'operador@tracknode.example', role: 'OPERATOR', active: true },
+  ].sort((a, b) => a.email.localeCompare(b.email));
+  // Um evento cujo registro on-chain não confere: mostra o selo vermelho de origem on-chain
+  const onchainMismatch = new Set([events[suspect.id][1].id]);
+  DB = { products, events, users, onchainMismatch, tampered: new Set(), block: 7812450, successes: 0, failures: 2 };
+  Object.values(events).forEach(l => l.forEach(e => { if (e.onChainTxHash) DB.successes++; }));
+}
+
+const featured = () => DB.products.find(p => p.sku === '7891000100011');
+
+/* ---------- estado do protótipo ---------- */
+let S;
+function freshState() {
+  return {
+    auth: null, notice: null,
+    login: { email: '', password: '', loading: false, error: null },
+    tab: 0, jump: false,
+    stacks: null,
+    online: true, chain: true, reject: false, scheme: S?.scheme || 'system',
+    cam: 'ask', camAsked: false, loc: 'ask',
+    outbox: [], cachedList: false, cachedDetail: new Set(),
+    pendingLink: null, perm: null, toast: null,
+  };
+}
+const log = msg => {
+  const box = $('#log'); const d = document.createElement('div');
+  const t = new Date(); d.textContent = `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())} · ${msg}`;
+  box.prepend(d); while (box.children.length > 30) box.lastChild.remove();
+};
+const later = (ms, fn) => setTimeout(() => { fn(); render(); }, ms);
+const toast = (text, ms = 2600) => { S.toast = text; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = null; render(); }, ms); };
+
+/* ---------- "API" com latência e queda de rede ---------- */
+function call(ms, fn, onErr) {
+  setTimeout(() => {
+    if (!S.online) { onErr({ status: null, message: NO_NET }); render(); return; }
+    try { fn(); } catch (e) { onErr(e); }
+    render();
+  }, ms);
+}
+const httpErr = (status, message) => ({ status, message });
+
+/* ---------- navegação: uma pilha por aba ---------- */
+const TABS = [
+  { root: 'home', label: 'Início', icon: 'home' },
+  { root: 'products', label: 'Produtos', icon: 'products' },
+  { root: 'scan', label: 'Escanear', icon: 'scan' },
+  { root: 'profile', label: 'Perfil', icon: 'profile' },
+];
+const SCAN_TAB = 2;
+let entrySeq = 0;
+function entry(route, params = {}) {
+  const e = { key: ++entrySeq, route, params, st: {} };
+  init(e);
+  return e;
+}
+const top = (tab = S.tab) => S.stacks[tab][S.stacks[tab].length - 1];
+function push(tab, route, params) { S.stacks[tab].push(entry(route, params)); }
+function up(tab = S.tab) { if (S.stacks[tab].length > 1) { S.stacks[tab].pop(); onReveal(top(tab)); } }
+function selectTab(i) {
+  if (i === S.tab) { S.stacks[i].length = 1; onReveal(top(i)); render(); return; }
+  S.jump = Math.abs(i - S.tab) !== 1;
+  S.tab = i; onTabShown(); render();
+}
+function systemBack() {
+  if (S.perm) return;
+  if (!S.auth) { log('Voltar no login: o app vai para segundo plano.'); return; }
+  const t = top();
+  if (t.st.dialog) { t.st.dialog = null; render(); return; }
+  if (S.stacks[S.tab].length > 1) { up(); render(); return; }
+  if (S.tab !== 0) { S.jump = true; S.tab = 0; render(); return; }
+  log('Voltar no Início: o Android fecha o app.');
+}
+function onTabShown() { if (S.tab === SCAN_TAB && top().route === 'scan') maybeAskCamera(); }
+function onReveal(e) {
+  if (e.route === 'products') loadList(e);
+  if (e.route === 'product' && e.st.refresh) { e.st.refresh = false; loadDetail(e); }
+}
+
+/* ---------- ViewModels ---------- */
+function init(e) {
+  const st = e.st;
+  switch (e.route) {
+    case 'home': loadHome(e); break;
+    case 'products': Object.assign(st, { lot: null, text: '', items: [], loading: false, error: null, offline: false }); loadList(e); break;
+    case 'new-product': Object.assign(st, { name: '', sku: '', origin: '', lotCode: '', description: '', saving: false, error: null }); break;
+    case 'product': Object.assign(st, { verifications: {} }); loadDetail(e); break;
+    case 'new-event': Object.assign(st, { status: null, location: '', description: '', attach: false, locDenied: false, saving: false, error: null }); break;
+    case 'scan': Object.assign(st, { typed: '', error: null, searching: false }); break;
+    case 'users': Object.assign(st, { users: [], loading: false, saving: false, form: { email: '', password: '', role: 'OPERATOR' }, error: null, notice: null, dialog: null }); loadUsers(e); break;
+  }
+}
+function loadHome(e) {
+  e.st.state = 'loading';
+  call(600, () => {
+    e.st.state = 'loaded';
+    e.st.status = DB.lastStatus = {
+      enabled: true, contractVerified: S.chain, totalProofs: S.chain ? DB.successes : null, currentBlock: S.chain ? DB.block : null,
+      registrationSuccesses: DB.successes, registrationFailures: DB.failures,
+    };
+  }, err => { e.st.state = 'failed'; e.st.message = err.message; });
+}
+function loadList(e) {
+  const st = e.st; st.loading = true; st.error = null;
+  const filtered = () => DB.products.filter(p => !st.lot || p.lotCode === st.lot);
+  setTimeout(() => {
+    st.loading = false;
+    if (S.online) { st.items = filtered(); st.offline = false; S.cachedList = true; }
+    else if (S.cachedList) { st.items = filtered(); st.offline = true; }
+    else { st.items = []; st.error = NO_NET; }
+    render();
+  }, 450);
+}
+function snapshot(id) { const p = DB.products.find(x => x.id === id); return p && { product: { ...p }, events: (DB.events[id] || []).map(x => ({ ...x })) }; }
+function loadDetail(e) {
+  const id = e.params.id; e.st.state = 'loading';
+  setTimeout(() => {
+    e.st.pending = S.outbox.filter(o => o.productId === id);
+    if (S.online) {
+      const snap = snapshot(id);
+      if (!snap) { e.st.state = 'failed'; e.st.message = 'Produto não encontrado.'; }
+      else { e.st.state = 'loaded'; e.st.detail = { ...snap, fromCache: false }; S.cachedDetail.add(id); }
+    } else if (S.cachedDetail.has(id) || (S.cachedList && DB.products.some(p => p.id === id))) {
+      // Cache do Room: produto da lista e eventos já vistos
+      const snap = snapshot(id);
+      e.st.state = 'loaded'; e.st.detail = { ...snap, events: S.cachedDetail.has(id) ? snap.events : [], fromCache: true };
+    } else { e.st.state = 'failed'; e.st.message = NO_NET; }
+    render();
+  }, 500);
+}
+function verify(e, eventId) {
+  const v = e.st.verifications; v[eventId] = { s: 'running' };
+  call(800, () => {
+    const ev = (DB.events[e.params.id] || []).find(x => x.id === eventId);
+    let r;
+    if (DB.tampered.has(eventId)) r = { valid: false, onChainChecked: !!ev.onChainTxHash && S.chain, onChainMatches: null };
+    else if (DB.onchainMismatch.has(eventId)) r = { valid: false, onChainChecked: true, onChainMatches: false };
+    else if (ev.onChainTxHash && S.chain) r = { valid: true, onChainChecked: true, onChainMatches: true };
+    else r = { valid: true, onChainChecked: false, onChainMatches: null };
+    v[eventId] = { s: 'done', r };
+    log(`Verificação do evento ${EVENT_STATUS[ev.status]}: ${sealOf(r)[1]}.`);
+  }, err => { v[eventId] = { s: 'failed', message: err.message }; });
+}
+function createEventOnServer(productId, req) {
+  const p = DB.products.find(x => x.id === productId);
+  if (!p) throw httpErr(404, 'Produto não encontrado.');
+  const list = DB.events[productId] || (DB.events[productId] = []);
+  if (list.some(x => x.clientEventId === req.clientEventId)) return; // idempotente (requisito 0005)
+  const ev = { id: uuid(), productId, status: req.status, stage: optionOf(req.status)[1], location: req.location, description: req.description,
+    timestamp: iso(new Date()), transactionHash: hex(64), onChainTxHash: S.chain ? '0x' + hex(64) : null,
+    latitude: req.latitude ?? null, longitude: req.longitude ?? null, accuracyMeters: req.accuracyMeters ?? null,
+    clientEventId: req.clientEventId, recordedAt: req.recordedAt };
+  list.unshift(ev);
+  p.currentStatus = optionOf(req.status)[2]; p.updatedAt = ev.timestamp;
+  if (S.chain) { DB.successes++; DB.block += 2; } else DB.failures++;
+  return ev;
+}
+function drainOutbox() {
+  if (!S.online || !S.auth || !S.outbox.some(o => !o.rejection)) return;
+  log('Rede de volta: o WorkManager envia a fila do aparelho.');
+  setTimeout(() => {
+    if (!S.online) return;
+    S.outbox.filter(o => !o.rejection).forEach(o => {
+      if (S.reject) { o.rejection = 'Acesso negado'; log(`Fila: servidor recusou ${EVENT_STATUS[o.status]} (403). Fica visível como não enviado.`); return; }
+      createEventOnServer(o.productId, o);
+      S.outbox.splice(S.outbox.indexOf(o), 1);
+      log(`Fila: ${EVENT_STATUS[o.status]} enviado com o mesmo clientEventId.`);
+    });
+    S.stacks.forEach(st => st.forEach(e => { if (e.route === 'product') loadDetail(e); }));
+    render();
+  }, 1400);
+}
+function resendProofs() {
+  // Reenvio de provas on-chain (requisito 0011): pendentes ganham o recibo quando a blockchain volta
+  let n = 0;
+  Object.values(DB.events).forEach(l => l.forEach(e => { if (!e.onChainTxHash) { e.onChainTxHash = '0x' + hex(64); DB.successes++; n++; } }));
+  if (n) log(`Blockchain de volta: ${n} prova(s) pendente(s) reenviada(s) ao contrato.`);
+}
+function loadUsers(e) {
+  e.st.loading = true; e.st.error = null;
+  call(500, () => { e.st.loading = false; e.st.users = DB.users.map(u => ({ ...u })); }, err => { e.st.loading = false; e.st.error = err.message; });
+}
+function userAction(e, notice, action, clearForm) {
+  const st = e.st; st.saving = true; st.error = null; st.notice = null;
+  call(500, () => {
+    const saved = action();
+    const i = st.users.findIndex(u => u.id === saved.id);
+    if (i >= 0) st.users[i] = { ...saved }; else st.users = [...st.users, { ...saved }].sort((a, b) => a.email.localeCompare(b.email));
+    st.saving = false; st.notice = notice; if (clearForm) st.form = { email: '', password: '', role: 'OPERATOR' };
+    log(`Usuários: ${notice} (${saved.email}).`);
+  }, err => { st.saving = false; st.error = err.message; });
+}
+
+/* ---------- login e sessão ---------- */
+function startSession(user) {
+  S.auth = { email: user.email, role: user.role }; S.notice = null;
+  S.login = { email: '', password: '', loading: false, error: null };
+  S.tab = 0; S.jump = true;
+  S.stacks = TABS.map(t => [entry(t.root)]);
+  log(`Entrou como ${ROLE[user.role]} (${user.email}).`);
+  if (S.pendingLink) { const id = S.pendingLink; S.pendingLink = null; openLink(id); }
+  drainOutbox();
+}
+function submitLogin() {
+  const L = S.login; if (!L.email.trim() || !L.password || L.loading) return;
+  L.loading = true; L.error = null;
+  call(700, () => {
+    const u = DB.users.find(x => x.email === L.email.trim().toLowerCase());
+    if (!u || !u.active || L.password === 'errada') throw httpErr(401, 'E-mail ou senha incorretos');
+    startSession(u);
+  }, err => { L.loading = false; L.password = ''; L.error = err.message; });
+}
+function logout(notice = null) {
+  S.auth = null; S.notice = notice; S.stacks = null; S.perm = null;
+  log(notice ? 'Sessão expirada: refresh token recusado, volta ao login.' : 'Saiu da conta.');
+}
+function openLink(id) {
+  if (!S.auth) { S.pendingLink = id; log('Link do QR guardado: abre depois do login.'); return; }
+  S.jump = true; S.tab = SCAN_TAB; push(SCAN_TAB, 'product', { id });
+  log('Link do QR abriu o produto na aba Escanear (App Links).');
+}
+
+/* ---------- permissões do sistema ---------- */
+function maybeAskCamera() {
+  if (S.cam === 'ask' && !S.perm) S.perm = { kind: 'cam' };
+}
+function answerPerm(allow) {
+  const k = S.perm.kind; S.perm = null;
+  if (k === 'cam') { S.cam = allow ? 'granted' : 'denied'; S.camAsked = true; }
+  else {
+    S.loc = allow ? 'granted' : 'denied';
+    const e = top(); if (e.route === 'new-event') { e.st.attach = allow; e.st.locDenied = !allow; }
+  }
+  syncPanel(); render();
+}
+
+/* ---------- leitura de código (ScanCode.kt) ---------- */
+const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const RAW = new RegExp(`^${UUID}$`);
+const URLV = new RegExp(`^https?://[^/\\s?#]+(?:/[^\\s?#]*)?/v/(${UUID})/?(?:[?#]\\S*)?$`);
+const productIdOf = raw => { const t = raw.trim(); if (RAW.test(t)) return t.toLowerCase(); const m = t.match(URLV); return m ? m[1].toLowerCase() : null; };
+function handleCode(e, raw, source) {
+  const st = e.st;
+  if (source) log(`Câmera leu: ${raw}`);
+  const id = productIdOf(raw);
+  if (id) { st.error = null; push(SCAN_TAB, 'product', { id }); render(); return; }
+  const sku = raw.trim(); if (!sku || st.searching) return;
+  st.searching = true; render();
+  call(600, () => {
+    const p = DB.products.find(x => x.sku === sku);
+    st.searching = false; st.error = p ? null : 'Código não reconhecido';
+    if (p) push(SCAN_TAB, 'product', { id: p.id });
+  }, err => { st.searching = false; st.error = err.message; });
+}
+
+/* ---------- telas ---------- */
+const field = (id, label, value, { multi = false, type = 'text' } = {}) => multi
+  ? `<div class="field"><textarea id="${id}" rows="3" placeholder=" ">${esc(value)}</textarea><label for="${id}">${esc(label)}</label></div>`
+  : `<div class="field"><input id="${id}" type="${type}" value="${esc(value)}" placeholder=" " autocomplete="off" spellcheck="false"><label for="${id}">${esc(label)}</label></div>`;
+const btn = (label, act, { cls = '', disabled = false, attrs = '' } = {}) =>
+  `<button type="button" class="btn ${cls}" data-act="${act}" ${attrs} ${disabled ? 'disabled' : ''}>${label}</button>`;
+const spinner = (cls = '') => `<div class="spinner ${cls}" role="progressbar" aria-label="Carregando"></div>`;
+function sealOf(r) {
+  if (!r.valid && r.onChainMatches === false) return ['bad', 'Adulterado', 'O registro on-chain não confere com os dados atuais.'];
+  if (!r.valid) return ['bad', 'Adulterado', 'Os dados atuais não conferem com a prova gravada.'];
+  if (r.onChainChecked && r.onChainMatches === true) return ['ok', 'Íntegro', 'Prova local e registro on-chain conferem.'];
+  return ['pend', 'Prova pendente', 'Prova local conferida; confirmação na blockchain pendente.'];
+}
+
+function screenFor(e, tab) {
+  const canWrite = S.auth.role !== 'AUDITOR';
+  const st = e.st;
+  switch (e.route) {
+    case 'home': return {
+      title: 'Início', lockup: true,
+      body: `<div class="content">
+        <div class="t-title-l">Blockchain</div>
+        ${st.state === 'loading' ? spinner() : st.state === 'failed'
+          ? `<div class="err">${esc(st.message)}</div><div>${btn('Tentar de novo', 'home-retry')}</div>`
+          : `<div class="card">${[
+              ['Integração', st.status.enabled ? 'Ligada' : 'Desligada'], ['Contrato verificado', st.status.contractVerified ? 'Sim' : 'Não'],
+              ['Provas registradas', st.status.totalProofs ?? '—'], ['Bloco atual', st.status.currentBlock ?? '—'],
+              ['Registros com sucesso', st.status.registrationSuccesses], ['Registros com falha', st.status.registrationFailures],
+            ].map(([k, v]) => `<div class="kv"><span class="t-body-m">${k}</span><b>${esc(v)}</b></div>`).join('')}</div>`}
+      </div>`,
+    };
+    case 'products': {
+      const filterLabel = (!st.text.trim() && st.lot) ? 'Limpar' : 'Filtrar';
+      let list;
+      if (!st.items.length && st.loading) list = `<div style="padding:16px">${spinner()}</div>`;
+      else if (!st.items.length && st.error) list = `<div style="padding:16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><span class="err">${esc(st.error)}</span>${btn('Tentar de novo', 'list-retry')}</div>`;
+      else if (!st.items.length) list = `<div style="padding:16px">${st.lot ? `Nenhum produto no lote ${esc(st.lot)}.` : 'Nenhum produto cadastrado.'}</div>`;
+      else list = st.items.map(p => `<button type="button" class="li" data-act="open-product" data-id="${p.id}">
+          <div class="t-title-m">${esc(p.name)}</div>
+          <div class="t-body-m muted">${[`SKU ${p.sku}`, p.lotCode && `Lote ${p.lotCode}`, PRODUCT_STATUS[p.currentStatus] || p.currentStatus].filter(Boolean).map(esc).join(' · ')}</div>
+        </button><div class="divider"></div>`).join('') + (st.loading ? `<div style="padding:16px">${spinner()}</div>` : '');
+      return {
+        title: 'Produtos', actions: canWrite ? btn('Novo produto', 'new-product', { cls: 'text' }) : '',
+        body: `<div class="lot">${field(`lot-${e.key}`, 'Filtrar por lote', st.text)}${btn(filterLabel, 'filter-lot', { cls: 'text' })}</div>
+          ${st.offline ? `<div class="warn" style="padding:16px">Offline: mostrando dados salvos no aparelho.</div>` : ''}
+          <div class="content flush">${list}</div>`,
+      };
+    }
+    case 'new-product': {
+      const can = st.name.trim() && st.sku.trim() && !st.saving;
+      return { title: 'Novo produto', back: true, body: `<div class="content tight">
+        ${field(`np-name-${e.key}`, 'Nome *', st.name)}${field(`np-sku-${e.key}`, 'SKU *', st.sku)}${field(`np-origin-${e.key}`, 'Origem', st.origin)}
+        ${field(`np-lot-${e.key}`, 'Lote', st.lotCode)}${field(`np-desc-${e.key}`, 'Descrição', st.description, { multi: true })}
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+        ${btn(st.saving ? 'Salvando…' : 'Cadastrar', 'create-product', { cls: 'full', disabled: !can })}</div>` };
+    }
+    case 'product': {
+      if (st.state === 'loading') return { title: 'Produto', back: true, body: `<div class="content">${spinner()}</div>` };
+      if (st.state === 'failed') return { title: 'Produto', back: true, body: `<div class="content tight" style="align-items:flex-start"><span class="err">${esc(st.message)}</span>${btn('Tentar de novo', 'detail-retry')}</div>` };
+      const { product: p, events, fromCache } = st.detail;
+      const evCards = events.map(ev => {
+        const v = st.verifications[ev.id];
+        const tail = !v ? btn('Verificar integridade', 'verify', { cls: 'outlined', disabled: fromCache, attrs: `data-id="${ev.id}"` })
+          : v.s === 'running' ? spinner()
+          : v.s === 'failed' ? `<span class="err">${esc(v.message)}</span>`
+          : (([c, t, d]) => `<div class="seal ${c}" role="status" aria-label="Selo de integridade: ${t}"><strong>${t}</strong><span class="t-body-s">${d}</span></div>`)(sealOf(v.r));
+        return `<div class="card ev">
+          <div class="t-title-s">${STAGE[ev.stage] || '—'} · ${esc(EVENT_STATUS[ev.status] || ev.status)}</div>
+          <div class="t-body-s">${[ev.location, ev.timestamp].filter(Boolean).map(esc).join(' · ')}</div>
+          ${ev.description ? `<div class="t-body-s">${esc(ev.description)}</div>` : ''}
+          ${coords(ev) ? `<div class="t-body-s">${coords(ev)}</div>` : ''}
+          <div class="t-label-s">Prova: ${esc(ev.transactionHash || '—')}</div>
+          <div class="t-label-s">On-chain: ${esc(ev.onChainTxHash || 'pendente')}</div>
+          ${tail}</div>`;
+      }).join('');
+      const pend = (st.pending || []).map(o => `<div class="card ev">
+          <div class="t-title-s">${esc(EVENT_STATUS[o.status])}</div>
+          <div class="t-body-s">${[o.location, o.recordedAt].filter(Boolean).map(esc).join(' · ')}</div>
+          ${o.rejection ? `<div class="err">Não enviado: ${esc(o.rejection)}</div>` : `<div class="warn">Aguardando envio</div>`}</div>`).join('');
+      return { title: 'Produto', back: true, body: `<div class="content tight">
+        <div class="stack4">
+          ${fromCache ? `<div class="warn">Offline: dados salvos no aparelho.</div>` : ''}
+          <div class="t-headline">${esc(p.name)}</div>
+          <div>SKU ${esc(p.sku)} · ${esc(PRODUCT_STATUS[p.currentStatus] || p.currentStatus)}</div>
+          ${p.origin ? `<div>Origem: ${esc(p.origin)}</div>` : ''}
+          ${p.description ? `<div class="t-body-s">${esc(p.description)}</div>` : ''}
+        </div>
+        ${canWrite ? btn('Registrar evento', 'new-event', { cls: 'full' }) : ''}
+        <div class="t-title-m">Linha do tempo</div>
+        ${pend}
+        ${!events.length && !(st.pending || []).length ? '<div>Nenhum evento registrado.</div>' : ''}
+        ${evCards}</div>` };
+    }
+    case 'new-event': {
+      const groups = {};
+      OPTIONS.forEach(([s, stage]) => (groups[stage] ||= []).push(s));
+      return { title: 'Registrar evento', back: true, body: `<div class="content tight">
+        ${Object.entries(groups).map(([stage, list]) => `<div class="t-title-s">${STAGE[stage]}</div>${list.map(s =>
+          `<button type="button" class="chip" data-act="pick-status" data-v="${s}" aria-pressed="${st.status === s}">${st.status === s ? ico('check') : ''}${EVENT_STATUS[s]}</button>`).join('')}`).join('')}
+        ${field(`ev-loc-${e.key}`, 'Local', st.location)}
+        <label class="check"><span class="box"><input type="checkbox" id="ev-gps-${e.key}" data-act="toggle-gps" ${st.attach ? 'checked' : ''}></span>Anexar minha localização</label>
+        ${st.locDenied ? `<div class="err">Sem permissão de localização: o evento será registrado sem ela.</div>` : ''}
+        ${field(`ev-desc-${e.key}`, 'Descrição', st.description, { multi: true })}
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+        ${btn(st.saving ? 'Registrando…' : 'Registrar', 'submit-event', { cls: 'full', disabled: !st.status || st.saving })}</div>` };
+    }
+    case 'scan': {
+      const cam = S.cam === 'granted'
+        ? `<div class="viewfinder" aria-label="Visor da câmera (simulado)"><div class="frame"><i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i></div>
+            <div class="sim"><span>Simular leitura</span>
+              <button type="button" data-act="sim-code" data-v="qr">QR do TrackNode</button>
+              <button type="button" data-act="sim-code" data-v="ean">Código de barras (EAN-13)</button>
+              <button type="button" data-act="sim-code" data-v="other">Outro QR</button></div></div>`
+        : `<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div>Sem acesso à câmera. Permita o uso da câmera para ler o QR ou digite o código abaixo.</div>
+            ${S.camAsked ? btn('Permitir câmera', 'ask-camera') : ''}</div>`;
+      return { title: 'Escanear', body: `<div class="content tight">
+        <div class="t-body-m muted">Aponte a câmera para o QR do TrackNode ou para o código de barras do produto.</div>
+        ${cam}
+        ${st.searching ? '<div>Procurando o SKU…</div>' : ''}
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+        ${field(`scan-typed-${e.key}`, 'Ou digite o código do produto', st.typed)}
+        ${btn('Abrir produto', 'scan-open', { cls: 'full', disabled: !st.typed.trim() })}</div>` };
+    }
+    case 'profile': return { title: 'Perfil', body: `<div class="content">
+        <div class="card" style="gap:4px"><div class="t-title-m" style="overflow-wrap:anywhere">${esc(S.auth.email)}</div><div class="t-body-m muted">${ROLE[S.auth.role]}</div></div>
+        ${S.auth.role === 'ADMIN' ? btn('Usuários', 'open-users', { cls: 'outlined full' }) : ''}
+        ${btn('Sair', 'logout', { cls: 'outlined full' })}</div>` };
+    case 'users': {
+      const f = st.form; const can = f.email.trim() && f.password.length >= MIN_PASSWORD && !st.saving;
+      const roleChips = (sel, act, id = '', disabled = false) => `<div class="chips">${Object.keys(ROLE).map(r =>
+        `<button type="button" class="chip" data-act="${act}" data-v="${r}" ${id ? `data-id="${id}"` : ''} aria-pressed="${sel === r}" ${disabled ? 'disabled' : ''}>${sel === r ? ico('check') : ''}${ROLE[r]}</button>`).join('')}</div>`;
+      return { title: 'Usuários', back: true, body: `<div class="content tight">
+        <div class="t-title-m">Novo usuário</div>
+        ${field(`u-email-${e.key}`, 'E-mail', f.email, { type: 'email' })}
+        ${field(`u-pass-${e.key}`, `Senha (mínimo ${MIN_PASSWORD} caracteres)`, f.password, { type: 'password' })}
+        ${roleChips(f.role, 'form-role')}
+        ${btn(st.saving ? 'Salvando…' : 'Cadastrar usuário', 'create-user', { cls: 'full', disabled: !can })}
+        ${st.error ? `<div class="err">${esc(st.error)}</div>` : ''}
+        ${st.notice ? `<div class="prim">${esc(st.notice)}</div>` : ''}
+        <div class="t-title-m">Usuários</div>
+        ${st.loading ? '<div>Carregando…</div>' : ''}
+        ${st.users.map(u => { const self = u.email === S.auth.email; return `<div class="card">
+          <div class="t-title-s" style="overflow-wrap:anywhere">${esc(u.email)}</div>
+          <div class="t-body-s muted">${ROLE[u.role]} · ${u.active ? 'Ativo' : 'Inativo'}${self ? ' · você' : ''}</div>
+          ${self ? '' : roleChips(u.role, 'user-role', u.id, st.saving)}
+          <div class="row" style="gap:8px">${self ? '' : btn(u.active ? 'Desativar' : 'Reativar', 'user-active', { cls: 'text', disabled: st.saving, attrs: `data-id="${u.id}"` })}
+            ${btn('Definir nova senha', 'user-pass', { cls: 'text', disabled: st.saving, attrs: `data-id="${u.id}"` })}</div></div>`; }).join('')}
+        </div>`,
+        dialog: st.dialog && `<div class="scrim" data-act="dialog-dismiss"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+          <h2 id="dlg-t">Nova senha</h2>
+          <div style="display:flex;flex-direction:column;gap:8px"><div class="t-body-s">${esc(st.users.find(u => u.id === st.dialog.id)?.email)}</div>
+          ${field(`dlg-pass-${e.key}`, `Senha (mínimo ${MIN_PASSWORD} caracteres)`, st.dialog.password, { type: 'password' })}</div>
+          <div class="actions">${btn('Cancelar', 'dialog-dismiss', { cls: 'text' })}${btn('Salvar', 'dialog-save', { cls: 'text', disabled: st.dialog.password.length < MIN_PASSWORD })}</div></div></div>` };
+    }
+  }
+}
+
+/* ---------- render ---------- */
+let built = null; // 'login' | 'shell'
+function render() {
+  const screen = $('#screen');
+  const phone = $('#phone');
+  if (S.scheme === 'system') phone.removeAttribute('data-scheme'); else phone.dataset.scheme = S.scheme;
+  $('#sbicons').innerHTML = (S.online
+    ? '<svg viewBox="0 0 24 24"><path d="M12 21 1 9.5C4 6.7 7.8 5 12 5s8 1.7 11 4.5z"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-label="Sem rede"><path d="M12 21 1 9.5C4 6.7 7.8 5 12 5s8 1.7 11 4.5z" opacity=".3"/><path d="M3 3 21 21" stroke="currentColor" stroke-width="2"/></svg>')
+    + '<svg viewBox="0 0 24 24"><path d="M2 22h20V2z"/></svg><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="19" rx="2"/></svg>';
+
+  // preserva foco, cursor e rolagem entre renders
+  const a = document.activeElement;
+  const focus = a && screen.contains(a) && a.id ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+  const scrolls = {};
+  screen.querySelectorAll('[data-scroll]').forEach(el => { scrolls[el.dataset.scroll] = el.scrollTop; });
+
+  if (!S.auth) {
+    built = 'login';
+    const L = S.login; const can = L.email.trim() && L.password && !L.loading;
+    screen.innerHTML = `<div class="login" data-scroll="login">
+      <div style="width:64px;height:64px">${SYMBOL('lg1')}</div>
+      <h2 class="wordmark">Track<span>Node</span></h2>
+      <div class="t-body-m muted">Rastreabilidade com prova de integridade</div>
+      ${S.notice ? `<div class="warn">${esc(S.notice)}</div>` : ''}
+      ${field('login-email', 'E-mail', L.email, { type: 'email' })}
+      ${field('login-pass', 'Senha', L.password, { type: 'password' })}
+      ${L.error ? `<div class="err">${esc(L.error)}</div>` : ''}
+      ${btn(L.loading ? spinner('sm') : 'Entrar', 'login', { cls: 'full', disabled: !can })}
+    </div>${permDialog()}`;
+    $('#sysnav').classList.remove('glass');
+  } else {
+    if (built !== 'shell') {
+      screen.innerHTML = `<div class="shell"><div class="track" id="track">${TABS.map((_, i) => `<div class="page" id="page-${i}"></div>`).join('')}</div>
+        <nav class="navbar" role="tablist" aria-label="Abas">${TABS.map((t, i) => `<button type="button" role="tab" data-tab="${i}"><span class="ind">${ico(t.icon)}</span>${t.label}</button>`).join('')}</nav>
+        <div id="overlay"></div></div>`;
+      built = 'shell';
+    }
+    const track = $('#track');
+    track.classList.toggle('jump', S.jump);
+    track.style.transform = `translateX(-${S.tab * 25}%)`;
+    if (S.jump) { void track.offsetWidth; S.jump = false; requestAnimationFrame(() => track.classList.remove('jump')); }
+    screen.querySelectorAll('.navbar button').forEach((b, i) => b.setAttribute('aria-selected', String(i === S.tab)));
+    let dialogs = '';
+    TABS.forEach((_, i) => {
+      const e = top(i); const v = screenFor(e, i);
+      const page = $(`#page-${i}`);
+      page.inert = i !== S.tab;
+      page.innerHTML = `<div class="view">
+        <div class="topbar ${v.back ? 'has-back' : ''}">${v.back ? `<button type="button" class="icon-btn" data-act="up" aria-label="Voltar">${ico('back')}</button>` : ''}
+          ${v.lockup ? `<div class="lockup">${SYMBOL('lk' + i)}<span class="wordmark">Track<span>Node</span></span></div>` : `<h1>${v.title}</h1>`}${v.actions || ''}</div>
+        ${v.body.replace(/class="content/, `data-scroll="${i}-${e.key}" class="content`)}</div>`;
+      if (i === S.tab && v.dialog) dialogs = v.dialog;
+    });
+    $('#overlay').innerHTML = dialogs + permDialog() + (S.toast ? `<div class="toastline" role="status">${esc(S.toast)}</div>` : '');
+    $('#sysnav').classList.add('glass');
+  }
+  screen.querySelectorAll('[data-scroll]').forEach(el => {
+    if (scrolls[el.dataset.scroll] != null) el.scrollTop = scrolls[el.dataset.scroll];
+    el.closest('.view')?.querySelector('.topbar')?.classList.toggle('scrolled', el.scrollTop > 2);
+  });
+  if (focus) { const el = document.getElementById(focus.id); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(focus.s, focus.e); } catch (_) {} } }
+  $('#where').textContent = S.auth ? `${TABS[S.tab].label} › ${S.stacks[S.tab].map(x => routeName(x)).join(' › ')}` : 'Login';
+}
+const routeName = e => ({ home: 'início', products: 'lista', 'new-product': 'novo produto', product: 'produto', 'new-event': 'registrar evento', scan: 'leitor', profile: 'perfil', users: 'usuários' }[e.route]);
+function permDialog() {
+  if (!S.perm) return '';
+  const cam = S.perm.kind === 'cam';
+  return `<div class="scrim"><div class="dialog perm" role="dialog" aria-modal="true" aria-labelledby="perm-t">${ico(cam ? 'camera' : 'pin')}
+    <h2 id="perm-t">Permitir que o <b>TrackNode</b> ${cam ? 'tire fotos e grave vídeos' : 'acesse a localização deste dispositivo'}?</h2>
+    <div class="opts"><button type="button" data-perm="1">Durante o uso do app</button><button type="button" data-perm="1">Apenas esta vez</button><button type="button" data-perm="0">Não permitir</button></div></div></div>`;
+}
+
+/* ---------- eventos da tela ---------- */
+const screenEl = $('#screen');
+screenEl.addEventListener('scroll', ev => {
+  const el = ev.target; if (!el.dataset || !el.dataset.scroll) return;
+  el.closest('.view')?.querySelector('.topbar')?.classList.toggle('scrolled', el.scrollTop > 2);
+}, true);
+
+screenEl.addEventListener('input', ev => {
+  const id = ev.target.id || ''; const v = ev.target.value;
+  if (id === 'login-email') { S.login.email = v; S.login.error = null; }
+  else if (id === 'login-pass') { S.login.password = v; S.login.error = null; }
+  else if (S.auth) {
+    const e = top(); const st = e.st;
+    const k = id.replace(/-\d+$/, '');
+    const map = { 'np-name': 'name', 'np-sku': 'sku', 'np-origin': 'origin', 'np-lot': 'lotCode', 'np-desc': 'description', 'ev-loc': 'location', 'ev-desc': 'description', 'scan-typed': 'typed', lot: 'text' };
+    if (map[k]) { st[map[k]] = v; if ('error' in st && k !== 'lot' && k !== 'scan-typed') st.error = null; }
+    else if (k === 'u-email') { st.form.email = v; st.error = st.notice = null; }
+    else if (k === 'u-pass') { st.form.password = v; st.error = st.notice = null; }
+    else if (k === 'dlg-pass') st.dialog.password = v;
+  }
+  render();
+});
+screenEl.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT') return;
+  if (ev.target.id === 'login-email') { $('#login-pass')?.focus(); return; }
+  if (ev.target.id === 'login-pass') submitLogin();
+});
+
+screenEl.addEventListener('click', ev => {
+  const permBtn = ev.target.closest('[data-perm]');
+  if (permBtn) { answerPerm(permBtn.dataset.perm === '1'); return; }
+  const tabBtn = ev.target.closest('[data-tab]');
+  if (tabBtn) { selectTab(+tabBtn.dataset.tab); return; }
+  const t = ev.target.closest('[data-act]'); if (!t) return;
+  if (t.classList.contains('scrim') && ev.target !== t) return; // clique dentro do diálogo
+  const act = t.dataset.act;
+  if (act === 'login') { submitLogin(); render(); return; }
+  const e = top(); const st = e.st;
+  switch (act) {
+    case 'up': up(); break;
+    case 'home-retry': loadHome(e); break;
+    case 'list-retry': loadList(e); break;
+    case 'filter-lot': st.lot = st.text.trim() || null; loadList(e); break;
+    case 'open-product': push(S.tab, 'product', { id: t.dataset.id }); break;
+    case 'new-product': push(S.tab, 'new-product'); break;
+    case 'create-product': {
+      if (!st.name.trim() || !st.sku.trim() || st.saving) return;
+      st.saving = true; st.error = null;
+      call(700, () => {
+        if (S.auth.role === 'AUDITOR') throw httpErr(403, 'Acesso negado');
+        if (DB.products.some(p => p.sku === st.sku.trim())) throw httpErr(409, `SKU já cadastrado: ${st.sku.trim()}`);
+        const now = iso(new Date());
+        const p = { id: uuid(), name: st.name.trim(), sku: st.sku.trim(), origin: st.origin.trim() || null, lotCode: st.lotCode.trim() || null,
+          description: st.description.trim() || null, currentStatus: 'CREATED', createdAt: now, updatedAt: now };
+        DB.products.unshift(p); DB.events[p.id] = [];
+        log(`Produto cadastrado: ${p.name} (SKU ${p.sku}).`);
+        // popUpTo(products) e abre o produto criado
+        S.stacks[S.tab].length = 1; loadList(S.stacks[S.tab][0]); push(S.tab, 'product', { id: p.id });
+      }, err => { st.saving = false; st.error = err.message; });
+      break;
+    }
+    case 'detail-retry': loadDetail(e); break;
+    case 'verify': verify(e, t.dataset.id); break;
+    case 'new-event': push(S.tab, 'new-event', { id: e.params.id }); break;
+    case 'pick-status': st.status = t.dataset.v; st.error = null; break;
+    case 'toggle-gps': {
+      ev.preventDefault();
+      if (st.attach) { st.attach = false; break; }
+      st.locDenied = false;
+      if (S.loc === 'granted') st.attach = true;
+      else if (S.loc === 'denied') { st.attach = false; st.locDenied = true; }
+      else S.perm = { kind: 'loc' };
+      break;
+    }
+    case 'submit-event': {
+      if (!st.status || st.saving) return;
+      st.saving = true; st.error = null;
+      const pid = e.params.id; const form = { ...st };
+      setTimeout(() => {
+        const gps = form.attach && S.loc === 'granted' ? { latitude: -2.5307 + (rnd() - .5) / 500, longitude: -44.3068 + (rnd() - .5) / 500, accuracyMeters: 8 + rnd() * 12 } : {};
+        const req = { status: form.status, location: form.location.trim() || null, description: form.description.trim() || null, ...gps,
+          clientEventId: uuid(), recordedAt: isoShort(new Date()) };
+        if (!S.online) {
+          S.outbox.push({ ...req, productId: pid, rejection: null });
+          log(`Sem rede: ${EVENT_STATUS[req.status]} foi para a fila do aparelho.`);
+          toast('Sem rede: o evento será enviado quando a conexão voltar.');
+        } else {
+          if (S.auth.role === 'AUDITOR') { st.saving = false; st.error = 'Acesso negado'; render(); return; }
+          createEventOnServer(pid, req);
+          log(`Evento ${EVENT_STATUS[req.status]} registrado${S.chain ? ' com prova on-chain' : '; blockchain fora, prova on-chain pendente'}.`);
+        }
+        const stack = S.stacks[S.tab]; stack.pop();
+        const prev = stack[stack.length - 1]; prev.st.refresh = true; onReveal(prev);
+        render();
+      }, 700);
+      break;
+    }
+    case 'sim-code': {
+      const p = featured();
+      const code = t.dataset.v === 'qr' ? `${PUBLIC_BASE}/v/${p.id}` : t.dataset.v === 'ean' ? DB.products.find(x => x.sku === '7891000200014').sku : 'https://example.com/promocao-natal';
+      handleCode(e, code, true); break;
+    }
+    case 'ask-camera': S.perm = { kind: 'cam' }; break;
+    case 'scan-open': handleCode(e, st.typed); break;
+    case 'open-users': push(S.tab, 'users'); break;
+    case 'logout': logout(); break;
+    case 'form-role': st.form.role = t.dataset.v; st.error = st.notice = null; break;
+    case 'create-user': {
+      const f = st.form; if (!f.email.trim() || f.password.length < MIN_PASSWORD || st.saving) return;
+      userAction(e, 'Usuário cadastrado', () => {
+        const email = f.email.trim().toLowerCase();
+        if (DB.users.some(u => u.email === email)) throw httpErr(409, `E-mail já cadastrado: ${email}`);
+        const u = { id: uuid(), email, role: f.role, active: true }; DB.users.push(u); DB.users.sort((a, b) => a.email.localeCompare(b.email)); return u;
+      }, true);
+      break;
+    }
+    case 'user-role': {
+      const u = st.users.find(x => x.id === t.dataset.id); if (u.role === t.dataset.v) return;
+      userAction(e, 'Perfil alterado', () => { const d = DB.users.find(x => x.id === u.id); d.role = t.dataset.v; return d; });
+      break;
+    }
+    case 'user-active': {
+      const u = st.users.find(x => x.id === t.dataset.id);
+      userAction(e, u.active ? 'Usuário desativado' : 'Usuário reativado', () => { const d = DB.users.find(x => x.id === u.id); d.active = !u.active; return d; });
+      break;
+    }
+    case 'user-pass': st.dialog = { id: t.dataset.id, password: '' }; break;
+    case 'dialog-dismiss': st.dialog = null; break;
+    case 'dialog-save': {
+      const { id, password } = st.dialog; st.dialog = null;
+      if (password.length < MIN_PASSWORD) { st.error = `A senha precisa de pelo menos ${MIN_PASSWORD} caracteres.`; break; }
+      userAction(e, 'Senha alterada', () => DB.users.find(x => x.id === id));
+      break;
+    }
+  }
+  render();
+});
+
+// Deslize lateral troca de aba só na raiz da aba (requisito 0007, N3)
+let drag = null;
+screenEl.addEventListener('pointerdown', ev => { if (S.auth && !ev.target.closest('input,textarea,.scrim')) drag = { x: ev.clientX, y: ev.clientY }; });
+screenEl.addEventListener('pointerup', ev => {
+  if (!drag || !S.auth) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; drag = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || S.stacks[S.tab].length > 1 || S.perm || top().st.dialog) return;
+  const next = S.tab + (dx < 0 ? 1 : -1);
+  if (next >= 0 && next < TABS.length) { S.tab = next; onTabShown(); render(); }
+});
+
+$('#sysBack').addEventListener('click', systemBack);
+$('#sysHome').addEventListener('click', () => log('Botão início: o app vai para segundo plano e mantém o estado.'));
+
+/* ---------- painel ---------- */
+function syncPanel() {
+  const vals = { online: S.online ? '1' : '0', chain: S.chain ? '1' : '0', reject: S.reject ? '1' : '0', scheme: S.scheme, cam: S.cam, loc: S.loc };
+  document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === vals[seg.dataset.key]))));
+}
+document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; const v = b.dataset.v;
+  switch (seg.dataset.key) {
+    case 'online': { const was = S.online; S.online = v === '1'; if (was !== S.online) { log(S.online ? 'Rede ligada.' : 'Rede desligada: o app usa o cache e a fila do aparelho.'); if (S.online) drainOutbox(); } break; }
+    case 'chain': { const was = S.chain; S.chain = v === '1'; if (was !== S.chain) { log(S.chain ? 'Blockchain de volta.' : 'Blockchain fora do ar: eventos continuam sendo criados.'); if (S.chain) setTimeout(() => { resendProofs(); render(); }, 1200); } break; }
+    case 'reject': S.reject = v === '1'; break;
+    case 'scheme': S.scheme = v; break;
+    case 'cam': S.cam = v; S.camAsked = v === 'denied'; if (S.auth && v === 'ask' && S.tab === SCAN_TAB && top().route === 'scan') maybeAskCamera(); break;
+    case 'loc': S.loc = v; break;
+  }
+  syncPanel(); render();
+}));
+document.querySelectorAll('[data-fill]').forEach(b => b.addEventListener('click', () => {
+  if (S.auth) { log('Saia da conta (Perfil › Sair) para trocar de usuário.'); return; }
+  S.login.email = b.dataset.fill; S.login.password = 'senha-de-exemplo-2026'; S.login.error = null; render();
+}));
+$('#actLink').addEventListener('click', () => { openLink(featured().id); render(); });
+$('#actTamper').addEventListener('click', () => {
+  const p = featured(); const ev = DB.events[p.id][1];
+  DB.tampered.add(ev.id); ev.description = (ev.description || '') + ' (editado direto no banco)';
+  S.stacks?.forEach(st => st.forEach(e => { if (e.route === 'product' && e.params.id === p.id) delete e.st.verifications[ev.id]; }));
+  log(`Evento ${EVENT_STATUS[ev.status]} de “${p.name}” alterado no banco. Verifique a integridade dele.`);
+  render();
+});
+$('#actExpire').addEventListener('click', () => { if (!S.auth) return; logout('Sessão expirada. Entre de novo.'); render(); });
+$('#actReset').addEventListener('click', () => { seedData(); S = freshState(); built = null; entrySeq = 0; $('#log').innerHTML = ''; syncPanel(); render(); log('Protótipo reiniciado.'); });
+
+setInterval(() => { const d = new Date(); $('#clock').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; if (S.chain) DB.block++; }, 12000);
+
+seedData(); S = freshState(); syncPanel(); render();
+{ const d = new Date(); $('#clock').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+log('Abra com uma conta de exemplo ao lado.');
+})();
+</script>
