@@ -28,6 +28,7 @@ type Config struct {
 	RateLimit     bool
 	TrustedProxy  []netip.Prefix
 	CORSOrigins   []string
+	AndroidLink   *AndroidLink // nil = /.well-known/assetlinks.json responde 404
 }
 
 type ChainConfig struct {
@@ -73,6 +74,9 @@ func loadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if cfg.CORSOrigins, err = parseOrigins(getenv("CORS_ALLOWED_ORIGINS")); err != nil {
+		return Config{}, err
+	}
+	if cfg.AndroidLink, err = parseAndroidLink(getenv("ANDROID_APP_PACKAGE"), getenv("ANDROID_CERT_SHA256")); err != nil {
 		return Config{}, err
 	}
 	if (cfg.AdminEmail == "") != (cfg.AdminPassword == "") {

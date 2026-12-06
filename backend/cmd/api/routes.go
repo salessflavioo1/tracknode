@@ -19,6 +19,7 @@ type routeOpts struct {
 	RateLimit      bool
 	TrustedProxies []netip.Prefix // proxies reversos cujo X-Forwarded-For é confiável
 	CORSOrigins    []string
+	AndroidLink    *AndroidLink
 }
 
 // Limites por janela. Login é o mais apertado: tentativa de senha é o ataque mais barato.
@@ -36,6 +37,8 @@ func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	mux.Handle("GET /.well-known/assetlinks.json", assetlinksHandler(opts.AndroidLink))
 
 	var authOpts []auth.HandlerOption
 	publicGuard := func(next http.Handler) http.Handler { return next }

@@ -72,7 +72,7 @@ func run(log *slog.Logger) error {
 
 	go a.retryProofs(ctx, log, cfg.RetryInterval)
 
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: a.routes(log, routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: a.routes(log, routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()

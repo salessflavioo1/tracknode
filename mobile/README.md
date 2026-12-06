@@ -21,7 +21,7 @@ A URL da API vem de `gradle.properties` (`tracknode.apiBaseUrl.debug` e `.releas
 
 ## Pendências conhecidas
 - Tela Início sem o card de status da blockchain do protótipo: falta o endpoint no back-end.
-- App Link com `autoVerify` precisa do `/.well-known/assetlinks.json` no domínio publicado.
+- App Link com `autoVerify`: a API já serve `/.well-known/assetlinks.json` (configure `ANDROID_CERT_SHA256`), mas o proxy do domínio do QR precisa encaminhar esse caminho a ela. Falta conferir num aparelho com o domínio real.
 - Testes instrumentados (Room e WorkManager) ainda não escritos.
 
 ## Teste em emulador (fumaça)

@@ -15,6 +15,7 @@ Erros: `{"error":{"code":"...","message":"..."}}`. Rotas autenticadas usam `Auth
 | `GET /products/{id}/events` | qualquer perfil | 200, mais recente primeiro, com `transactionHash` e `onChainTxHash` (`null` = pendente) |
 | `POST /products/{id}/events` | ADMIN, OPERATOR | 201 · 404 · 422. Idempotente por `clientEventId` (UUID): repetir devolve o mesmo evento |
 | `GET /blockchain/status` | qualquer perfil | 200 `{enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures}`. `reachable:false` e `currentBlock:null` com a rede fora do ar (continua 200: o banco responde). `registrationFailures` conta desde que o processo subiu. A consulta à rede tem limite de 3 s |
+| `GET /.well-known/assetlinks.json` | **público** | 200 com o pacote e as impressões digitais do app (`ANDROID_CERT_SHA256`); 404 se não configurado. O proxy do domínio do QR precisa encaminhar este caminho à API, sem redirecionar |
 | `GET /public/verifications/{productId}` | **público**, sem dados de usuários | 200 relatório com `seal` (`INTACT`, `PENDING`, `TAMPERED`, `NONE`) e o selo de cada evento · 404 |
 
 Sessão: `{accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, user:{id,email,role,active}}`.

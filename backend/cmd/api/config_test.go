@@ -41,6 +41,8 @@ func TestLoadConfig(t *testing.T) {
 		{"origem sem esquema", with("CORS_ALLOWED_ORIGINS", "a.example"), "CORS_ALLOWED_ORIGINS"},
 		{"origem ftp", with("CORS_ALLOWED_ORIGINS", "ftp://a.example"), "CORS_ALLOWED_ORIGINS"},
 		{"proxies e origens válidos", with("TRUSTED_PROXIES", "10.0.0.0/8, 192.168.1.5, ::1", "CORS_ALLOWED_ORIGINS", "https://A.example, http://localhost:5173/"), ""},
+		{"impressão digital inválida", with("ANDROID_CERT_SHA256", "AB:CD"), "ANDROID_CERT_SHA256"},
+		{"impressão digital válida", with("ANDROID_CERT_SHA256", strings.Repeat("AB:", 31)+"AB"), ""},
 		{"intervalo ruim", with("PROOF_RETRY_INTERVAL", "0s"), "PROOF_RETRY_INTERVAL"},
 		{"admin sem senha", with("ADMIN_EMAIL", "a@b.example"), "juntos"},
 		{"blockchain sem chave", with("ETH_RPC_URL", "http://x", "ETH_CONTRACT_ADDRESS", "0x1"), "ETH_PRIVATE_KEY"},
