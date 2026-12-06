@@ -1,0 +1,45 @@
+# TrackNode · app Android de operação
+
+Kotlin · Jetpack Compose (Material 3) · Room · WorkManager · CameraX + ML Kit · Android Keystore. Protótipo de referência: `docs/prototipo/tracknode-prototipo-app.html`. Contrato da API: `docs/api.md`.
+
+## Ambiente
+`mise install` (na raiz) instala Java 21, Gradle e o SDK (`mise.toml`). Plataforma e build-tools: `platforms/android-37.2`, `build-tools/36.0.0`.
+
+## Comandos
+```
+./gradlew :app:testDebugUnitTest   # testes de JVM (sem aparelho)
+./gradlew :app:assembleDebug       # APK de debug (aponta para http://10.0.2.2:8080/, a API do host vista do emulador)
+./gradlew :app:assembleRelease     # release minificado (R8); a assinatura é configurada fora do repositório
+```
+A URL da API vem de `gradle.properties` (`tracknode.apiBaseUrl.debug` e `.release`); o domínio do App Link do QR, de `-PappLinkHost=...`. Nada de segredo vai no repositório.
+
+## Como funciona
+- **Sessão:** access token curto + refresh de uso único (ADR 0003), guardados cifrados (AES-GCM com chave do Android Keystore). Erro de rede nunca desloga; só a recusa do refresh encerra a sessão.
+- **Offline:** leituras vêm do Room. Evento criado sem rede entra na fila com o `clientEventId` gerado no aparelho e o WorkManager envia quando houver conexão; reenviar nunca duplica. Recusa do servidor (403, 422...) fica visível como "não enviado".
+- **Selo:** o texto diz o resultado (Íntegro, Prova pendente, Adulterado); a cor só reforça.
+- **QR:** `https://<host>/v/<uuid>` abre o produto (App Link); EAN-13 e SKU viram busca por SKU.
+
+## Pendências conhecidas
+- Tela Início sem o card de status da blockchain do protótipo: falta o endpoint no back-end.
+- App Link com `autoVerify` precisa do `/.well-known/assetlinks.json` no domínio publicado.
+- Testes instrumentados (Room e WorkManager) ainda não escritos.
+
+## Teste em emulador (fumaça)
+Os testes de JVM não pegam o que só o Android faz. Três defeitos só apareceram rodando num aparelho, por isso este roteiro vale a cada mudança em sessão, rede ou navegação:
+
+```
+sdkmanager "emulator" "system-images/android-36/google_apis/x86_64"
+avdmanager create avd -n tn36 -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+emulator -avd tn36 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect &
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell cmd connectivity airplane-mode enable    # testa a fila offline; "disable" e o WorkManager entrega
+adb shell am start -a android.intent.action.VIEW -d "https://<host>/v/<uuid>" com.tracknode.app   # App Link
+adb logcat -d -s AndroidRuntime:E                  # travamentos
+```
+O emulador alcança a API do host em `10.0.2.2:8080`. Roteiro mínimo: entrar, abrir produto, verificar integridade, registrar evento offline, voltar a ficar online e conferir no servidor, abrir um App Link, sair.
+
+Lições que viraram regra:
+- **Keystore não aceita IV escolhido por quem chama** (`Caller-provided IV not permitted`): deixe o provedor gerar (`AesGcmBox`).
+- **Ler o corpo da resposta é leitura de rede bloqueante**: `HttpExecutor` roda em `Dispatchers.IO`, senão respostas em pedaços dão `NetworkOnMainThreadException` na thread principal.
+- **`PreviewView` do CameraX em modo padrão (SurfaceView) vaza por cima de telas roláveis**: use `COMPATIBLE`.
+- Não instalamos o emulador no CI: ele fica para a máquina de quem mexe nesses pontos.
