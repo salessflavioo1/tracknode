@@ -74,6 +74,10 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE productId = :productId ORDER BY rowid ASC")
     suspend fun byProduct(productId: String): List<OutboxEntity>
 
+    /** Emite a fila do produto toda vez que ela muda (entra, sai, é recusada): a tela de detalhe reage a isso. */
+    @Query("SELECT * FROM outbox WHERE productId = :productId ORDER BY rowid ASC")
+    fun observeByProduct(productId: String): kotlinx.coroutines.flow.Flow<List<OutboxEntity>>
+
     @Query("SELECT COUNT(*) FROM outbox WHERE rejection IS NULL")
     suspend fun countSendable(): Int
 

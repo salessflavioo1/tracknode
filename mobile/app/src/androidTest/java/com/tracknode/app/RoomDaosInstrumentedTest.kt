@@ -7,7 +7,10 @@ import com.tracknode.app.data.db.AppDatabase
 import com.tracknode.app.data.db.EventEntity
 import com.tracknode.app.data.db.OutboxEntity
 import com.tracknode.app.data.db.ProductEntity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,6 +130,24 @@ class RoomDaosInstrumentedTest {
 
         db.outbox().clear()
         assertFalse(db.outbox().all().isNotEmpty())
+    }
+
+    @Test
+    fun filaDoProdutoEmiteACadaMudancaEApenasDaquelesProduto() = runBlocking {
+        val emissions = java.util.concurrent.CopyOnWriteArrayList<List<Pair<String, String?>>>()
+        val job = launch { db.outbox().observeByProduct("p1").collect { q -> emissions += q.map { it.clientEventId to it.rejection } } }
+        // O Room pode reemitir o MESMO conteúdo quando outra linha da tabela muda; o que importa é a sequência de conteúdos distintos.
+        fun distinct() = emissions.toList().fold(emptyList<List<Pair<String, String?>>>()) { acc, e -> if (acc.lastOrNull() == e) acc else acc + listOf(e) }
+        suspend fun waitForDistinct(n: Int) = withTimeout(10_000) { while (distinct().size < n) delay(20) }
+
+        waitForDistinct(1) // estado inicial: fila vazia
+        db.outbox().insert(queued("c1", "p1")); waitForDistinct(2)
+        db.outbox().insert(queued("x", "p2")) // outro produto: o que este produto vê não muda
+        db.outbox().reject("c1", "Acesso negado"); waitForDistinct(3)
+        db.outbox().delete("c1"); waitForDistinct(4)
+        job.cancel()
+
+        assertEquals(listOf(emptyList(), listOf("c1" to null), listOf("c1" to "Acesso negado"), emptyList()), distinct())
     }
 
     @Test

@@ -53,6 +53,7 @@ class FakeOutboxDao : OutboxDao {
     override suspend fun all() = rows.values.toList()
     override suspend fun sendable() = rows.values.filter { it.rejection == null }
     override suspend fun byProduct(productId: String) = rows.values.filter { it.productId == productId }
+    override fun observeByProduct(productId: String) = kotlinx.coroutines.flow.flowOf(rows.values.filter { it.productId == productId })
     override suspend fun countSendable() = sendable().size
     override suspend fun delete(clientEventId: String) {
         rows.remove(clientEventId)

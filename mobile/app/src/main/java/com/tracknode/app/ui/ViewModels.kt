@@ -23,6 +23,8 @@ import com.tracknode.app.domain.VerificationReport
 import com.tracknode.app.domain.parseScannedCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -203,13 +205,25 @@ class ProductDetailViewModel(private val c: AppContainer, private val productId:
 
     init {
         load()
+        // Quando o WorkManager entrega (ou o servidor recusa) um evento, a fila deste produto muda: a tela se atualiza
+        // sozinha, sem depender de o app pausar e retomar, e sem piscar o indicador de carregamento.
+        viewModelScope.launch {
+            c.outboxDao.observeByProduct(productId)
+                .map { queue -> queue.map { it.clientEventId to it.rejection } }
+                .distinctUntilChanged()
+                .drop(1) // a primeira emissão é o estado de agora, não uma mudança
+                .collect { if (_state.value is DetailState.Loaded) load(quiet = true) }
+        }
     }
 
-    fun load() {
-        _state.value = DetailState.Loading
+    fun load(quiet: Boolean = false) {
+        if (!quiet) _state.value = DetailState.Loading
         _verify.value = VerifyState.Idle // dados novos: o veredito antigo não vale mais
         viewModelScope.launch {
-            _state.value = when (val res = c.products.detail(productId)) {
+            val res = c.products.detail(productId)
+            // Atualização silenciosa que falha não troca a tela boa por um erro: mantém o que já está na tela.
+            if (quiet && res is ApiResult.Failure) return@launch
+            _state.value = when (res) {
                 is ApiResult.Ok -> DetailState.Loaded(res.value)
                 is ApiResult.Failure -> DetailState.Failed(res.error.toMessage())
             }

@@ -21,10 +21,15 @@ A URL da API vem de `gradle.properties` (`tracknode.apiBaseUrl.debug` e `.releas
 - **QR:** `https://<host>/v/<uuid>` abre o produto (App Link); EAN-13 e SKU viram busca por SKU.
 
 ## Testes instrumentais
-Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. 17 testes.
+Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. 18 testes.
+
+## Validado em aparelho físico
+Galaxy A56 (SM-A566E, Android 17), 2026-12-06: câmera abre e lê o QR, o produto abre; a fila offline entrega o evento ao religar a conexão (sem duplicar, com a hora de registro do aparelho e a prova na blockchain); os testes instrumentais passam no aparelho. Para repetir o teste offline num celular conectado por cabo, remova a ponte (`adb reverse --remove tcp:8080`) para a API parecer fora do ar e recoloque (`adb reverse tcp:8080 tcp:8080`) para ela voltar; o modo avião não serve, porque o `adb reverse` continua pelo cabo.
+
+A tela de detalhe do produto observa a fila do aparelho: quando um evento é entregue ou recusado, ela se atualiza sozinha, sem depender de o app pausar e retomar.
 
 ## Pendências conhecidas
-- Ler um QR **com a câmera** num aparelho físico: o emulador só entrega imagem sintética (a decodificação em si já é testada).
+- Ler o código de barras (EAN-13) de uma embalagem com a câmera: o QR já foi lido em aparelho; a decodificação do EAN é testada com códigos gerados.
 - App Link com `autoVerify`: a API serve `/.well-known/assetlinks.json` (configure `ANDROID_CERT_SHA256`), mas o proxy do domínio do QR precisa encaminhar esse caminho a ela. Falta conferir num aparelho com o domínio real.
 
 ## Teste em emulador (fumaça)
