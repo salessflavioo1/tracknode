@@ -24,12 +24,13 @@ A URL da API vem de `gradle.properties` (`tracknode.apiBaseUrl.debug` e `.releas
 Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. 18 testes.
 
 ## Validado em aparelho físico
-Galaxy A56 (SM-A566E, Android 17), 2026-12-06: câmera abre e lê o QR, o produto abre; a fila offline entrega o evento ao religar a conexão (sem duplicar, com a hora de registro do aparelho e a prova na blockchain); os testes instrumentais passam no aparelho. Para repetir o teste offline num celular conectado por cabo, remova a ponte (`adb reverse --remove tcp:8080`) para a API parecer fora do ar e recoloque (`adb reverse tcp:8080 tcp:8080`) para ela voltar; o modo avião não serve, porque o `adb reverse` continua pelo cabo.
+Galaxy A56 (SM-A566E, Android 17), 2026-12-06: câmera abre e lê o QR e o código de barras (EAN-13) de uma embalagem, e o produto abre; a fila offline entrega o evento ao religar a conexão (sem duplicar, com a hora de registro do aparelho e a prova na blockchain); os testes instrumentais passam no aparelho. Para repetir o teste offline num celular conectado por cabo, remova a ponte (`adb reverse --remove tcp:8080`) para a API parecer fora do ar e recoloque (`adb reverse tcp:8080 tcp:8080`) para ela voltar; o modo avião não serve, porque o `adb reverse` continua pelo cabo.
+
+Provas aguardando registro na blockchain: a tela consulta de novo sozinha (3, 5, 8, 13, 20 e 30 s, só enquanto está visível e há prova pendente) e o veredito de "Verificar integridade" só some quando os eventos de fato mudam. Validado com a blockchain pausada (`kill -STOP` no `anvil`) e religada (`kill -CONT`): a prova pendente virou transação em ~10 s sem tocar na tela.
 
 A tela de detalhe do produto observa a fila do aparelho: quando um evento é entregue ou recusado, ela se atualiza sozinha, sem depender de o app pausar e retomar.
 
 ## Pendências conhecidas
-- Ler o código de barras (EAN-13) de uma embalagem com a câmera: o QR já foi lido em aparelho; a decodificação do EAN é testada com códigos gerados.
 - App Link com `autoVerify`: a API serve `/.well-known/assetlinks.json` (configure `ANDROID_CERT_SHA256`), mas o proxy do domínio do QR precisa encaminhar esse caminho a ela. Falta conferir num aparelho com o domínio real.
 
 ## Teste em emulador (fumaça)

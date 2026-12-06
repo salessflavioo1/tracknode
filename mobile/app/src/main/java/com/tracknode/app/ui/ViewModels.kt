@@ -21,7 +21,12 @@ import com.tracknode.app.domain.ScannedCode
 import com.tracknode.app.domain.User
 import com.tracknode.app.domain.VerificationReport
 import com.tracknode.app.domain.parseScannedCode
+import com.tracknode.app.domain.pendingProofIds
+import com.tracknode.app.domain.proofRefreshDelayMs
+import com.tracknode.app.domain.timelineFingerprint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -217,17 +222,41 @@ class ProductDetailViewModel(private val c: AppContainer, private val productId:
     }
 
     fun load(quiet: Boolean = false) {
-        if (!quiet) _state.value = DetailState.Loading
-        _verify.value = VerifyState.Idle // dados novos: o veredito antigo não vale mais
+        if (!quiet) {
+            _state.value = DetailState.Loading
+            _verify.value = VerifyState.Idle // recarga completa: o veredito antigo não vale mais
+        }
         viewModelScope.launch {
             val res = c.products.detail(productId)
             // Atualização silenciosa que falha não troca a tela boa por um erro: mantém o que já está na tela.
             if (quiet && res is ApiResult.Failure) return@launch
+            if (quiet && res is ApiResult.Ok) {
+                // Silenciosa: o veredito só cai quando os eventos de fato mudaram (evento novo ou prova registrada).
+                val before = (_state.value as? DetailState.Loaded)?.detail?.events?.let(::timelineFingerprint)
+                if (before != timelineFingerprint(res.value.events)) _verify.value = VerifyState.Idle
+            }
             _state.value = when (res) {
                 is ApiResult.Ok -> DetailState.Loaded(res.value)
                 is ApiResult.Failure -> DetailState.Failed(res.error.toMessage())
             }
         }
+    }
+
+    /**
+     * Enquanto houver prova aguardando registro na blockchain, consulta de novo em silêncio, com esperas crescentes e um
+     * limite. A tela chama isto só enquanto está visível (ver [ProductDetailScreen]); cancelar a chamada encerra a consulta.
+     */
+    suspend fun watchPendingProofs() {
+        _state.map { s -> (s as? DetailState.Loaded)?.detail?.let { pendingProofIds(it.events, it.fromCache) }.orEmpty() }
+            .distinctUntilChanged() // o mesmo conjunto pendente não reinicia as tentativas; um novo pendente, sim
+            .collectLatest { pending ->
+                if (pending.isEmpty()) return@collectLatest
+                var attempt = 0
+                while (true) {
+                    delay(proofRefreshDelayMs(attempt++) ?: return@collectLatest)
+                    load(quiet = true)
+                }
+            }
     }
 
     /** A verificação é pública no servidor, mas só faz sentido online: o selo verde exige a blockchain. */
