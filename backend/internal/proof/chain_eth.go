@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
+	"time"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -25,14 +27,28 @@ type EthRegistry struct {
 	address  common.Address
 	contract *proofregistry.ProofRegistry
 	auth     *bind.TransactOpts
+
+	// inflight guarda a transação já enviada de cada hash que ainda não minerou. Se o prazo de quem chamou vence entre
+	// enviar e minerar, a próxima tentativa espera a mesma transação em vez de enviar outra (que reverteria com
+	// AlreadyRegistered e gastaria gás).
+	mu       sync.Mutex
+	inflight map[Hash]sentTx
 }
+
+type sentTx struct {
+	tx     *types.Transaction
+	sentAt time.Time
+}
+
+// inflightTTL: passado esse tempo sem recibo, a transação é dada como perdida (descartada do pool) e uma nova é enviada.
+var inflightTTL = 5 * time.Minute
 
 func NewEthRegistry(backend EthBackend, address common.Address, auth *bind.TransactOpts) (*EthRegistry, error) {
 	c, err := proofregistry.NewProofRegistry(address, backend)
 	if err != nil {
 		return nil, fmt.Errorf("ligar ao contrato ProofRegistry: %w", err)
 	}
-	return &EthRegistry{backend: backend, address: address, contract: c, auth: auth}, nil
+	return &EthRegistry{backend: backend, address: address, contract: c, auth: auth, inflight: map[Hash]sentTx{}}, nil
 }
 
 // Register grava o hash e espera o bloco confirmar. É seguro repetir: se o hash já está
@@ -47,20 +63,46 @@ func (r *EthRegistry) Register(ctx context.Context, h Hash) (string, error) {
 		return tx, nil
 	}
 
-	opts := *r.auth
-	opts.Context = ctx
-	sent, err := r.contract.Register(&opts, [32]byte(h))
-	if err != nil {
-		return "", fmt.Errorf("enviar transação de registro: %w", err)
+	sent, ok := r.pending(h)
+	if !ok {
+		opts := *r.auth
+		opts.Context = ctx
+		tx, err := r.contract.Register(&opts, [32]byte(h))
+		if err != nil {
+			return "", fmt.Errorf("enviar transação de registro: %w", err)
+		}
+		sent = tx
+		r.mu.Lock()
+		r.inflight[h] = sentTx{tx: tx, sentAt: time.Now()}
+		r.mu.Unlock()
 	}
 	receipt, err := bind.WaitMined(ctx, r.backend, sent)
 	if err != nil {
+		// Prazo vencido ou rede fora: a transação segue no pool e fica anotada para a próxima tentativa.
 		return "", fmt.Errorf("aguardar confirmação da transação %s: %w", sent.Hash().Hex(), err)
 	}
+	r.mu.Lock()
+	delete(r.inflight, h)
+	r.mu.Unlock()
 	if receipt.Status != types.ReceiptStatusSuccessful {
 		return "", fmt.Errorf("transação %s revertida", sent.Hash().Hex())
 	}
 	return sent.Hash().Hex(), nil
+}
+
+// pending devolve a transação ainda não minerada deste hash, se foi enviada há menos de [inflightTTL].
+func (r *EthRegistry) pending(h Hash) (*types.Transaction, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s, ok := r.inflight[h]
+	if !ok {
+		return nil, false
+	}
+	if time.Since(s.sentAt) > inflightTTL {
+		delete(r.inflight, h)
+		return nil, false
+	}
+	return s.tx, true
 }
 
 func (r *EthRegistry) Exists(ctx context.Context, h Hash) (bool, error) {

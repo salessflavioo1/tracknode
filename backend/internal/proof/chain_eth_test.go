@@ -19,6 +19,12 @@ import (
 // bytecode compilado pelo Foundry: valida o adaptador sem rede nem anvil.
 func newSimulatedRegistry(t *testing.T) (*EthRegistry, *simulated.Backend) {
 	t.Helper()
+	return newSimulatedRegistryMining(t, true)
+}
+
+// newSimulatedRegistryMining com autoMine=false só minera quando o teste chama sim.Commit().
+func newSimulatedRegistryMining(t *testing.T, autoMine bool) (*EthRegistry, *simulated.Backend) {
+	t.Helper()
 	key, err := crypto.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
@@ -38,12 +44,18 @@ func newSimulatedRegistry(t *testing.T) (*EthRegistry, *simulated.Backend) {
 
 	// minera um bloco a cada 10 ms para o WaitMined do adaptador concluir
 	stop, done := make(chan struct{}), make(chan struct{})
+	if !autoMine {
+		close(done)
+	}
 	t.Cleanup(func() {
 		close(stop)
 		<-done // só fecha o backend depois que o minerador parou
 		_ = sim.Close()
 	})
 	go func() {
+		if !autoMine {
+			return
+		}
 		defer close(done)
 		tick := time.NewTicker(10 * time.Millisecond)
 		defer tick.Stop()
@@ -150,5 +162,63 @@ func TestEthRegistryInspect(t *testing.T) {
 	info, err = wrong.Inspect(ctx)
 	if err != nil || info.ContractVerified {
 		t.Fatalf("endereço sem contrato: %+v err=%v", info, err)
+	}
+}
+
+func TestEthRegistryPrazoVencidoNaoReenviaATransacao(t *testing.T) {
+	reg, sim := newSimulatedRegistryMining(t, false)
+	h, _ := ComputeHash(sampleEvent())
+	from := reg.auth.From
+	nonceBefore, err := sim.Client().PendingNonceAt(context.Background(), from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1ª tentativa: ninguém minera, o prazo vence com a transação já no pool.
+	short, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := reg.Register(short, h); err == nil {
+		t.Fatal("sem mineração o registro deveria estourar o prazo")
+	}
+	// 2ª tentativa: espera a MESMA transação; o bloco sai no meio da espera.
+	go func() { time.Sleep(100 * time.Millisecond); sim.Commit() }()
+	long, cancel2 := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel2()
+	tx, err := reg.Register(long, h)
+	if err != nil {
+		t.Fatalf("segunda tentativa: %v", err)
+	}
+
+	nonceAfter, _ := sim.Client().PendingNonceAt(context.Background(), from)
+	if nonceAfter != nonceBefore+1 {
+		t.Fatalf("foram enviadas %d transações; esperava 1 (sem reenvio)", nonceAfter-nonceBefore)
+	}
+	if ok, err := reg.Exists(long, h); err != nil || !ok {
+		t.Fatalf("hash deveria estar registrado: ok=%v err=%v", ok, err)
+	}
+	if len(tx) != 66 {
+		t.Fatalf("hash de transação inesperado: %q", tx)
+	}
+}
+
+func TestEthRegistryTransacaoPerdidaEReenviadaDepoisDoTTL(t *testing.T) {
+	old := inflightTTL
+	inflightTTL = time.Millisecond
+	t.Cleanup(func() { inflightTTL = old })
+	reg, sim := newSimulatedRegistryMining(t, false)
+	h, _ := ComputeHash(sampleEvent())
+	nonceBefore, _ := sim.Client().PendingNonceAt(context.Background(), reg.auth.From)
+
+	short, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := reg.Register(short, h); err == nil {
+		t.Fatal("sem mineração o registro deveria estourar o prazo")
+	}
+	time.Sleep(5 * time.Millisecond) // passou o TTL: a transação anotada é dada como perdida
+	if _, ok := reg.pending(h); ok {
+		t.Fatal("transação além do TTL não deveria mais ser aguardada")
+	}
+	if n, _ := sim.Client().PendingNonceAt(context.Background(), reg.auth.From); n != nonceBefore+1 {
+		t.Fatalf("a primeira transação deveria estar no pool: nonce %d -> %d", nonceBefore, n)
 	}
 }

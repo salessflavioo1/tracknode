@@ -80,7 +80,11 @@ func newFakeChain() *fakeChain { return &fakeChain{registered: map[Hash]bool{}} 
 
 var errChainDown = errors.New("rpc indisponível")
 
-func (c *fakeChain) Register(_ context.Context, h Hash) (string, error) {
+func (c *fakeChain) Register(ctx context.Context, h Hash) (string, error) {
+	if c.hang {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
 	if c.down {
 		return "", errChainDown
 	}
@@ -268,6 +272,8 @@ func TestVerifyNaoEsperaUmaRedeQueNaoResponde(t *testing.T) {
 		t.Fatal(err)
 	}
 	chain.hang = true
+	clock := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return clock }
 
 	start := time.Now()
 	for i := 0; i < 5; i++ { // vários eventos do mesmo produto
@@ -280,9 +286,57 @@ func TestVerifyNaoEsperaUmaRedeQueNaoResponde(t *testing.T) {
 		t.Fatalf("a verificação travou %v esperando a rede (o disjuntor deveria pular as demais)", took)
 	}
 
+	// com a rede de volta, o disjuntor ainda segura até o fim do tempo de espera; depois disso a rede é consultada de novo
 	chain.hang = false
-	svc.readDownUntil.Store(0) // passou o tempo de espera
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealPending {
+		t.Fatalf("dentro do tempo de espera a rede é pulada: %+v", v)
+	}
+	clock = clock.Add(readCooldown + time.Second)
 	if v, _ := svc.Verify(ctx, e); v.Seal != SealIntact {
-		t.Fatalf("com a rede de volta o selo volta a íntegro: %+v", v)
+		t.Fatalf("passado o tempo de espera o selo volta a íntegro: %+v", v)
+	}
+}
+
+func TestVerifyDesistenciaDoClienteNaoAbreODisjuntor(t *testing.T) {
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := sampleEvent()
+	if _, err := svc.Record(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RetryPending(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	chain.hang = true
+	gone, cancel := context.WithCancel(ctx)
+	cancel() // o cliente fechou a conexão
+
+	if _, err := svc.Verify(gone, e); !errors.Is(err, context.Canceled) {
+		t.Fatalf("desistência deve voltar como erro (e não virar veredito para o cache): %v", err)
+	}
+	chain.hang = false
+	if v, err := svc.Verify(ctx, e); err != nil || v.Seal != SealIntact {
+		t.Fatalf("a desistência de um cliente não pode derrubar o selo dos outros: %+v err=%v", v, err)
+	}
+}
+
+func TestRetryPendingRespeitaOPrazoDeRegistro(t *testing.T) {
+	old := registerTimeout
+	registerTimeout = 60 * time.Millisecond
+	t.Cleanup(func() { registerTimeout = old })
+	ctx := context.Background()
+	chain := newFakeChain()
+	chain.hang = true
+	svc := NewService(newFakeRepo(), chain)
+	recordN(t, svc, 1)
+
+	start := time.Now()
+	n, err := svc.RetryPending(ctx, 10)
+	if err == nil || n != 0 || time.Since(start) > time.Second {
+		t.Fatalf("n=%d err=%v em %v", n, err, time.Since(start))
+	}
+	if svc.failures.Load() != 1 {
+		t.Fatalf("falha de rede deve ser contada: %d", svc.failures.Load())
 	}
 }

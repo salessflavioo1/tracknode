@@ -97,6 +97,9 @@ func (s *Service) RetryPending(ctx context.Context, limit int) (int, error) {
 		tx, err := s.chain.Register(rctx, p.Hash)
 		cancel()
 		if err != nil {
+			if ctx.Err() != nil { // desligando: não é falha da rede
+				return done, fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
+			}
 			s.failures.Add(1)
 			return done, fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
 		}
@@ -139,6 +142,11 @@ func (s *Service) Verify(ctx context.Context, current EventData) (Verification, 
 	exists, err := s.chain.Exists(cctx, p.Hash)
 	cancel()
 	if err != nil {
+		// Quem pediu desistiu (cliente fechou a conexão, servidor desligando): a rede não tem culpa. Nada de abrir o
+		// disjuntor nem de devolver um veredito degradado, que o cache da verificação guardaria para os outros.
+		if ctx.Err() != nil {
+			return Verification{}, fmt.Errorf("verificar prova on-chain: %w", ctx.Err())
+		}
 		s.readDownUntil.Store(s.now().Add(readCooldown).UnixNano())
 		v.Seal = SealPending
 		return v, nil
