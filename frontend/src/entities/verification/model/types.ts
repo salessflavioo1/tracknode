@@ -1,0 +1,39 @@
+export type Seal = 'INTACT' | 'PENDING' | 'TAMPERED' | 'NONE'
+/** Selo de um evento: nunca NONE (sem eventos não há o que selar). */
+export type EventSeal = Exclude<Seal, 'NONE'>
+
+export type ProductInfo = Readonly<{
+  id: string
+  name: string
+  sku: string
+  origin: string | null
+  lotCode: string | null
+  description: string | null
+  status: string
+}>
+
+export type Coordinates = Readonly<{ latitude: number; longitude: number }>
+
+export type VerifiedEvent = Readonly<{
+  id: string
+  status: string
+  stage: string
+  location: string | null
+  description: string | null
+  timestamp: string
+  coordinates: Coordinates | null
+  proofHash: string
+  onChainTxHash: string | null
+  seal: EventSeal
+  localMatches: boolean
+  onChainChecked: boolean
+  onChainMatches: boolean
+}>
+
+export type VerificationReport = Readonly<{
+  product: ProductInfo
+  seal: Seal
+  checkedAt: string
+  /** Mais recente primeiro. */
+  events: ReadonlyArray<VerifiedEvent>
+}>

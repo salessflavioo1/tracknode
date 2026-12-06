@@ -1,0 +1,28 @@
+/* Tokens do protótipo (Paper): ardósia + cobalto, selos com cor e palavra. */
+:root {
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #cbd5e1;
+  --line-soft: #e2e8f0;
+  --paper: #f8fafc;
+  --cobalt: #1f5bff;
+  --cobalt-ink: #ffffff;
+
+  --seal-intact: #15803d;
+  --seal-intact-soft: #dcfce7;
+  --seal-pending: #b45309;
+  --seal-pending-soft: #fef3c7;
+  --seal-tampered: #b91c1c;
+  --seal-tampered-soft: #fee2e2;
+  --seal-none: #475569;
+  --seal-none-soft: #e2e8f0;
+
+  --font-ui: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Space Grotesk', 'Roboto', system-ui, sans-serif;
+  --font-mono: 'Roboto Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --gutter: 24px;
+  --radius-pill: 999px;
+  --radius-card: 16px;
+  color-scheme: light;
+}

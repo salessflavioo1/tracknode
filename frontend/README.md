@@ -1,0 +1,13 @@
+# TrackNode · página pública de verificação
+
+React · Vite · TypeScript estrito · TanStack Query, em Feature-Sliced Design (`app → pages → widgets → features → entities → shared`). Protótipo aprovado no Paper ("TrackNode · Página pública de verificação").
+
+```
+pnpm dev          # http://127.0.0.1:5173 (proxy /api -> http://127.0.0.1:8080; VITE_API_PROXY troca o destino)
+pnpm typecheck && pnpm test && pnpm build
+pnpm e2e          # Playwright; exige a API no ar. Para o teste com dados: E2E_ADMIN_EMAIL e E2E_ADMIN_PASSWORD
+```
+
+O QR impresso no produto aponta para `/v/{uuid}`. Em produção sirva `dist/` com *fallback* para `index.html` nesse caminho e a API na mesma origem (ou configure `CORS_ALLOWED_ORIGINS` no back-end). Qualquer caminho que não seja `/v/{uuid}` não consulta o servidor.
+
+O selo sempre diz o resultado em texto (Íntegro, Prova pendente, Adulterado, Sem registro). Um evento antigo pendente ou adulterado nunca fica escondido atrás de "ver anteriores".
