@@ -247,6 +247,23 @@ class ApiAndSessionTest {
     }
 
     @Test
+    fun `status da blockchain e mapeado, com bloco nulo quando a rede nao responde`() = runBlocking {
+        server.enqueue(json(200, """{"enabled":true,"reachable":true,"contractVerified":true,"currentBlock":7812450,"totalProofs":12,"registeredProofs":10,"pendingProofs":2,"registrationFailures":1}"""))
+        server.enqueue(json(200, """{"enabled":true,"reachable":false,"contractVerified":false,"currentBlock":null,"totalProofs":3,"registeredProofs":0,"pendingProofs":3,"registrationFailures":5}"""))
+        val f = fixture()
+
+        val up = (f.api.blockchainStatus() as ApiResult.Ok).value
+        assertEquals(7_812_450L, up.currentBlock)
+        assertEquals(listOf(12L, 10L, 2L, 1L), listOf(up.totalProofs, up.registeredProofs, up.pendingProofs, up.registrationFailures))
+
+        val down = (f.api.blockchainStatus() as ApiResult.Ok).value
+        assertEquals(null, down.currentBlock)
+        assertFalse(down.reachable)
+        assertEquals("/api/v1/blockchain/status", server.takeRequest().url.encodedPath)
+        assertEquals("Bearer acc-1", server.takeRequest().headers["Authorization"])
+    }
+
+    @Test
     fun `SKU com espaco e barra e codificado no caminho`() = runBlocking {
         server.enqueue(json(404, """{"error":{"code":"not_found","message":"produto não encontrado"}}"""))
         val res = fixture().api.lookupSku("78 91/2")

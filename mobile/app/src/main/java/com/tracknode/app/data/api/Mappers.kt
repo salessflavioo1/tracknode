@@ -1,5 +1,6 @@
 package com.tracknode.app.data.api
 
+import com.tracknode.app.domain.BlockchainStatus
 import com.tracknode.app.domain.EventCheck
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.Role
@@ -27,4 +28,8 @@ fun VerificationDto.toDomain() = VerificationReport(
     seal = seal.toSeal(),
     checkedAt = checkedAt,
     events = events.map { EventCheck(it.id, it.seal.toSeal(), it.onChainChecked) },
+)
+
+fun BlockchainStatusDto.toDomain() = BlockchainStatus(
+    enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures,
 )

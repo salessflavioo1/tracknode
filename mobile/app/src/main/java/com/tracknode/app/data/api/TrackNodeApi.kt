@@ -2,6 +2,7 @@ package com.tracknode.app.data.api
 
 import com.tracknode.app.data.session.RefreshOutcome
 import com.tracknode.app.data.session.SessionManager
+import com.tracknode.app.domain.BlockchainStatus
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.TimelineEvent
 import com.tracknode.app.domain.User
@@ -35,6 +36,9 @@ class TrackNodeApi(
 
     suspend fun createEvent(productId: String, req: CreateEventRequest): ApiResult<TimelineEvent> =
         send("POST", seg("products", productId, "events"), json.encodeToString(CreateEventRequest.serializer(), req), EventDto.serializer()).map { it.toDomain() }
+
+    suspend fun blockchainStatus(): ApiResult<BlockchainStatus> =
+        get(seg("blockchain", "status"), serializer = BlockchainStatusDto.serializer()).map { it.toDomain() }
 
     /** Rota pública: sem token, então 401 nunca acontece nem dispara renovação. */
     suspend fun verification(productId: String): ApiResult<VerificationReport> {

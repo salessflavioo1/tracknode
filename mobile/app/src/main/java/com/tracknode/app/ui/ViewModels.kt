@@ -74,14 +74,28 @@ class LoginViewModel(private val c: AppContainer) : ViewModel() {
 
 // ---------------- home ----------------
 
-data class HomeState(val pendingEvents: Int = 0)
+sealed interface ChainState {
+    data object Loading : ChainState
+    data class Loaded(val status: com.tracknode.app.domain.BlockchainStatus) : ChainState
+    data class Failed(val message: String) : ChainState
+}
+
+data class HomeState(val pendingEvents: Int = 0, val chain: ChainState = ChainState.Loading)
 
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state
 
     fun refresh() {
-        viewModelScope.launch { _state.value = HomeState(pendingEvents = c.outboxDao.countSendable()) }
+        viewModelScope.launch {
+            // A fila vem do aparelho e aparece na hora; o status vem do servidor e pode demorar ou falhar.
+            _state.update { it.copy(pendingEvents = c.outboxDao.countSendable(), chain = ChainState.Loading) }
+            val chain = when (val res = c.api.blockchainStatus()) {
+                is ApiResult.Ok -> ChainState.Loaded(res.value)
+                is ApiResult.Failure -> ChainState.Failed(res.error.toMessage())
+            }
+            _state.update { it.copy(chain = chain) }
+        }
     }
 
     fun syncNow() {

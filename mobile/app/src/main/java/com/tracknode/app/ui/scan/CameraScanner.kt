@@ -23,6 +23,13 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 
+/** O leitor com os formatos que o app aceita. Único ponto de criação: o teste instrumental usa este mesmo. */
+fun newBarcodeScanner(): com.google.mlkit.vision.barcode.BarcodeScanner = BarcodeScanning.getClient(
+    BarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_CODE_128)
+        .build(),
+)
+
 /** Câmera com leitura de QR e códigos de barras (ML Kit, modelo embutido: funciona sem internet). */
 @Composable
 fun CameraScanner(onCode: (String) -> Unit, modifier: Modifier = Modifier) {
@@ -30,11 +37,7 @@ fun CameraScanner(onCode: (String) -> Unit, modifier: Modifier = Modifier) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnCode = rememberUpdatedState(onCode)
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val scanner = remember {
-        BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_CODE_128).build(),
-        )
-    }
+    val scanner = remember { newBarcodeScanner() }
 
     DisposableEffect(lifecycleOwner) {
         onDispose {

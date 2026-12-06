@@ -96,3 +96,15 @@ data class ErrorEnvelope(val error: ErrorBody? = null)
 @Serializable
 data class ErrorBody(val code: String? = null, val message: String? = null)
 
+
+@Serializable
+data class BlockchainStatusDto(
+    val enabled: Boolean,
+    val reachable: Boolean = false,
+    val contractVerified: Boolean = false,
+    val currentBlock: Long? = null,
+    val totalProofs: Long = 0,
+    val registeredProofs: Long = 0,
+    val pendingProofs: Long = 0,
+    val registrationFailures: Long = 0,
+)

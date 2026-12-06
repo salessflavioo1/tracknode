@@ -71,3 +71,16 @@ data class NewEvent(
     val longitude: Double?,
     val accuracyMeters: Double?,
 )
+
+/** Retrato da integração com a blockchain, como o servidor o vê agora. */
+data class BlockchainStatus(
+    val enabled: Boolean,
+    /** A rede respondeu. Falso é o cenário "blockchain fora do ar": o app continua operando e as provas ficam pendentes. */
+    val reachable: Boolean,
+    val contractVerified: Boolean,
+    val currentBlock: Long?,
+    val totalProofs: Long,
+    val registeredProofs: Long,
+    val pendingProofs: Long,
+    val registrationFailures: Long,
+)
