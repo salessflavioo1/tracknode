@@ -1,5 +1,23 @@
 package com.tracknode.app.ui.profile
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.Check
+import com.tracknode.app.ui.common.appChipBorder
+import com.tracknode.app.ui.common.appChipColors
+import com.tracknode.app.ui.common.SectionLabel
+import com.tracknode.app.ui.common.StatusChip
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,18 +65,33 @@ fun ProfileScreen(onUsers: () -> Unit) {
     LaunchedEffect(Unit) { vm.refresh() }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Perfil")
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        ScreenHeader("Perfil", large = true)
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             user?.let { u ->
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape, modifier = Modifier.size(56.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(u.email.take(1).uppercase(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(u.email, style = MaterialTheme.typography.titleMedium)
-                        Text(u.role.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        StatusChip(u.role.label)
                     }
                 }
-                if (u.role.canManageUsers) OutlinedButton(onClick = onUsers, modifier = Modifier.fillMaxWidth()) { Text("Usuários") }
+                if (u.role.canManageUsers) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().clickable(onClick = onUsers).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Usuários", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
-            OutlinedButton(onClick = { if (pending > 0) confirmLogout = true else vm.logout() }, modifier = Modifier.fillMaxWidth()) { Text("Sair") }
+            OutlinedButton(
+                onClick = { if (pending > 0) confirmLogout = true else vm.logout() },
+                modifier = Modifier.fillMaxWidth().height(52.dp).padding(top = 0.dp),
+            ) { Text("Sair", color = MaterialTheme.colorScheme.error) }
         }
     }
     if (confirmLogout) {
@@ -72,7 +105,7 @@ fun ProfileScreen(onUsers: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun UsersScreen(onBack: () -> Unit) {
     val vm = containerViewModel { UsersViewModel(it) }
@@ -80,39 +113,56 @@ fun UsersScreen(onBack: () -> Unit) {
     val selfId by vm.selfId.collectAsStateWithLifecycle()
     var passwordFor by remember { mutableStateOf<User?>(null) }
     var newPassword by remember { mutableStateOf("") }
+    var roleFor by remember { mutableStateOf<User?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Usuários", onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Novo usuário", style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionLabel("Novo usuário")
             OutlinedTextField(s.email, { v -> vm.edit { it.copy(email = v) } }, label = { Text("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
             OutlinedTextField(
                 s.password, { v -> vm.edit { it.copy(password = v) } }, label = { Text("Senha (mínimo ${UsersState.MIN_PASSWORD} caracteres)") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
             )
             RoleChips(s.role) { r -> vm.edit { it.copy(role = r) } }
-            Button(onClick = vm::create, enabled = s.canCreate, modifier = Modifier.fillMaxWidth()) { Text(if (s.saving) "Salvando…" else "Cadastrar usuário") }
+            Button(onClick = vm::create, enabled = s.canCreate, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (s.saving) "Salvando…" else "Cadastrar usuário") }
             s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             s.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
-            Text("Usuários", style = MaterialTheme.typography.titleMedium)
+            SectionLabel("Usuários", Modifier.padding(top = 12.dp))
             if (s.loading) Text("Carregando…")
             s.users.forEach { u ->
                 val self = u.id == selfId
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(u.email, style = MaterialTheme.typography.titleSmall)
-                        Text("${u.role.label} · ${if (u.active) "Ativo" else "Inativo"}${if (self) " · você" else ""}", style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(u.email, style = MaterialTheme.typography.titleMedium)
+                    Text("${u.role.label} · ${if (u.active) "Ativo" else "Inativo"}${if (self) " · você" else ""}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow {
+                        TextButton(onClick = { passwordFor = u; newPassword = "" }, enabled = !s.saving, contentPadding = PaddingValues(end = 16.dp)) { Text("Definir nova senha") }
                         // Ninguém muda o próprio perfil nem se desativa: evitaria ficar sem administrador.
-                        if (!self) RoleChips(u.role, enabled = !s.saving) { r -> vm.setRole(u, r) }
-                        androidx.compose.foundation.layout.Row {
-                            if (!self) TextButton(onClick = { vm.toggleActive(u) }, enabled = !s.saving) { Text(if (u.active) "Desativar" else "Reativar") }
-                            TextButton(onClick = { passwordFor = u; newPassword = "" }, enabled = !s.saving) { Text("Definir nova senha") }
+                        if (!self) TextButton(onClick = { roleFor = u }, enabled = !s.saving, contentPadding = PaddingValues(end = 16.dp)) { Text("Alterar perfil") }
+                        if (!self) TextButton(onClick = { vm.toggleActive(u) }, enabled = !s.saving, contentPadding = PaddingValues(end = 16.dp)) {
+                            Text(if (u.active) "Desativar" else "Reativar", color = if (u.active) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
+    }
+    roleFor?.let { user ->
+        AlertDialog(
+            onDismissRequest = { roleFor = null },
+            title = { Text("Alterar perfil") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(user.email, style = MaterialTheme.typography.bodySmall)
+                    RoleChips(user.role) { r -> vm.setRole(user, r); roleFor = null }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { roleFor = null }) { Text("Cancelar") } },
+        )
     }
     passwordFor?.let { user ->
         AlertDialog(
@@ -137,6 +187,7 @@ fun UsersScreen(onBack: () -> Unit) {
 @Composable
 private fun RoleChips(selected: Role, enabled: Boolean = true, onSelect: (Role) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Role.entries.forEach { r -> FilterChip(selected = selected == r, onClick = { onSelect(r) }, enabled = enabled, label = { Text(r.label) }) }
+        Role.entries.forEach { r -> FilterChip(selected = selected == r, onClick = { onSelect(r) }, enabled = enabled, shape = RoundedCornerShape(10.dp), label = { Text(r.label) }, colors = appChipColors(), border = appChipBorder(selected == r),
+            leadingIcon = if (selected == r) { { Icon(Icons.Filled.Check, contentDescription = "Selecionado") } } else null) }
     }
 }

@@ -62,10 +62,15 @@ object SealCopy {
         Seal.NONE -> "Sem eventos"
     }
 
-    fun summary(seal: Seal): String = when (seal) {
-        Seal.INTACT -> "Prova local e registro on-chain conferem."
+    /** [tamperedEvents] só importa no selo Adulterado; 0 = não se sabe quais eventos falharam. */
+    fun summary(seal: Seal, tamperedEvents: Int = 0): String = when (seal) {
+        Seal.INTACT -> "Prova local conferida e registro na blockchain confirmado."
         Seal.PENDING -> "Prova local conferida; confirmação na blockchain pendente."
-        Seal.TAMPERED -> "Os dados atuais não conferem com a prova gravada."
+        Seal.TAMPERED -> when (tamperedEvents) {
+            0 -> "Os dados atuais não conferem com a prova registrada."
+            1 -> "1 evento não confere com a prova registrada."
+            else -> "$tamperedEvents eventos não conferem com a prova registrada."
+        } + " Não confie nos dados deste produto."
         Seal.NONE -> "Este produto ainda não tem eventos para verificar."
     }
 }

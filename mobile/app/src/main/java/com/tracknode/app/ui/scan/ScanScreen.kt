@@ -1,5 +1,16 @@
 package com.tracknode.app.ui.scan
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,11 +58,14 @@ fun ScanScreen(onOpenProduct: (String) -> Unit) {
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Escanear")
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader("Escanear", large = true)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Aponte a câmera para o QR do TrackNode ou para o código de barras do produto.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (granted) {
-                CameraScanner(onCode = { raw -> vm.handle(raw, fromCamera = true, open = onOpenProduct) }, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                    CameraScanner(onCode = { raw -> vm.handle(raw, fromCamera = true, open = onOpenProduct) }, modifier = Modifier.fillMaxSize())
+                    Canvas(Modifier.fillMaxSize(0.58f)) { drawCorners() }
+                }
             } else {
                 Text("Sem acesso à câmera. Permita o uso da câmera para ler o QR ou digite o código abaixo.")
                 if (asked) Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Permitir câmera") }
@@ -59,9 +73,24 @@ fun ScanScreen(onOpenProduct: (String) -> Unit) {
             if (s.searching) Text("Procurando o SKU…")
             s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedTextField(s.typed, vm::onTyped, label = { Text("Ou digite o código do produto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { vm.handle(s.typed, fromCamera = false, open = onOpenProduct) }, enabled = s.typed.isNotBlank() && !s.searching, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { vm.handle(s.typed, fromCamera = false, open = onOpenProduct) }, enabled = s.typed.isNotBlank() && !s.searching, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text("Abrir produto")
             }
         }
     }
+}
+
+/** Quatro cantos arredondados que mostram onde pôr o código. Só enfeite: a leitura usa a imagem inteira. */
+private fun DrawScope.drawCorners() {
+    val arm = size.width * 0.28f
+    val r = 20.dp.toPx()
+    val w = size.width
+    val h = size.height
+    val corners = Path().apply {
+        moveTo(0f, arm); lineTo(0f, r); quadraticTo(0f, 0f, r, 0f); lineTo(arm, 0f)
+        moveTo(w - arm, 0f); lineTo(w - r, 0f); quadraticTo(w, 0f, w, r); lineTo(w, arm)
+        moveTo(w, h - arm); lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(w - arm, h)
+        moveTo(arm, h); lineTo(r, h); quadraticTo(0f, h, 0f, h - r); lineTo(0f, h - arm)
+    }
+    drawPath(corners, Color.White, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
 }

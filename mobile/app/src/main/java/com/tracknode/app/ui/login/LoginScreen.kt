@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import com.tracknode.app.ui.common.BrandWordmark
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +42,7 @@ fun LoginScreen() {
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
     ) {
-        Text("TrackNode", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        BrandWordmark(large = true)
         Text("Rastreabilidade com prova de integridade", color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (expired) Text("Sessão expirada. Entre de novo.", color = MaterialTheme.colorScheme.tertiary)
         OutlinedTextField(

@@ -1,13 +1,10 @@
 package com.tracknode.app.ui.nav
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -38,6 +35,7 @@ import androidx.navigation.NavType
 import kotlinx.coroutines.launch
 import com.tracknode.app.data.session.StoredSession
 import com.tracknode.app.ui.appContainer
+import com.tracknode.app.ui.common.AppIcons
 import com.tracknode.app.ui.home.HomeScreen
 import com.tracknode.app.ui.login.LoginScreen
 import com.tracknode.app.ui.products.NewEventScreen
@@ -75,10 +73,10 @@ fun AppRoot() {
 private data class Tab(val graph: String, val start: String, val label: String, val icon: ImageVector)
 
 private val TABS = listOf(
-    Tab("tab_home", "home", "Início", Icons.Filled.Home),
-    Tab("tab_products", "products", "Produtos", Icons.Filled.Menu),
-    Tab("tab_scan", "scan", "Escanear", Icons.Filled.Search),
-    Tab("tab_profile", "profile", "Perfil", Icons.Filled.AccountCircle),
+    Tab("tab_home", "home", "Início", AppIcons.Home),
+    Tab("tab_products", "products", "Produtos", AppIcons.Box),
+    Tab("tab_scan", "scan", "Escanear", AppIcons.Scan),
+    Tab("tab_profile", "profile", "Perfil", AppIcons.Person),
 )
 
 @Composable
@@ -120,6 +118,11 @@ private fun MainShell(session: StoredSession) {
                         },
                         icon = { Icon(tab.icon, contentDescription = null) },
                         label = { Text(tab.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     )
                 }
             }

@@ -1,5 +1,14 @@
 package com.tracknode.app.ui.products
 
+import com.tracknode.app.ui.common.appChipBorder
+import com.tracknode.app.ui.common.appChipColors
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.tracknode.app.ui.common.SectionLabel
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,13 +77,13 @@ fun NewEventScreen(productId: String, onBack: () -> Unit, onDone: (queued: Boole
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Registrar evento", onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EVENT_STATUS_OPTIONS.groupBy { it.stage }.forEach { (stage, options) ->
-                Text(STAGE_LABEL.labelOf(stage), style = MaterialTheme.typography.titleSmall)
+                SectionLabel(STAGE_LABEL.labelOf(stage), Modifier.padding(top = 8.dp))
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     options.forEach { o ->
                         FilterChip(
-                            selected = s.status == o.status, onClick = { vm.edit { it.copy(status = o.status) } }, label = { Text(EVENT_STATUS_LABEL.labelOf(o.status)) },
+                            selected = s.status == o.status, shape = RoundedCornerShape(10.dp), colors = appChipColors(), border = appChipBorder(s.status == o.status), onClick = { vm.edit { it.copy(status = o.status) } }, label = { Text(EVENT_STATUS_LABEL.labelOf(o.status)) },
                             // O ✓ marca a seleção por forma, não só por cor (como no protótipo).
                             leadingIcon = if (s.status == o.status) { { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Check, contentDescription = "Selecionado") } } else null,
                         )
@@ -100,7 +109,7 @@ fun NewEventScreen(productId: String, onBack: () -> Unit, onDone: (queued: Boole
             s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 enabled = s.canSubmit && !s.locating,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
                 onClick = {
                     scope.launch {
                         // O GPS pode demorar ou falhar: o evento NUNCA espera por ele além do tempo-limite.
@@ -114,6 +123,13 @@ fun NewEventScreen(productId: String, onBack: () -> Unit, onDone: (queued: Boole
                     }
                 },
             ) { Text(if (s.locating) "Obtendo localização…" else if (s.saving) "Registrando…" else "Registrar") }
+            Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Text(
+                    "Sem conexão? O evento entra na fila e é enviado quando a rede voltar. A prova na blockchain é registrada depois, sem travar o seu trabalho.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

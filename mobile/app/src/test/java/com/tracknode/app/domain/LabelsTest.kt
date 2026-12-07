@@ -8,6 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LabelsTest {
+    @Test
+    fun `selo adulterado diz quantos eventos falharam`() {
+        val aviso = " Não confie nos dados deste produto."
+        assertEquals("1 evento não confere com a prova registrada.$aviso", SealCopy.summary(Seal.TAMPERED, 1))
+        assertEquals("3 eventos não conferem com a prova registrada.$aviso", SealCopy.summary(Seal.TAMPERED, 3))
+        assertEquals("Os dados atuais não conferem com a prova registrada.$aviso", SealCopy.summary(Seal.TAMPERED, 0))
+    }
+
     // Espelho de event.transitions e product.Status no back-end (docs/api.md).
     private val backendEventStatus = listOf("CREATED", "MANUFACTURED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_HUB", "STORED", "DELIVERED", "RETURNED", "CANCELLED")
     private val backendStages = listOf("ORIGIN", "TRANSPORT", "RECEIPT", "DELIVERY", "EXCEPTION")
