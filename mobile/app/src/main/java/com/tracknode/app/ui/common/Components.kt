@@ -1,5 +1,10 @@
 package com.tracknode.app.ui.common
 
+import com.tracknode.app.R
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -256,13 +261,14 @@ fun Gap(height: Int = 8) = Spacer(Modifier.height(height.dp))
 @Composable
 fun Fill(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) { content() }
 
-/** Quadrado azul com os três nós. */
+/** A marca original do projeto (a mesma da página pública), com as cores próprias: sem tingir. */
 @Composable
 fun BrandMark(size: androidx.compose.ui.unit.Dp) {
-    Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(size * 0.28f), modifier = Modifier.size(size)) {
-        Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Nodes, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.7f)) }
-    }
+    Image(painterResource(R.drawable.ic_brand), contentDescription = null, modifier = Modifier.size(size))
 }
+
+/** Fonte do nome na web (--font-display). Só o logotipo a usa. */
+private val BrandFont = FontFamily(Font(R.font.space_grotesk_bold, FontWeight.Bold))
 
 /** Nome com "Node" na cor primária. [large]: marca em cima do nome (login); senão, lado a lado (Início). */
 @Composable
@@ -276,12 +282,12 @@ fun BrandWordmark(large: Boolean = false) {
     if (large) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             BrandMark(56.dp)
-            Text(name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(name, style = MaterialTheme.typography.displaySmall, fontFamily = BrandFont, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em)
         }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BrandMark(32.dp)
-            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(name, style = MaterialTheme.typography.titleLarge, fontFamily = BrandFont, fontWeight = FontWeight.Bold, letterSpacing = (-0.01).em)
         }
     }
 }

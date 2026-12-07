@@ -1,8 +1,3 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="64" android:viewportHeight="64">
-    <group android:scaleX="0.62" android:scaleY="0.62" android:pivotX="32" android:pivotY="32">
-        <path android:fillColor="#FFFFFF" android:pathData="M17,33 L27,43 L40.99,27.46 L38,24.4 L27,36.6 L20,29.9 Z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M12.5,33a4.5,4.5 0 1 0 9,0a4.5,4.5 0 1 0 -9,0Z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M22.5,43a4.5,4.5 0 1 0 9,0a4.5,4.5 0 1 0 -9,0Z" />
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M38.5,23a6.5,6.5 0 1 1 13,0a6.5,6.5 0 1 1 -13,0ZM42.4,23a2.6,2.6 0 1 1 5.2,0a2.6,2.6 0 1 1 -5.2,0Z" />
-    </group>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do aparelho: a mesma marca de ic_brand, reduzida para caber na área segura do ícone adaptativo. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/ic_brand" android:inset="21%" />

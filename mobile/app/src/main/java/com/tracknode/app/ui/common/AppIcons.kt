@@ -32,8 +32,6 @@ object AppIcons {
     val Scan = stroke("Scan", "M4 9V6a2 2 0 0 1 2-2h3", "M15 4h3a2 2 0 0 1 2 2v3", "M20 15v3a2 2 0 0 1-2 2h-3", "M9 20H6a2 2 0 0 1-2-2v-3", "M8 12h8")
     val Person = stroke("Person", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21c0-4 3.6-6 8-6s8 2 8 6")
 
-    // Marca do TrackNode: três nós ligados.
-    val Nodes = stroke("Nodes", "M11.1 8 7 15", "M12.9 8 17 15", "M12 7.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z", "M6 18.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z", "M18 18.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z")
     val Clock = stroke("Clock", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7.5V12l3 2")
     val Search = stroke("Search", "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "m16 16 4.5 4.5")
     val Plus = stroke("Plus", "M12 5v14", "M5 12h14")
