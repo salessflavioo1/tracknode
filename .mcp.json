@@ -21,6 +21,13 @@
     "paper": {
       "type": "http",
       "url": "http://127.0.0.1:29979/mcp"
+    },
+    "coolify": {
+      "type": "http",
+      "url": "http://163.176.55.184:8000/mcp",
+      "headers": {
+        "Authorization": "Bearer ${COOLIFY_TOKEN}"
+      }
     }
   }
 }
