@@ -4,7 +4,7 @@ name: tracknode-test
 
 services:
   pg:
-    image: postgres:18
+    image: postgres:19
     environment: { POSTGRES_USER: tracknode, POSTGRES_PASSWORD: tracknode, POSTGRES_DB: tracknode }
     ports: ["127.0.0.1:15432:5432"]
     tmpfs: [/var/lib/postgresql]
