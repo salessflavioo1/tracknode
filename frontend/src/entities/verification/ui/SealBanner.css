@@ -1,0 +1,12 @@
+.seal { --seal: var(--seal-none); --seal-soft: var(--seal-none-soft); background: var(--seal); color: #fff; padding: var(--gutter); display: flex; flex-direction: column; gap: 14px; }
+.seal--intact { --seal: var(--seal-intact); --seal-soft: var(--seal-intact-soft); }
+.seal--pending { --seal: var(--seal-pending); --seal-soft: var(--seal-pending-soft); }
+.seal--tampered { --seal: var(--seal-tampered); --seal-soft: var(--seal-tampered-soft); }
+.seal__head { display: flex; align-items: center; gap: 14px; }
+.seal__icon { display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 50%; background: rgb(255 255 255 / 0.18); }
+.seal__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.seal__eyebrow { font: 500 12px/16px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--seal-soft); }
+.seal__title { font: 700 34px/38px var(--font-display); letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.seal__summary { font: 400 16px/24px var(--font-ui); }
+.seal__checked { font: 500 13px/18px var(--font-ui); color: var(--seal-soft); }
+@media (min-width: 960px) { .seal { border-radius: var(--radius-card); } }

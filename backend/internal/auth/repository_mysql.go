@@ -1,0 +1,136 @@
+// Código derivado de repository_pg.go por scripts/derive-mysql-repos.sh. Não edite à mão.
+
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	dbmysql "github.com/salessflavioo1/tracknode/backend/internal/platform/dbgen/mysql"
+)
+
+// MySQLRepository persiste usuários no MySQL 8.0, MySQL LTS e MariaDB LTS (sqlc sobre database/sql).
+type MySQLRepository struct{ m *db.Manager }
+
+func NewMySQLRepository(m *db.Manager) *MySQLRepository { return &MySQLRepository{m: m} }
+
+func (r *MySQLRepository) q(ctx context.Context) *dbmysql.Queries {
+	return dbmysql.New(r.m.Executor(ctx))
+}
+
+func (r *MySQLRepository) Insert(ctx context.Context, u User) error {
+	err := r.q(ctx).InsertUser(ctx, dbmysql.InsertUserParams{
+		ID: u.ID, Email: u.Email, PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active,
+		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
+	})
+	if db.IsUniqueViolation(err) {
+		return ErrEmailConflict
+	}
+	if err != nil {
+		return fmt.Errorf("inserir usuário: %w", err)
+	}
+	return nil
+}
+
+func (r *MySQLRepository) FindByID(ctx context.Context, id string) (User, error) {
+	row, err := r.q(ctx).GetUser(ctx, id)
+	return fromMySQL(row, err)
+}
+
+func (r *MySQLRepository) FindByEmail(ctx context.Context, email string) (User, error) {
+	row, err := r.q(ctx).GetUserByEmail(ctx, email)
+	return fromMySQL(row, err)
+}
+
+func (r *MySQLRepository) List(ctx context.Context) ([]User, error) {
+	rows, err := r.q(ctx).ListUsers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listar usuários: %w", err)
+	}
+	out := make([]User, len(rows))
+	for i, row := range rows {
+		out[i] = toUserMySQL(row)
+	}
+	return out, nil
+}
+
+func (r *MySQLRepository) Update(ctx context.Context, u User) error {
+	n, err := r.q(ctx).UpdateUser(ctx, dbmysql.UpdateUserParams{
+		PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active, UpdatedAt: u.UpdatedAt, ID: u.ID,
+	})
+	if err != nil {
+		return fmt.Errorf("atualizar usuário: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func fromMySQL(row dbmysql.User, err error) (User, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("ler usuário: %w", err)
+	}
+	return toUserMySQL(row), nil
+}
+
+func toUserMySQL(row dbmysql.User) User {
+	return User{
+		ID: row.ID, Email: row.Email, PasswordHash: row.PasswordHash, Role: Role(row.Role), Active: row.Active,
+		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
+	}
+}
+
+func (r *MySQLRepository) InsertRefresh(ctx context.Context, t RefreshToken) error {
+	err := r.q(ctx).InsertRefreshToken(ctx, dbmysql.InsertRefreshTokenParams{
+		ID: t.ID, UserID: t.UserID, FamilyID: t.FamilyID, TokenHash: t.TokenHash, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
+	})
+	if err != nil {
+		return fmt.Errorf("inserir refresh token: %w", err)
+	}
+	return nil
+}
+
+func (r *MySQLRepository) FindRefreshByHash(ctx context.Context, hash string) (RefreshToken, error) {
+	row, err := r.q(ctx).GetRefreshTokenByHash(ctx, hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return RefreshToken{}, ErrNotFound
+	}
+	if err != nil {
+		return RefreshToken{}, fmt.Errorf("ler refresh token: %w", err)
+	}
+	return RefreshToken{
+		ID: row.ID, UserID: row.UserID, FamilyID: row.FamilyID, TokenHash: row.TokenHash,
+		CreatedAt: row.CreatedAt.UTC(), ExpiresAt: row.ExpiresAt.UTC(), UsedAt: db.TimePtr(row.UsedAt), RevokedAt: db.TimePtr(row.RevokedAt),
+	}, nil
+}
+
+// MarkRefreshUsed é atômico: só uma chamada concorrente recebe true para o mesmo token.
+func (r *MySQLRepository) MarkRefreshUsed(ctx context.Context, id string, at time.Time) (bool, error) {
+	n, err := r.q(ctx).MarkRefreshTokenUsed(ctx, dbmysql.MarkRefreshTokenUsedParams{UsedAt: db.NullTime(&at), ID: id})
+	if err != nil {
+		return false, fmt.Errorf("marcar refresh token como usado: %w", err)
+	}
+	return n == 1, nil
+}
+
+func (r *MySQLRepository) RevokeFamily(ctx context.Context, familyID string, at time.Time) error {
+	if _, err := r.q(ctx).RevokeRefreshFamily(ctx, dbmysql.RevokeRefreshFamilyParams{RevokedAt: db.NullTime(&at), FamilyID: familyID}); err != nil {
+		return fmt.Errorf("revogar família: %w", err)
+	}
+	return nil
+}
+
+func (r *MySQLRepository) RevokeUserSessions(ctx context.Context, userID string, at time.Time) error {
+	if _, err := r.q(ctx).RevokeUserRefreshTokens(ctx, dbmysql.RevokeUserRefreshTokensParams{RevokedAt: db.NullTime(&at), UserID: userID}); err != nil {
+		return fmt.Errorf("revogar sessões do usuário: %w", err)
+	}
+	return nil
+}

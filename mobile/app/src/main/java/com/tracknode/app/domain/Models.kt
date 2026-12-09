@@ -1,0 +1,86 @@
+package com.tracknode.app.domain
+
+enum class Role(val label: String) {
+    ADMIN("Administrador"),
+    OPERATOR("Operador"),
+    AUDITOR("Auditor");
+
+    /** O auditor só lê: cadastrar produto e registrar evento são ações de ADMIN e OPERATOR. */
+    val canWrite: Boolean get() = this != AUDITOR
+    val canManageUsers: Boolean get() = this == ADMIN
+}
+
+data class User(val id: String, val email: String, val role: Role, val active: Boolean)
+
+data class Product(
+    val id: String,
+    val name: String,
+    val sku: String,
+    val origin: String?,
+    val lotCode: String?,
+    val description: String?,
+    val currentStatus: String,
+)
+
+data class TimelineEvent(
+    val id: String,
+    val productId: String,
+    val status: String,
+    val stage: String,
+    val location: String?,
+    val description: String?,
+    val timestamp: String,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyMeters: Double?,
+    val clientEventId: String,
+    val recordedAt: String,
+    /** Hash SHA-256 da prova gravada pelo servidor (64 hex). */
+    val proofHash: String?,
+    /** Transação on-chain; nulo = prova pendente. */
+    val onChainTxHash: String?,
+)
+
+/** Veredito de integridade. O texto diz o resultado; a cor só reforça. */
+enum class Seal { INTACT, PENDING, TAMPERED, NONE }
+
+data class EventCheck(val eventId: String, val seal: Seal, val onChainChecked: Boolean)
+
+data class VerificationReport(val seal: Seal, val checkedAt: String, val events: List<EventCheck>)
+
+/** Evento criado sem rede, esperando o WorkManager enviar. [rejection] preenchido = o servidor recusou. */
+data class PendingEvent(
+    val clientEventId: String,
+    val productId: String,
+    val status: String,
+    val location: String?,
+    val description: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyMeters: Double?,
+    val recordedAt: String,
+    val rejection: String?,
+)
+
+data class NewEvent(
+    val productId: String,
+    val status: String,
+    val location: String,
+    val description: String,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyMeters: Double?,
+)
+
+/** Retrato da integração com a blockchain, como o servidor o vê agora. */
+data class BlockchainStatus(
+    val enabled: Boolean,
+    /** A rede respondeu. Falso é o cenário "blockchain fora do ar": o app continua operando e as provas ficam pendentes. */
+    val reachable: Boolean,
+    val contractVerified: Boolean,
+    val currentBlock: Long?,
+    val totalProofs: Long,
+    val registeredProofs: Long,
+    val pendingProofs: Long,
+    val registrationFailures: Long,
+)

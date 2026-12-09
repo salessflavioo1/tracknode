@@ -61,6 +61,13 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Sessão (ADR 0003):** access token JWT HS256 de 15 min + refresh token opaco de uso único com rotação, guardado só como SHA-256. Rotas de leitura exigem login, escrita exige `ADMIN`/`OPERATOR`, gestão de usuários só `ADMIN`; apenas login/refresh/logout e a verificação pública dispensam token. Contrato em `docs/api.md`.
 - **TanStack Query:** Queries e mutations de domínio residem em `entities/<dominio>` (ou `features/<acao>` quando envolver fluxo composto), com invalidação explícita de cache.
 
+## Fluxo de Branches
+
+- **`hml` (homologação):** branch de trabalho. Todo o desenvolvimento acontece na `hml` local, sempre sincronizada com a `hml` do GitHub (`git push` / `git pull`). Nunca commitar direto na `main`.
+- **`main` (produção):** branch padrão do repositório no GitHub. Só recebe o que já foi validado em `hml`, por merge (PR `hml` → `main`), e somente quando o responsável pedir.
+- **Outras branches** (ex.: PRs de dependências) nascem a partir da `hml` e voltam para ela.
+- Não alterar a branch padrão do repositório nem criar, apagar ou forçar (`--force`) branches remotas sem pedido explícito.
+
 ## Pirâmide de Testes Pragmática
 
 - **~70% Unitários:** Regras de negócio no `service` (usando fakes leves para as interfaces do domínio) e funções puras no front-end.

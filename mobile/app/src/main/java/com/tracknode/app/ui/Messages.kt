@@ -1,0 +1,19 @@
+package com.tracknode.app.ui
+
+import com.tracknode.app.data.api.ApiError
+
+/** Texto de cada falha em português. Nunca mostra detalhe técnico ao operador. */
+fun ApiError.toMessage(): String = when (this) {
+    ApiError.Network -> "Sem conexão com o servidor."
+    ApiError.SessionExpired -> "Sessão expirada. Entre de novo."
+    ApiError.InvalidResponse -> "O servidor respondeu algo inesperado. Tente de novo."
+    ApiError.Storage -> "Não foi possível guardar a sessão com segurança neste aparelho."
+    is ApiError.Http -> when (status) {
+        401 -> "E-mail ou senha incorretos"
+        403 -> "Acesso negado"
+        404 -> message.ifBlank { "Não encontrado" }
+        429 -> "Muitas tentativas. Aguarde um pouco e tente de novo."
+        in 500..599 -> "O servidor está com problema. Tente de novo em instantes."
+        else -> message.ifBlank { "Erro $status" }
+    }
+}

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do aparelho: a mesma marca de ic_brand, reduzida para caber na área segura do ícone adaptativo. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/ic_brand" android:inset="21%" />

@@ -1,0 +1,19 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: db/migrations/postgres
+    queries: db/queries/postgres
+    gen:
+      go:
+        package: dbpg
+        out: internal/platform/dbgen/pg
+        sql_package: database/sql
+        emit_pointers_for_null_types: false
+  - engine: mysql
+    schema: db/migrations/mysql
+    queries: db/queries/mysql
+    gen:
+      go:
+        package: dbmysql
+        out: internal/platform/dbgen/mysql
+        sql_package: database/sql

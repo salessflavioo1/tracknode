@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marca TrackNode: cópia fiel de frontend/public/favicon.svg (hexágono com selo de verificação). Mudou lá, mude aqui. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:pathData="M32,6 L54.52,19 v26 L32,58 L9.48,45 V19 Z" android:strokeWidth="6" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="8" android:startY="4" android:endX="56" android:endY="60" android:startColor="#3B7BFF" android:endColor="#1645E0" />
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="8" android:startY="4" android:endX="56" android:endY="60" android:startColor="#3B7BFF" android:endColor="#1645E0" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M17,33 l10,10 l13.99,-15.54" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:fillColor="#FFFFFF" android:pathData="M12.5,33a4.5,4.5 0 1 0 9,0a4.5,4.5 0 1 0 -9,0Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M22.5,43a4.5,4.5 0 1 0 9,0a4.5,4.5 0 1 0 -9,0Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M38.5,23a6.5,6.5 0 1 1 13,0a6.5,6.5 0 1 1 -13,0ZM42.4,23a2.6,2.6 0 1 1 5.2,0a2.6,2.6 0 1 1 -5.2,0Z" />
+</vector>

@@ -1,0 +1,187 @@
+package event
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Repository é a porta de persistência consumida pelo service.
+type Repository interface {
+	// Insert devolve ErrDuplicateClientEvent se o clientEventId já existe.
+	Insert(ctx context.Context, e Event) error
+	// FindByClientEventID devolve ErrNotFound se não existir.
+	FindByClientEventID(ctx context.Context, clientEventID string) (Event, error)
+	FindByID(ctx context.Context, id string) (Event, error)
+	// ListByProduct devolve do mais recente para o mais antigo.
+	ListByProduct(ctx context.Context, productID string) ([]Event, error)
+}
+
+// TxRunner roda fn numa transação que os repositories dos três módulos compartilham pelo ctx.
+type TxRunner interface {
+	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// Products é a porta para o módulo de produtos. A implementação devolve ErrProductNotFound
+// quando o produto não existe e deve rodar na transação do ctx.
+type Products interface {
+	ApplyStatus(ctx context.Context, productID, productStatus string) error
+}
+
+// Proofs é a porta para o módulo de prova. Record grava a prova local na transação do ctx
+// e nunca fala com a blockchain. Lookup devolve só as provas que existem.
+type Proofs interface {
+	Record(ctx context.Context, in ProofInput) error
+	Lookup(ctx context.Context, eventIDs []string) (map[string]ProofInfo, error)
+}
+
+type Service struct {
+	repo     Repository
+	tx       TxRunner
+	products Products
+	proofs   Proofs
+	now      func() time.Time
+}
+
+func NewService(repo Repository, tx TxRunner, products Products, proofs Proofs) *Service {
+	return &Service{
+		repo: repo, tx: tx, products: products, proofs: proofs,
+		now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
+	}
+}
+
+// Create registra o evento, move o produto de status e grava a prova local, tudo na mesma
+// transação. É idempotente por ClientEventID: repetir devolve o evento já criado.
+func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
+	tr, err := validate(&in)
+	if err != nil {
+		return Event{}, err
+	}
+
+	var created Event
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		existing, err := s.repo.FindByClientEventID(ctx, in.ClientEventID)
+		if err == nil {
+			created = existing
+			return nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return fmt.Errorf("conferir clientEventId: %w", err)
+		}
+
+		if err := s.products.ApplyStatus(ctx, in.ProductID, tr.ProductStatus); err != nil {
+			return fmt.Errorf("atualizar produto: %w", err)
+		}
+		now := s.now()
+		e := Event{
+			ID: uuid.NewString(), ProductID: in.ProductID, Status: in.Status, Stage: tr.Stage,
+			Location: in.Location, Description: in.Description, OccurredAt: now, RecordedAt: in.RecordedAt.UTC().Truncate(time.Microsecond),
+			LatitudeE5: in.LatitudeE5, LongitudeE5: in.LongitudeE5, AccuracyCm: in.AccuracyCm,
+			ClientEventID: in.ClientEventID, CreatedAt: now,
+		}
+		if err := s.repo.Insert(ctx, e); err != nil {
+			return fmt.Errorf("gravar evento: %w", err)
+		}
+		if err := s.proofs.Record(ctx, ProofInput{
+			EventID: e.ID, ProductID: e.ProductID, Status: string(e.Status), Location: e.Location, Description: e.Description,
+			OccurredAt: e.OccurredAt, LatitudeE5: e.LatitudeE5, LongitudeE5: e.LongitudeE5,
+		}); err != nil {
+			return fmt.Errorf("gravar prova: %w", err)
+		}
+		created = e
+		return nil
+	})
+	if errors.Is(err, ErrDuplicateClientEvent) {
+		// Duas requisições com o mesmo clientEventId correram juntas: a outra venceu.
+		existing, findErr := s.repo.FindByClientEventID(ctx, in.ClientEventID)
+		if findErr != nil {
+			return Event{}, fmt.Errorf("reler evento duplicado: %w", findErr)
+		}
+		s.attachProof(ctx, &existing)
+		return existing, nil
+	}
+	if err != nil {
+		return Event{}, err
+	}
+	s.attachProof(ctx, &created)
+	return created, nil
+}
+
+// attachProof preenche a prova do evento para a resposta. Falha aqui não falha o Create: o evento
+// já está gravado e o cliente, ao repetir o clientEventId, receberia o mesmo evento de qualquer forma.
+func (s *Service) attachProof(ctx context.Context, e *Event) {
+	if e.Proof != nil {
+		return
+	}
+	found, err := s.proofs.Lookup(ctx, []string{e.ID})
+	if err != nil {
+		return
+	}
+	if p, ok := found[e.ID]; ok {
+		e.Proof = &p
+	}
+}
+
+// ListByProduct devolve a linha do tempo do produto, mais recente primeiro, com a prova de cada evento.
+func (s *Service) ListByProduct(ctx context.Context, productID string) ([]Event, error) {
+	events, err := s.repo.ListByProduct(ctx, productID)
+	if err != nil {
+		return nil, fmt.Errorf("listar eventos: %w", err)
+	}
+	ids := make([]string, len(events))
+	for i, e := range events {
+		ids[i] = e.ID
+	}
+	proofs, err := s.proofs.Lookup(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("buscar provas: %w", err)
+	}
+	for i := range events {
+		if p, ok := proofs[events[i].ID]; ok {
+			events[i].Proof = &p
+		}
+	}
+	return events, nil
+}
+
+func validate(in *CreateInput) (transition, error) {
+	tr, ok := transitions[in.Status]
+	if !ok {
+		return transition{}, fmt.Errorf("%w: status %q desconhecido", ErrInvalid, in.Status)
+	}
+	if strings.TrimSpace(in.ProductID) == "" {
+		return transition{}, fmt.Errorf("%w: produto é obrigatório", ErrInvalid)
+	}
+	if _, err := uuid.Parse(in.ClientEventID); err != nil {
+		return transition{}, fmt.Errorf("%w: clientEventId deve ser um UUID", ErrInvalid)
+	}
+	if in.RecordedAt.IsZero() {
+		return transition{}, fmt.Errorf("%w: recordedAt é obrigatório", ErrInvalid)
+	}
+	in.Location = strings.TrimSpace(in.Location)
+	in.Description = strings.TrimSpace(in.Description)
+	if len(in.Location) > 200 || len(in.Description) > 2000 {
+		return transition{}, fmt.Errorf("%w: local (máx. 200) ou descrição (máx. 2000) longo demais", ErrInvalid)
+	}
+	if (in.LatitudeE5 == nil) != (in.LongitudeE5 == nil) {
+		return transition{}, fmt.Errorf("%w: latitude e longitude vêm juntas", ErrInvalid)
+	}
+	if in.LatitudeE5 != nil && (abs(*in.LatitudeE5) > 90_00000 || abs(*in.LongitudeE5) > 180_00000) {
+		return transition{}, fmt.Errorf("%w: coordenadas fora do intervalo", ErrInvalid)
+	}
+	if in.AccuracyCm != nil && *in.AccuracyCm < 0 {
+		return transition{}, fmt.Errorf("%w: precisão negativa", ErrInvalid)
+	}
+	return tr, nil
+}
+
+func abs(n int64) int64 {
+	if n < 0 {
+		return -n
+	}
+	return n
+}

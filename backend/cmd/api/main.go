@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	backenddb "github.com/salessflavioo1/tracknode/backend/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/auth"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/proof"
+)
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log); err != nil {
+		log.Error("encerrando com erro", "erro", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	cfg, err := loadConfig(os.Getenv)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	conn, err := db.Open(ctx, cfg.Dialect, cfg.DSN)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if cfg.AutoMigrate {
+		if err := db.Migrate(ctx, conn, cfg.Dialect, backenddb.Migrations); err != nil {
+			return err
+		}
+	}
+
+	var chain proof.ChainRegistry
+	if cfg.Chain != nil {
+		var closeChain func()
+		if chain, closeChain, err = newChain(ctx, *cfg.Chain); err != nil {
+			return err
+		}
+		defer closeChain()
+	} else {
+		log.Warn("ETH_RPC_URL ausente: integração com a blockchain desligada, provas ficam pendentes")
+	}
+
+	tokens, err := auth.NewJWTAccessTokens(cfg.JWTSecret)
+	if err != nil {
+		return err
+	}
+	a, err := newApp(cfg.Dialect, db.NewManager(conn), chain, authOpts{
+		Hasher: auth.NewBcryptHasher(), Tokens: tokens, AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL,
+	})
+	if err != nil {
+		return err
+	}
+	if created, err := a.bootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+		return err
+	} else if created {
+		log.Info("administrador inicial criado", "email", cfg.AdminEmail)
+	}
+
+	go a.retryProofs(ctx, log, cfg.RetryInterval)
+
+	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: a.routes(log, routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	log.Info("API no ar", "addr", cfg.HTTPAddr, "dialeto", cfg.Dialect, "blockchain", cfg.Chain != nil, "limiteDeTaxa", cfg.RateLimit, "proxiesConfiaveis", len(cfg.TrustedProxy), "origensCORS", len(cfg.CORSOrigins))
+
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// retryProofs reenvia periodicamente as provas pendentes. Falha da blockchain só gera aviso.
+func (a *app) retryProofs(ctx context.Context, log *slog.Logger, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			n, err := a.proofs.RetryPending(ctx, 50)
+			if err != nil {
+				log.Warn("reenvio de provas interrompido", "registradas", n, "erro", err)
+			} else if n > 0 {
+				log.Info("provas registradas on-chain", "quantidade", n)
+			}
+		}
+	}
+}

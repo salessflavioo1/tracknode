@@ -1,0 +1,119 @@
+package proof
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/dbtest"
+)
+
+func newSQLRepo(e dbtest.Env) Repository {
+	if e.Dialect == db.Postgres {
+		return NewPGRepository(e.M)
+	}
+	return NewMySQLRepository(e.M)
+}
+
+func TestRepositoryContrato(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+		ctx := context.Background()
+		repo := newSQLRepo(e)
+		const pid = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"
+		e.SeedProduct(t, pid, "SKU-P")
+		ids := []string{"e1000000-0000-4000-a000-000000000001", "e2000000-0000-4000-a000-000000000002", "e3000000-0000-4000-a000-000000000003"}
+		for _, id := range ids {
+			e.SeedEvent(t, id, pid)
+		}
+		t0 := time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC)
+		h, _ := ComputeHash(sampleEvent())
+
+		for i, id := range ids {
+			if err := repo.Save(ctx, Proof{EventID: id, Hash: h, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+		}
+
+		t.Run("ida e volta do hash e do tempo", func(t *testing.T) {
+			got, err := repo.FindByEventID(ctx, ids[0])
+			if err != nil || got.Hash != h || !got.CreatedAt.Equal(t0) || got.CreatedAt.Nanosecond() != 123456000 {
+				t.Fatalf("got=%+v err=%v", got, err)
+			}
+			if got.OnChainTxHash != "" || got.OnChainAt != nil {
+				t.Fatalf("prova nova deveria nascer pendente: %+v", got)
+			}
+		})
+		t.Run("prova repetida para o mesmo evento", func(t *testing.T) {
+			if err := repo.Save(ctx, Proof{EventID: ids[0], Hash: h, CreatedAt: t0}); !errors.Is(err, ErrConflict) {
+				t.Fatalf("erro = %v, quero ErrConflict", err)
+			}
+		})
+		t.Run("pendentes em ordem de criação e com limite", func(t *testing.T) {
+			p, err := repo.ListPendingOnChain(ctx, 2)
+			if err != nil || len(p) != 2 || p[0].EventID != ids[0] || p[1].EventID != ids[1] {
+				t.Fatalf("p=%v err=%v", p, err)
+			}
+		})
+		t.Run("registro on-chain sai da fila e não é sobrescrito", func(t *testing.T) {
+			at := t0.Add(time.Hour)
+			tx := "0xabcd"
+			if err := repo.MarkOnChain(ctx, ids[0], tx, at); err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.MarkOnChain(ctx, ids[0], "0xoutra", at.Add(time.Hour)); err != nil {
+				t.Fatalf("segunda marcação deveria ser ignorada sem erro: %v", err)
+			}
+			got, _ := repo.FindByEventID(ctx, ids[0])
+			if got.OnChainTxHash != tx || got.OnChainAt == nil || !got.OnChainAt.Equal(at) {
+				t.Fatalf("recibo mudou: %+v", got)
+			}
+			p, _ := repo.ListPendingOnChain(ctx, 10)
+			if len(p) != 2 || p[0].EventID != ids[1] {
+				t.Fatalf("pendentes = %v", p)
+			}
+		})
+		t.Run("busca em lote devolve só as existentes e atravessa vários lotes", func(t *testing.T) {
+			many := make([]string, 0, 1203)
+			for i := 0; i < 1200; i++ {
+				many = append(many, fmt.Sprintf("inexistente-%04d", i))
+			}
+			many = append(many, ids[0], ids[1], ids[2]) // ficam no último lote
+			got, err := repo.FindByEventIDs(ctx, many)
+			if err != nil || len(got) != 3 {
+				t.Fatalf("got=%d err=%v, quero 3", len(got), err)
+			}
+			if got[ids[0]].Hash != h || !got[ids[0]].CreatedAt.Equal(t0) || got[ids[0]].OnChainTxHash != "0xabcd" {
+				t.Fatalf("campos: %+v", got[ids[0]])
+			}
+			if got[ids[1]].OnChainTxHash != "" || got[ids[1]].OnChainAt != nil {
+				t.Fatalf("pendente deveria voltar sem recibo: %+v", got[ids[1]])
+			}
+			if empty, err := repo.FindByEventIDs(ctx, nil); err != nil || len(empty) != 0 {
+				t.Fatalf("lista vazia: %v %v", empty, err)
+			}
+		})
+		t.Run("contagem de provas e de recibos on-chain", func(t *testing.T) {
+			total, onChain, err := repo.Count(ctx)
+			if err != nil || total != 3 || onChain != 1 { // só a ids[0] foi marcada acima
+				t.Fatalf("total=%d onChain=%d err=%v, quero 3 e 1", total, onChain, err)
+			}
+			if err := repo.MarkOnChain(ctx, ids[1], "0xfeed", t0); err != nil {
+				t.Fatal(err)
+			}
+			if _, onChain, _ := repo.Count(ctx); onChain != 2 {
+				t.Fatalf("depois de marcar mais uma: %d", onChain)
+			}
+		})
+		t.Run("não encontrado", func(t *testing.T) {
+			if _, err := repo.FindByEventID(ctx, "nada"); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("erro = %v", err)
+			}
+			if err := repo.MarkOnChain(ctx, "nada", "0x1", t0); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("MarkOnChain erro = %v", err)
+			}
+		})
+	})
+}

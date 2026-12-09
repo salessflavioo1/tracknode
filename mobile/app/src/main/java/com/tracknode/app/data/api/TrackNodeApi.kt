@@ -1,0 +1,98 @@
+package com.tracknode.app.data.api
+
+import com.tracknode.app.data.session.RefreshOutcome
+import com.tracknode.app.data.session.SessionManager
+import com.tracknode.app.domain.BlockchainStatus
+import com.tracknode.app.domain.Product
+import com.tracknode.app.domain.TimelineEvent
+import com.tracknode.app.domain.User
+import com.tracknode.app.domain.VerificationReport
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.IOException
+
+/** Rotas autenticadas. Renova a sessão uma vez em caso de 401 e repete a requisição. */
+class TrackNodeApi(
+    private val http: HttpExecutor,
+    private val sessions: SessionManager,
+    private val json: Json,
+) {
+    suspend fun me(): ApiResult<User> = get(seg("auth", "me"), serializer = UserDto.serializer()).map { it.toDomain() }
+
+    suspend fun listProducts(lot: String? = null): ApiResult<List<Product>> =
+        get(seg("products"), lot?.let { mapOf("lot" to it) }.orEmpty(), ListSerializer(ProductDto.serializer())).map { l -> l.map { it.toDomain() } }
+
+    suspend fun getProduct(id: String): ApiResult<Product> = get(seg("products", id), serializer = ProductDto.serializer()).map { it.toDomain() }
+
+    suspend fun lookupSku(sku: String): ApiResult<Product> =
+        get(seg("lookup", "sku", sku), serializer = ProductDto.serializer()).map { it.toDomain() }
+
+    suspend fun createProduct(req: CreateProductRequest): ApiResult<Product> =
+        send("POST", seg("products"), json.encodeToString(CreateProductRequest.serializer(), req), ProductDto.serializer()).map { it.toDomain() }
+
+    suspend fun listEvents(productId: String): ApiResult<List<TimelineEvent>> =
+        get(seg("products", productId, "events"), serializer = ListSerializer(EventDto.serializer())).map { l -> l.map { it.toDomain() } }
+
+    suspend fun createEvent(productId: String, req: CreateEventRequest): ApiResult<TimelineEvent> =
+        send("POST", seg("products", productId, "events"), json.encodeToString(CreateEventRequest.serializer(), req), EventDto.serializer()).map { it.toDomain() }
+
+    suspend fun blockchainStatus(): ApiResult<BlockchainStatus> =
+        get(seg("blockchain", "status"), serializer = BlockchainStatusDto.serializer()).map { it.toDomain() }
+
+    /** Rota pública: sem token, então 401 nunca acontece nem dispara renovação. */
+    suspend fun verification(productId: String): ApiResult<VerificationReport> {
+        val reply = try {
+            http.send("GET", seg("public", "verifications", productId))
+        } catch (_: IOException) {
+            return ApiResult.Failure(ApiError.Network)
+        }
+        return reply.decode(json, VerificationDto.serializer()).map { it.toDomain() }
+    }
+
+    suspend fun listUsers(): ApiResult<List<User>> =
+        get(seg("users"), serializer = ListSerializer(UserDto.serializer())).map { l -> l.map { it.toDomain() } }
+
+    suspend fun createUser(req: CreateUserRequest): ApiResult<User> =
+        send("POST", seg("users"), json.encodeToString(CreateUserRequest.serializer(), req), UserDto.serializer()).map { it.toDomain() }
+
+    suspend fun updateUser(id: String, req: UpdateUserRequest): ApiResult<User> =
+        send("PATCH", seg("users", id), json.encodeToString(UpdateUserRequest.serializer(), req), UserDto.serializer()).map { it.toDomain() }
+
+    private suspend fun <T> get(segments: List<String>, query: Map<String, String> = emptyMap(), serializer: DeserializationStrategy<T>): ApiResult<T> =
+        authed("GET", segments, query, null, serializer)
+
+    private suspend fun <T> send(method: String, segments: List<String>, body: String, serializer: DeserializationStrategy<T>): ApiResult<T> =
+        authed(method, segments, emptyMap(), body, serializer)
+
+    private suspend fun <T> authed(
+        method: String,
+        segments: List<String>,
+        query: Map<String, String>,
+        body: String?,
+        serializer: DeserializationStrategy<T>,
+    ): ApiResult<T> {
+        val token = sessions.accessToken() ?: return ApiResult.Failure(ApiError.SessionExpired)
+        var reply = try {
+            http.send(method, segments, query, body, token)
+        } catch (_: IOException) {
+            return ApiResult.Failure(ApiError.Network)
+        }
+        if (reply.status == 401) {
+            when (sessions.refreshAfter401(token)) {
+                RefreshOutcome.Rejected -> return ApiResult.Failure(ApiError.SessionExpired)
+                RefreshOutcome.Transient -> return ApiResult.Failure(ApiError.Network)
+                RefreshOutcome.Refreshed -> {
+                    val fresh = sessions.accessToken() ?: return ApiResult.Failure(ApiError.SessionExpired)
+                    reply = try {
+                        http.send(method, segments, query, body, fresh)
+                    } catch (_: IOException) {
+                        return ApiResult.Failure(ApiError.Network)
+                    }
+                    if (reply.status == 401) return ApiResult.Failure(ApiError.SessionExpired)
+                }
+            }
+        }
+        return reply.decode(json, serializer)
+    }
+}

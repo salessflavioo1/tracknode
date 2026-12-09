@@ -1,0 +1,101 @@
+package product
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/dbtest"
+)
+
+func newRepo(e dbtest.Env) Repository {
+	if e.Dialect == db.Postgres {
+		return NewPGRepository(e.M)
+	}
+	return NewMySQLRepository(e.M)
+}
+
+func sample(id, sku, lot string, at time.Time) Product {
+	return Product{ID: id, Name: "Café " + sku, SKU: sku, LotCode: lot, CurrentStatus: StatusCreated, CreatedAt: at, UpdatedAt: at}
+}
+
+func TestRepositoryContrato(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+		ctx := context.Background()
+		repo := newRepo(e)
+		t0 := time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC)
+
+		full := sample("11111111-1111-4111-a111-111111111111", "SKU-1", "L1", t0)
+		full.Origin, full.Description = "Patrocínio, MG", "Arábica ☕ — torra média"
+		if err := repo.Insert(ctx, full); err != nil {
+			t.Fatalf("Insert: %v", err)
+		}
+		if err := repo.Insert(ctx, sample("22222222-2222-4222-a222-222222222222", "SKU-2", "L2", t0.Add(time.Hour))); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Insert(ctx, sample("33333333-3333-4333-a333-333333333333", "SKU-3", "", t0.Add(2*time.Hour))); err != nil {
+			t.Fatal(err)
+		}
+
+		t.Run("ida e volta preserva campos, UTC e microssegundos", func(t *testing.T) {
+			got, err := repo.FindByID(ctx, full.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != full {
+				t.Fatalf("diferente:\n got: %+v\nwant: %+v", got, full)
+			}
+			if got.CreatedAt.Location() != time.UTC || got.CreatedAt.Nanosecond() != 123456000 {
+				t.Fatalf("tempo perdeu UTC/µs: %v", got.CreatedAt)
+			}
+		})
+		t.Run("campos opcionais ausentes voltam vazios", func(t *testing.T) {
+			got, err := repo.FindBySKU(ctx, "SKU-3")
+			if err != nil || got.LotCode != "" || got.Origin != "" || got.Description != "" {
+				t.Fatalf("got=%+v err=%v", got, err)
+			}
+		})
+		t.Run("SKU duplicado", func(t *testing.T) {
+			err := repo.Insert(ctx, sample("44444444-4444-4444-a444-444444444444", "SKU-1", "L9", t0))
+			if !errors.Is(err, ErrSKUConflict) {
+				t.Fatalf("erro = %v, quero ErrSKUConflict", err)
+			}
+		})
+		t.Run("lista do mais recente para o mais antigo", func(t *testing.T) {
+			all, err := repo.List(ctx, "")
+			if err != nil || len(all) != 3 || all[0].SKU != "SKU-3" || all[2].SKU != "SKU-1" {
+				t.Fatalf("all=%v err=%v", all, err)
+			}
+		})
+		t.Run("filtra por lote", func(t *testing.T) {
+			l2, err := repo.List(ctx, "L2")
+			if err != nil || len(l2) != 1 || l2[0].SKU != "SKU-2" {
+				t.Fatalf("l2=%v err=%v", l2, err)
+			}
+		})
+		t.Run("atualiza status e erra em produto inexistente", func(t *testing.T) {
+			at := t0.Add(24 * time.Hour)
+			if err := repo.UpdateStatus(ctx, full.ID, StatusInTransit, at); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := repo.FindByID(ctx, full.ID)
+			if got.CurrentStatus != StatusInTransit || !got.UpdatedAt.Equal(at) {
+				t.Fatalf("got=%+v", got)
+			}
+			// mesmo valor de novo ainda conta como "encontrado" (ClientFoundRows no MySQL)
+			if err := repo.UpdateStatus(ctx, full.ID, StatusInTransit, at); err != nil {
+				t.Fatalf("repetir o mesmo status falhou: %v", err)
+			}
+			if err := repo.UpdateStatus(ctx, "inexistente", StatusInTransit, at); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("erro = %v, quero ErrNotFound", err)
+			}
+		})
+		t.Run("não encontrado", func(t *testing.T) {
+			if _, err := repo.FindByID(ctx, "nada"); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("erro = %v", err)
+			}
+		})
+	})
+}

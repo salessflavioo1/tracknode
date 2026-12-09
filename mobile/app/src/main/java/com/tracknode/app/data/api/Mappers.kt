@@ -1,0 +1,35 @@
+package com.tracknode.app.data.api
+
+import com.tracknode.app.domain.BlockchainStatus
+import com.tracknode.app.domain.EventCheck
+import com.tracknode.app.domain.Product
+import com.tracknode.app.domain.Role
+import com.tracknode.app.domain.Seal
+import com.tracknode.app.domain.TimelineEvent
+import com.tracknode.app.domain.User
+import com.tracknode.app.domain.VerificationReport
+
+/** Perfil desconhecido vira o de menor privilégio (AUDITOR): nunca se concede escrita por engano. */
+fun String.toRole(): Role = Role.entries.firstOrNull { it.name == this } ?: Role.AUDITOR
+
+/** Selo desconhecido não pode virar "íntegro": cai em PENDING, que o app mostra como não confirmado. */
+fun String.toSeal(): Seal = Seal.entries.firstOrNull { it.name == this } ?: Seal.PENDING
+
+fun UserDto.toDomain() = User(id, email, role.toRole(), active)
+
+fun ProductDto.toDomain() = Product(id, name, sku, origin, lotCode, description, currentStatus)
+
+fun EventDto.toDomain() = TimelineEvent(
+    id, productId, status, stage, location, description, timestamp, latitude, longitude, accuracyMeters,
+    clientEventId, recordedAt, transactionHash, onChainTxHash,
+)
+
+fun VerificationDto.toDomain() = VerificationReport(
+    seal = seal.toSeal(),
+    checkedAt = checkedAt,
+    events = events.map { EventCheck(it.id, it.seal.toSeal(), it.onChainChecked) },
+)
+
+fun BlockchainStatusDto.toDomain() = BlockchainStatus(
+    enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures,
+)

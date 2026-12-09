@@ -1,0 +1,177 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakeRepo struct{ byID map[string]User }
+
+func newFakeRepo() *fakeRepo { return &fakeRepo{byID: map[string]User{}} }
+
+func (r *fakeRepo) Insert(_ context.Context, u User) error {
+	for _, o := range r.byID {
+		if o.Email == u.Email {
+			return ErrEmailConflict
+		}
+	}
+	r.byID[u.ID] = u
+	return nil
+}
+func (r *fakeRepo) FindByID(_ context.Context, id string) (User, error) {
+	u, ok := r.byID[id]
+	if !ok {
+		return User{}, ErrNotFound
+	}
+	return u, nil
+}
+func (r *fakeRepo) FindByEmail(_ context.Context, email string) (User, error) {
+	for _, u := range r.byID {
+		if u.Email == email {
+			return u, nil
+		}
+	}
+	return User{}, ErrNotFound
+}
+func (r *fakeRepo) List(context.Context) ([]User, error) { return nil, nil }
+func (r *fakeRepo) Update(_ context.Context, u User) error {
+	if _, ok := r.byID[u.ID]; !ok {
+		return ErrNotFound
+	}
+	r.byID[u.ID] = u
+	return nil
+}
+
+// fakeHasher evita o custo do bcrypt nos testes unitários.
+type fakeHasher struct{ verifyCalls int }
+
+func (h *fakeHasher) Hash(p string) (string, error) { return "h:" + p, nil }
+func (h *fakeHasher) Verify(hash, p string) error {
+	h.verifyCalls++
+	if hash != "h:"+p {
+		return errors.New("senha não confere")
+	}
+	return nil
+}
+
+func newSvc(t *testing.T) (*Service, *fakeRepo, *fakeHasher) {
+	t.Helper()
+	repo, h := newFakeRepo(), &fakeHasher{}
+	s, err := NewService(Deps{Users: repo, Sessions: newFakeSessions(), Hasher: h, Tokens: &fakeTokens{}, Tx: fakeTx{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC) }
+	return s, repo, h
+}
+
+const goodPass = "uma-senha-longa-1"
+
+func TestCreateUserValidacoes(t *testing.T) {
+	tests := []struct {
+		name, email, pass string
+		role              Role
+		wantErr           error
+	}{
+		{"ok", "Operador@Tracknode.example ", goodPass, RoleOperator, nil},
+		{"senha curta (11)", "a@b.example", strings.Repeat("x", 11), RoleOperator, ErrInvalid},
+		{"senha no mínimo (12)", "a@b.example", strings.Repeat("x", 12), RoleOperator, nil},
+		{"senha acima de 72 bytes", "a@b.example", strings.Repeat("x", 73), RoleOperator, ErrInvalid},
+		{"e-mail inválido", "sem-arroba", goodPass, RoleOperator, ErrInvalid},
+		{"e-mail com nome de exibição", "Fulano <a@b.example>", goodPass, RoleOperator, ErrInvalid},
+		{"perfil desconhecido", "a@b.example", goodPass, Role("ROOT"), ErrInvalid},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := newSvc(t)
+			u, err := s.CreateUser(context.Background(), tc.email, tc.pass, tc.role)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("erro = %v, quero %v", err, tc.wantErr)
+			}
+			if err == nil && (u.Email != strings.ToLower(strings.TrimSpace(tc.email)) || !u.Active || u.PasswordHash == tc.pass) {
+				t.Fatalf("usuário inesperado: %+v", u)
+			}
+		})
+	}
+}
+
+func TestCreateUserEmailDuplicado(t *testing.T) {
+	s, _, _ := newSvc(t)
+	ctx := context.Background()
+	if _, err := s.CreateUser(ctx, "a@b.example", goodPass, RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateUser(ctx, "A@B.example", goodPass, RoleAdmin); !errors.Is(err, ErrEmailConflict) {
+		t.Fatalf("erro = %v, quero ErrEmailConflict", err)
+	}
+}
+
+func TestAuthenticate(t *testing.T) {
+	ctx := context.Background()
+	s, _, h := newSvc(t)
+	u, _ := s.CreateUser(ctx, "op@b.example", goodPass, RoleOperator)
+
+	t.Run("credenciais certas", func(t *testing.T) {
+		got, err := s.Authenticate(ctx, " OP@b.example", goodPass)
+		if err != nil || got.ID != u.ID {
+			t.Fatalf("got=%+v err=%v", got, err)
+		}
+	})
+	t.Run("senha errada, e-mail inexistente e usuário inativo dão o mesmo erro", func(t *testing.T) {
+		if _, err := s.SetActive(ctx, u.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		for name, c := range map[string][2]string{
+			"inativo":      {"op@b.example", goodPass},
+			"senha errada": {"op@b.example", "outra-senha-qualquer"},
+			"inexistente":  {"nao@existe.example", goodPass},
+		} {
+			if _, err := s.Authenticate(ctx, c[0], c[1]); err != ErrInvalidCredentials {
+				t.Fatalf("%s: erro = %v, quero ErrInvalidCredentials exato", name, err)
+			}
+		}
+	})
+	t.Run("e-mail inexistente ainda gasta uma verificação de hash", func(t *testing.T) {
+		before := h.verifyCalls
+		_, _ = s.Authenticate(ctx, "ninguem@b.example", goodPass)
+		if h.verifyCalls != before+1 {
+			t.Fatalf("verificações: %d -> %d, quero +1 (anti enumeração por tempo)", before, h.verifyCalls)
+		}
+	})
+}
+
+func TestAtualizacoes(t *testing.T) {
+	ctx := context.Background()
+	s, repo, _ := newSvc(t)
+	u, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleOperator)
+
+	if got, err := s.SetRole(ctx, u.ID, RoleAuditor); err != nil || got.Role != RoleAuditor {
+		t.Fatalf("SetRole got=%+v err=%v", got, err)
+	}
+	if _, err := s.SetRole(ctx, u.ID, Role("ROOT")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("perfil inválido: %v", err)
+	}
+	if _, err := s.SetPassword(ctx, u.ID, "curta"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("senha curta: %v", err)
+	}
+	if _, err := s.SetPassword(ctx, u.ID, "nova-senha-bem-longa"); err != nil {
+		t.Fatal(err)
+	}
+	if repo.byID[u.ID].PasswordHash != "h:nova-senha-bem-longa" {
+		t.Fatal("hash novo não foi gravado")
+	}
+	if _, err := s.SetActive(ctx, "nao-existe", false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("usuário inexistente: %v", err)
+	}
+}
+
+func TestPermissaoDeEscrita(t *testing.T) {
+	for role, want := range map[Role]bool{RoleAdmin: true, RoleOperator: true, RoleAuditor: false} {
+		if role.CanWrite() != want {
+			t.Fatalf("%s.CanWrite() = %v", role, !want)
+		}
+	}
+}
