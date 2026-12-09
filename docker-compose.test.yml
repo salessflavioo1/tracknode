@@ -25,7 +25,7 @@ services:
     healthcheck: { test: ["CMD-SHELL", "mysqladmin ping -ptracknode --silent"], interval: 2s, retries: 60 }
 
   mariadb118:
-    image: mariadb:11.8
+    image: mariadb:13.1
     environment: { MARIADB_ROOT_PASSWORD: tracknode, MARIADB_DATABASE: tracknode }
     ports: ["127.0.0.1:13318:3306"]
     tmpfs: [/var/lib/mysql]
