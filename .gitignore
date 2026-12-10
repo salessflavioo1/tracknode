@@ -21,3 +21,37 @@ mobile/.kotlin/
 *.keystore
 .claude/settings.local.json
 .mcp.json
+
+# Chaves, certificados e propriedades sensíveis
+*.pem
+*.p12
+*.pfx
+key.properties
+
+# Dumps, bancos locais e logs
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Dependências, builds e caches (Go, Vite, Playwright)
+node_modules/
+vendor/
+dist/
+build/
+bin/
+coverage/
+*.out
+.vite/
+playwright-report/
+test-results/
+
+# Estado local de agentes e evidências visuais
+.claude/knowledge-graph.jsonl
+artifacts/screenshots/
+
+# Artefatos locais e SO
+.DS_Store
+Thumbs.db

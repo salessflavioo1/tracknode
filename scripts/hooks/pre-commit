@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "[ERRO] gitleaks nao encontrado no PATH. Rode 'mise install' antes de commitar." >&2
+  exit 1
+fi
+
+echo "[gitleaks] Verificando alteracoes staged..."
+gitleaks git --pre-commit --staged --redact

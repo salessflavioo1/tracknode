@@ -61,6 +61,12 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Sessão (ADR 0003):** access token JWT HS256 de 15 min + refresh token opaco de uso único com rotação, guardado só como SHA-256. Rotas de leitura exigem login, escrita exige `ADMIN`/`OPERATOR`, gestão de usuários só `ADMIN`; apenas login/refresh/logout e a verificação pública dispensam token. Contrato em `docs/api.md`.
 - **TanStack Query:** Queries e mutations de domínio residem em `entities/<dominio>` (ou `features/<acao>` quando envolver fluxo composto), com invalidação explícita de cache.
 
+## Segurança e Proteção de Segredos
+
+- **Proibição de segredos e endereços sensíveis:** Nunca versione chaves privadas, tokens, senhas, arquivos `.env` reais, dumps de banco ou endereços/IPs de infraestrutura (como servidores Coolify) no repositório. No Git devem constar apenas arquivos `.env.example` com valores vazios ou placeholders fictícios.
+- **Integridade do Git e Hooks:** É estritamente proibido aos agentes usar `git add -f` para forçar a inclusão de arquivos ignorados ou pular hooks de segurança (`--no-verify`). Sempre revise `git status` e `git diff --staged` antes de commitar.
+- **Evidências visuais seguras:** Capturas de tela em `artifacts/screenshots/<fluxo>.png` devem conter exclusivamente dados de demonstração/fictícios (o Gitleaks não inspeciona texto dentro de imagens).
+
 ## Fluxo de Branches
 
 - **`hml` (homologação):** branch de trabalho. Todo o desenvolvimento acontece na `hml` local, sempre sincronizada com a `hml` do GitHub (`git push` / `git pull`). Nunca commitar direto na `main`.
@@ -78,7 +84,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Uso de MCPs (Design, Navegador e Contexto)
 
-- **Prototipação e Aprovação de UI (Paper MCP):** Use para explorar layout, hierarquia, estados e fluxos visuais de telas antes de escrever componentes de interface, economizando tokens de geração/refatoração de código.
-- **Modo de Uso Ideal:** Defina e aprove a estrutura visual no Paper primeiro; só então implemente os componentes na arquitetura do front-end (FSD). Evite consultar frames inteiros repetidamente para microajustes que já podem ser resolvidos direto no código.
+- **Prototipação e Aprovação de UI (Paper MCP ou Open-Pencil MCP):** Use para explorar layout, hierarquia, estados e fluxos visuais de telas antes de escrever componentes de interface, economizando tokens de geração/refatoração de código.
+- **Modo de Uso Ideal:** Defina e aprove a estrutura visual no Paper MCP ou no Open-Pencil MCP primeiro; só então implemente os componentes na arquitetura do front-end (FSD). Evite consultar frames inteiros repetidamente para microajustes que já podem ser resolvidos direto no código.
 - **Validação em Execução (Playwright MCP):** Use para testar a aplicação rodando em `localhost` e registrar evidências visuais em `artifacts/screenshots/<fluxo>.png`.
 - **Restrição de Contexto:** Acione MCPs apenas quando a tarefa exigir contexto externo visual, de navegador ou de grafo; para leitura local de arquivos e logs, prefira ferramentas nativas ou delegação econômica.

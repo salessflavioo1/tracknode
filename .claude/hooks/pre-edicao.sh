@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+INPUT=$(cat)
+INFO=$(printf '%s' "$INPUT" | node -e '
+  let d = "";
+  process.stdin.on("data", c => d += c);
+  process.stdin.on("end", () => {
+    try {
+      const j = JSON.parse(d);
+      const tool = j.tool_name || "";
+      const ti = j.tool_input || {};
+      const filePath = ti.file_path || ti.path || "";
+      const cmd = ti.command || "";
+      console.log(JSON.stringify({ tool, filePath, cmd }));
+    } catch {
+      console.log(JSON.stringify({ tool: "", filePath: "", cmd: "" }));
+    }
+  });
+' 2>/dev/null || echo '{"tool":"","filePath":"","cmd":""}')
+
+TOOL=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.tool)')
+FILE_PATH=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.filePath)')
+CMD=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.cmd)')
+
+if [ "$TOOL" = "Bash" ]; then
+  # Ignora comandos de leitura, inspeção, build, testes, git e servidores
+  if printf '%s' "$CMD" | grep -Eq '^(git (status|diff|log|branch|show)|go (test|build|vet|mod tidy)|npm (run|test|ci)|npx |mise run |ls |cat |head |tail |rg |grep |find |pwd|which )'; then
+    exit 0
+  fi
+
+  # Dispara o checklist apenas se o comando parecer escrever ou alterar arquivos
+  # (2>&1 e redirecionamentos para /dev/null nao escrevem arquivos)
+  if ! printf '%s' "$CMD" | sed -E 's#[0-9&]?>>? ?/dev/null##g; s#[0-9]?>&[0-9]##g' | grep -Eq '(>|>>|sed -i|perl -i|tee |mv |cp |rm |mkdir |chmod |touch |python3? -c|node -e)'; then
+    exit 0
+  fi
+fi
+
+LABEL="$FILE_PATH"
+if [ -z "$LABEL" ] && [ -n "$CMD" ]; then
+  LABEL="Bash: $CMD"
+fi
+
+# No PreToolUse, texto puro em stdout nao chega ao agente: o checklist precisa
+# ir em JSON (hookSpecificOutput.additionalContext). Nao define permissionDecision,
+# entao as regras de permissao continuam valendo.
+node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
+[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
+1. Skill correspondente carregada (.claude/skills/*)?
+2. MCP knowledge-graph consultado (search_nodes) para o contexto/modulo afetado?
+3. Se mexer em contratos, migrations, repositorios multi-SGBD ou decisao critica: acionou o subagente arquiteto-revisor e avaliou o Plan Mode?
+4. Ao concluir mudanca estrutural: atualizar o knowledge-graph, respeitar as permissoes do settings.json e do settings.local.json e nao versionar segredos/IPs nem usar --no-verify.
+EOF

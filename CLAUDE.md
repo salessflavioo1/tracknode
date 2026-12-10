@@ -25,9 +25,16 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - **Planejamento vs. Execução:** Operar com `opusplan` — usar raciocínio profundo apenas no *Plan Mode* para definir contratos, bordas e impacto antes de editar arquivos; executar a implementação em `sonnet`.
 - **Exploração e Logs (`explorador-rapido`):** Delegar buscas amplas no repositório, leitura de logs de erro e mapeamento de arquivos antes de qualquer alteração.
 - **Revisão Crítica (`arquiteto-revisor`):** Acionar apenas ao desenhar contratos entre módulos, migrations/repositórios multi-SGBD ou depurar falhas não triviais.
-- **Artefatos Visuais:** Ao validar fluxos de interface via Playwright MCP, salvar capturas em `artifacts/screenshots/<fluxo>.png` na branch de trabalho.
+- **Artefatos Visuais:** Ao validar fluxos de interface via Playwright MCP, salvar capturas em `artifacts/screenshots/<fluxo>.png` na branch de trabalho (sempre com dados fictícios).
 
-## Fluxo Operacional com Paper MCP
+## Fluxo Operacional de UI (Paper MCP ou Open-Pencil MCP)
 
-- **Ordem em Novas Telas/Fluxos:** 1) Alinhar estrutura e estados visuais no **Paper** via MCP e obter aprovação; 2) Planejar/implementar na estrutura FSD (`pages`, `widgets`, `features`, `entities`, `shared`); 3) Validar no navegador via **Playwright MCP** com capturas em `artifacts/screenshots/<fluxo>.png` na branch atual.
-- **Não Criar Skill para MCP:** Trate o Paper como ferramenta MCP guiada por estas regras, sem criar skills dedicadas apenas para invocar o MCP.
+- **Ordem em Novas Telas/Fluxos:** 1) Alinhar estrutura e estados visuais no **Paper MCP** ou no **Open-Pencil MCP** e obter aprovação; 2) Planejar/implementar na estrutura FSD (`pages`, `widgets`, `features`, `entities`, `shared`); 3) Validar no navegador via **Playwright MCP** com capturas em `artifacts/screenshots/<fluxo>.png` na branch atual.
+- **Não Criar Skill para MCP:** Trate o Paper e o Open-Pencil como ferramentas MCP guiadas por estas regras, sem criar skills dedicadas apenas para invocar o MCP.
+
+## Autorização de Subagentes e Transparência
+
+- **Autorização prévia de subagentes:** Os subagentes `explorador-rapido` e `arquiteto-revisor` estão previamente autorizados a atuar nos cenários descritos neste arquivo sem necessidade de nova confirmação para invocá-los.
+- **Edição preferencial por ferramentas dedicadas:** Prefira `Edit` e `Write` para criar ou alterar arquivos de código; evite modificar arquivos do projeto por scripts ou comandos `Bash` apenas para acelerar edições em massa ou contornar checagens.
+- **Guardrails de Git e Segredos:** Nunca execute `git add -f`, `--no-verify` ou versione segredos/IPs de servidores.
+- **Registro de desvios:** Ao concluir uma tarefa, inclua um item curto indicando se alguma etapa do protocolo foi pulada e o motivo objetivo.

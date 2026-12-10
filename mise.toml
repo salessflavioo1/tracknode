@@ -7,3 +7,8 @@ kotlin = "latest"
 node = "24"
 pnpm = "11.19.0"
 sqlc = "latest"
+gitleaks = "latest"
+
+[tasks.hooks]
+description = "Instala os hooks Git locais de segurança (pre-commit com Gitleaks)"
+run = "mkdir -p .git/hooks && cp scripts/hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit"
