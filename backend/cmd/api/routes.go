@@ -63,9 +63,6 @@ func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
 	proof.NewHandler(a.proofs).Register(mux, read)
 	verification.NewHandler(a.verify).Register(mux, publicGuard)
 
-	return httpx.Chain(mux,
-		httpx.Recover(func(v any) { log.Error("pânico em handler", "valor", v) }),
-		httpx.CORS(opts.CORSOrigins),
-		httpx.SecureHeaders,
-	)
+	// Recuperação de pânico e cabeçalhos de segurança são aplicados por fora, em main.go (httpserver).
+	return httpx.CORS(opts.CORSOrigins)(mux)
 }

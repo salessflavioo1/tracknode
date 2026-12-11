@@ -28,7 +28,8 @@ type Config struct {
 	RateLimit     bool
 	TrustedProxy  []netip.Prefix
 	CORSOrigins   []string
-	AndroidLink   *AndroidLink // nil = /.well-known/assetlinks.json responde 404
+	HSTSMaxAge    time.Duration // 0 = Strict-Transport-Security desligado (dev em HTTP)
+	AndroidLink   *AndroidLink  // nil = /.well-known/assetlinks.json responde 404
 }
 
 type ChainConfig struct {
@@ -75,6 +76,9 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	}
 	if cfg.CORSOrigins, err = parseOrigins(getenv("CORS_ALLOWED_ORIGINS")); err != nil {
 		return Config{}, err
+	}
+	if cfg.HSTSMaxAge, err = time.ParseDuration(def("HSTS_MAX_AGE", "0")); err != nil || cfg.HSTSMaxAge < 0 {
+		return Config{}, fmt.Errorf("HSTS_MAX_AGE inválido (duração >= 0): %q", getenv("HSTS_MAX_AGE"))
 	}
 	if cfg.AndroidLink, err = parseAndroidLink(getenv("ANDROID_APP_PACKAGE"), getenv("ANDROID_CERT_SHA256")); err != nil {
 		return Config{}, err
