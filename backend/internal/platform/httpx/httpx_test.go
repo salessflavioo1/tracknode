@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,17 +47,24 @@ func TestErrorTemCorpoPadrao(t *testing.T) {
 	}
 }
 
-func TestRecoverNaoVazaAPilha(t *testing.T) {
-	var got any
-	h := Chain(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("segredo interno") }),
-		Recover(func(v any) { got = v }), SecureHeaders)
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
-	if w.Code != 500 || got != "segredo interno" || strings.Contains(w.Body.String(), "segredo") {
-		t.Fatalf("code=%d got=%v body=%s", w.Code, got, w.Body)
+func TestLimitBody(t *testing.T) {
+	tests := []struct {
+		name, body string
+		tooBig     bool
+	}{
+		{"dentro do limite", "12345", false},
+		{"no limite", "1234567890", false},
+		{"acima do limite", "12345678901", true},
 	}
-	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
-		t.Fatal("faltou o cabeçalho de segurança")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/", strings.NewReader(tc.body))
+			LimitBody(httptest.NewRecorder(), r, 10)
+			_, err := io.ReadAll(r.Body)
+			if IsBodyTooLarge(err) != tc.tooBig || (!tc.tooBig && err != nil) {
+				t.Fatalf("err = %v, tooBig esperado %v", err, tc.tooBig)
+			}
+		})
 	}
 }
 

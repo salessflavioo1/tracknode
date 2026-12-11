@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpserver"
 )
 
 var fpA = strings.Repeat("AB:", 31) + "AB"
@@ -76,7 +78,9 @@ func TestAssetlinksHandler(t *testing.T) {
 
 func TestAssetlinksNaRotaReal(t *testing.T) {
 	a := &app{}
-	srv := httptest.NewServer(a.routes(nilLogger(), routeOpts{AndroidLink: &AndroidLink{Package: "com.tracknode.app", Fingerprints: []string{fpA}}}))
+	// Os cabeçalhos de segurança vêm da composição de main.go, não de routes().
+	routes := a.routes(nilLogger(), routeOpts{AndroidLink: &AndroidLink{Package: "com.tracknode.app", Fingerprints: []string{fpA}}})
+	srv := httptest.NewServer(httpserver.SecurityHeaders(httpserver.SecurityOptions{})(routes))
 	defer srv.Close()
 	res, err := http.Get(srv.URL + "/.well-known/assetlinks.json")
 	if err != nil {

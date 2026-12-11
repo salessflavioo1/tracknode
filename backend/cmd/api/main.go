@@ -13,8 +13,13 @@ import (
 	backenddb "github.com/salessflavioo1/tracknode/backend/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/auth"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpserver"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
 )
+
+// maxRequestBody é o teto global; cada handler aplica seu limite menor via httpx.Decode.
+const maxRequestBody = 1 << 20
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -72,7 +77,15 @@ func run(log *slog.Logger) error {
 
 	go a.retryProofs(ctx, log, cfg.RetryInterval)
 
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: a.routes(log, routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	// De fora para dentro: Recovery → SecurityHeaders → teto de corpo → roteador (CORS, limite de
+	// taxa e autenticação por rota). Recovery e cabeçalhos por fora cobrem qualquer resposta de erro.
+	handler := httpx.Chain(
+		a.routes(log, routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink}),
+		httpserver.Recovery(log),
+		httpserver.SecurityHeaders(httpserver.SecurityOptions{HSTSMaxAge: cfg.HSTSMaxAge}),
+		httpserver.LimitBodyMiddleware(maxRequestBody),
+	)
+	srv := httpserver.New(handler, httpserver.Options{Addr: cfg.HTTPAddr})
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()

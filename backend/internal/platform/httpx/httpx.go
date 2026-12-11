@@ -53,14 +53,25 @@ func InternalError(w http.ResponseWriter) {
 	Error(w, http.StatusInternalServerError, "internal_error", "Erro interno. Tente de novo em instantes.")
 }
 
+// LimitBody limita o corpo da requisição; ler além de max falha com *http.MaxBytesError.
+// É o único ponto do projeto que aplica http.MaxBytesReader.
+func LimitBody(w http.ResponseWriter, r *http.Request, max int64) {
+	r.Body = http.MaxBytesReader(w, r.Body, max)
+}
+
+// IsBodyTooLarge informa se err veio de LimitBody.
+func IsBodyTooLarge(err error) bool {
+	var tooBig *http.MaxBytesError
+	return errors.As(err, &tooBig)
+}
+
 // Decode lê um único objeto JSON do corpo, com limite de tamanho e sem campos desconhecidos.
 func Decode(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+	LimitBody(w, r, maxBytes)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
+		if IsBodyTooLarge(err) {
 			return fmt.Errorf("corpo maior que %d bytes", maxBytes)
 		}
 		return fmt.Errorf("JSON inválido: %w", err)
@@ -82,30 +93,4 @@ func Ptr(s string) *string {
 		return nil
 	}
 	return &s
-}
-
-// Recover transforma pânico em 500 sem derrubar o servidor nem vazar a pilha para o cliente.
-func Recover(onPanic func(v any)) Middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer func() {
-				if v := recover(); v != nil {
-					onPanic(v)
-					InternalError(w)
-				}
-			}()
-			next.ServeHTTP(w, r)
-		})
-	}
-}
-
-// SecureHeaders aplica os cabeçalhos básicos de uma API JSON.
-func SecureHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-		next.ServeHTTP(w, r)
-	})
 }
