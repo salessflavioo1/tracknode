@@ -74,7 +74,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      # O runner já traz o Android SDK; só aceitamos as licenças para o Gradle baixar o que faltar
+      # (o android-actions/setup-android@v3 falha ao procurar o pacote obsoleto "tools").
+      - name: Aceitar licenças do Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true  # `yes` morre com SIGPIPE; se a licença falhar, o Gradle acusa depois
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :app:testDebugUnitTest
         working-directory: mobile
