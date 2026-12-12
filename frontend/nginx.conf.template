@@ -1,0 +1,31 @@
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # API, health e App Links do Android vão para o back-end (mesma origem: sem CORS).
+    location /api/ {
+        proxy_pass http://${API_UPSTREAM};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+    }
+    location = /healthz {
+        proxy_pass http://${API_UPSTREAM};
+    }
+    location = /.well-known/assetlinks.json {
+        proxy_pass http://${API_UPSTREAM};
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # SPA: /v/{id} e demais rotas caem no index.html.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}
