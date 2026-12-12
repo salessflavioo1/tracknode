@@ -29,6 +29,11 @@ enum class RefreshOutcome {
 class SessionManager(
     private val auth: AuthApi,
     private val store: SessionStore,
+    /**
+     * Roda depois do login aceito e ANTES de gravar a sessão: enquanto não há token guardado, nada
+     * (nem a fila do WorkManager) consegue enviar dados do usuário anterior com a conta nova.
+     */
+    private val beforeSessionStart: suspend (userId: String) -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
@@ -39,6 +44,7 @@ class SessionManager(
 
     suspend fun login(email: String, password: String): ApiResult<Unit> = when (val res = auth.login(email, password)) {
         is ApiResult.Ok -> try {
+            beforeSessionStart(res.value.user.id)
             store.write(res.value.toStored())
             _expired.value = false
             ApiResult.Ok(Unit)
@@ -86,7 +92,11 @@ class SessionManager(
         }
     }
 
-    suspend fun logout() {
+    /**
+     * Sob o mesmo lock da renovação: sem ele, um refresh em andamento gravaria a sessão nova DEPOIS
+     * deste logout e o usuário continuaria logado com os dados locais já apagados.
+     */
+    suspend fun logout() = lock.withLock {
         store.read()?.let { runCatching { auth.logout(it.refreshToken) } } // melhor esforço: sem rede, só limpa o aparelho
         endSession(expired = false)
     }

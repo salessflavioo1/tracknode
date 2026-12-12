@@ -11,6 +11,7 @@ import com.tracknode.app.data.session.StoredSession
 import com.tracknode.app.domain.Role
 import com.tracknode.app.domain.Seal
 import com.tracknode.app.domain.User
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -28,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -281,6 +283,44 @@ class ApiAndSessionTest {
 
         assertNull(f.store.read())
         assertFalse("sair por conta própria não é 'sessão expirada'", f.sessions.expired.value)
+    }
+
+    @Test
+    fun `login entrega o usuario ao gancho ANTES de gravar a sessao`() = runBlocking {
+        server.enqueue(json(200, sessionJson("acc-9", "ref-9")))
+        val store = InMemorySessionStore(null)
+        var seen: Pair<String, StoredSession?>? = null
+        val http = HttpExecutor(OkHttpClient(), server.url("/"))
+        val sessions = SessionManager(AuthApi(http, json), store, beforeSessionStart = { id -> seen = id to store.read() }) { nowMs }
+
+        assertEquals(ApiResult.Ok(Unit), sessions.login("op@tracknode.example", "senha-longa-1234"))
+
+        assertEquals("u1", seen!!.first)
+        assertNull("sem token guardado, a fila não envia nada do usuário anterior", seen!!.second)
+        assertEquals("acc-9", store.read()!!.accessToken)
+    }
+
+    @Test
+    fun `logout durante um refresh em andamento nao ressuscita a sessao`() = runBlocking {
+        val refreshArrived = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/auth/refresh" -> {
+                    refreshArrived.countDown()
+                    Thread.sleep(300) // a resposta do refresh chega DEPOIS do toque em "Sair"
+                    json(200, sessionJson("acc-2", "ref-2"))
+                }
+                else -> MockResponse.Builder().code(204).build()
+            }
+        }
+        val f = fixture()
+
+        val refresh = async(Dispatchers.IO) { f.sessions.refreshAfter401("acc-1") }
+        assertTrue(refreshArrived.await(5, TimeUnit.SECONDS))
+        f.sessions.logout()
+        refresh.await()
+
+        assertNull("saiu da conta: a sessão renovada não pode ser gravada depois", f.store.read())
     }
 
     @Test

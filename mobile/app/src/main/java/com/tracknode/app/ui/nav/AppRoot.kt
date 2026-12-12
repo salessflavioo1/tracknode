@@ -166,7 +166,7 @@ private fun NavGraphBuilder.productFlow(prefix: String, nav: NavHostController, 
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         NewEventScreen(id, onBack = { nav.popBackStack() }, onDone = { queued ->
             nav.popBackStack()
-            if (queued) scope.launch { snackbar.showSnackbar("Sem rede: o evento será enviado quando a conexão voltar.") }
+            if (queued) scope.launch { snackbar.showSnackbar("Não foi possível enviar agora: o evento será enviado quando a conexão ou o servidor voltar.") }
         })
     }
 }

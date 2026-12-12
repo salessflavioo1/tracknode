@@ -33,7 +33,7 @@ class OutboxProcessor(private val api: TrackNodeApi, private val outbox: OutboxD
                     is ApiError.SessionExpired, is ApiError.Storage -> return OutboxOutcome.NeedsLogin
                     is ApiError.Network, is ApiError.InvalidResponse -> return OutboxOutcome.RetryLater
                     is ApiError.Http ->
-                        if (e.status >= 500 || e.status == 429 || e.status == 408) {
+                        if (e.isTransient()) {
                             return OutboxOutcome.RetryLater
                         } else {
                             // 403, 404, 422...: o servidor decidiu. Fica visível como "não enviado" e a fila segue.
@@ -44,4 +44,15 @@ class OutboxProcessor(private val api: TrackNodeApi, private val outbox: OutboxD
         }
         return OutboxOutcome.Drained
     }
+}
+
+/**
+ * Falha passageira: sem rede, resposta ilegível (portal cativo, proxy) ou servidor/limite (5xx, 408, 429).
+ * O servidor pode até ter gravado o evento; reenviar com o mesmo clientEventId é seguro (idempotente).
+ * Única regra para o registro online ([EventRepository]) e para a fila.
+ */
+fun ApiError.isTransient(): Boolean = when (this) {
+    is ApiError.Network, is ApiError.InvalidResponse -> true
+    is ApiError.Http -> status >= 500 || status == 429 || status == 408
+    is ApiError.SessionExpired, is ApiError.Storage -> false
 }

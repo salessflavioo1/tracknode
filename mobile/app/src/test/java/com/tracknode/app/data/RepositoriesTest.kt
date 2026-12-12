@@ -113,6 +113,18 @@ class RepositoriesTest {
         assertEquals(0, scheduled)
     }
 
+    @Test
+    fun `5xx, 408, 429 ou resposta ilegivel vai para a fila com o MESMO clientEventId, sem duplicar no novo toque`() = runBlocking {
+        val responses = listOf(status(500), status(502), status(503), status(408), status(429), status(201, "<html>portal</html>"))
+        for ((i, response) in responses.withIndex()) {
+            server.enqueue(response)
+            val res = eventRepo { "c$i" }.register(newEvent())
+            assertEquals("resposta ${response.code}", RegisterResult.Queued, res)
+        }
+        assertEquals(responses.indices.map { "c$it" }.toSet(), outbox.rows.keys)
+        assertEquals(responses.size, scheduled)
+    }
+
     // ---------------- esvaziar a fila ----------------
 
     private fun queued(id: String, product: String = "p1") =
