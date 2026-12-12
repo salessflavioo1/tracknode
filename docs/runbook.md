@@ -11,7 +11,7 @@ Segredos e endereços de infraestrutura nunca entram no repositório. Tudo abaix
 
 ## 1. Deploy
 
-1. Trabalhe na `hml`; o CI (`.github/workflows/ci.yml`) precisa estar verde.
+1. Trabalhe na `hml` e rode os testes **na sua máquina** antes de enviar: `make db-up && make test`. O GitHub Actions fica só com a verificação de segredos (Gitleaks); não há CI de testes.
 2. O push na `hml` publica em hml. Valide lá (seção 6).
 3. Abra o PR `hml` → `main` só quando o responsável pedir. O merge publica em prod.
 
