@@ -7,7 +7,10 @@ server {
     location /api/ {
         proxy_pass http://${API_UPSTREAM};
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $remote_addr;
+        # Acrescenta (não substitui) o hop: preserva o IP do cliente que o proxy do Coolify
+        # (Traefik) já gravou. Com $remote_addr, todo cliente virava o IP do Traefik e
+        # dividia um único balde do limite de taxa da API.
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
     }
     location = /healthz {

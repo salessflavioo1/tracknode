@@ -14,12 +14,16 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       RATE_LIMIT: "true"
-      # Rede interna do Docker; o nginx (web) é o único proxy na frente da API.
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      # Redes internas do Docker e do Coolify: o Traefik do Coolify (10.x) e o nginx (web, 172.x)
+      # ficam na frente da API, que só é alcançável por eles (sem porta publicada).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12}
       HSTS_MAX_AGE: ${HSTS_MAX_AGE:-0}
       ETH_RPC_URL: ${ETH_RPC_URL:-}
-      ETH_CHAIN_ID: ${ETH_CHAIN_ID:-1}
+      # Sem padrão: obrigatório quando ETH_RPC_URL existe (11155111 Sepolia em hml, 1 mainnet em prod; ADR 0004).
+      ETH_CHAIN_ID: ${ETH_CHAIN_ID:-}
       ETH_CONTRACT_ADDRESS: ${ETH_CONTRACT_ADDRESS:-}
+      # Contratos anteriores (mesma rede), só leitura, separados por vírgula: provas antigas seguem verificáveis.
+      ETH_LEGACY_CONTRACTS: ${ETH_LEGACY_CONTRACTS:-}
       ETH_PRIVATE_KEY: ${ETH_PRIVATE_KEY:-}
       ANDROID_APP_PACKAGE: ${ANDROID_APP_PACKAGE:-com.tracknode.app}
       ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}

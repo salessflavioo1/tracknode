@@ -18,6 +18,7 @@ Opção 1. hml usa Sepolia (`ETH_CHAIN_ID=11155111`) e prod usa a mainnet (`ETH_
 - Executar `contracts/script/Deploy.s.sol` uma vez por rede e registrar o endereço em `ETH_CONTRACT_ADDRESS` de cada ambiente.
 - O custo em prod escala com o volume de eventos. Falta definir, com o responsável, o orçamento de gas e o alerta de saldo mínimo da carteira.
 - `register` só aceita o `owner` imutável, então a carteira que a API usa para enviar provas **é** o `owner`, e sua chave privada fica no servidor (`ETH_PRIVATE_KEY`). Por isso a carteira de cada ambiente deve ser dedicada ao TrackNode e conter apenas o saldo de gas, nunca outros fundos. Trocar de carteira exige novo contrato (e as provas antigas continuam no contrato antigo). Multisig não serve sem mudar o contrato.
+- Troca de contrato (implementado em 2026-12-12): cada prova grava o contrato do registro (`proofs.on_chain_contract`), e contratos anteriores ficam em `ETH_LEGACY_CONTRACTS`, só para leitura, na **mesma rede** do RPC. A verificação consulta o contrato da prova; contrato não configurado dá "Prova pendente", nunca "Adulterado". Re-registrar provas no contrato novo não é automático (perderia o "existia desde" original e gastaria gas por prova); se um dia for preciso, será um comando administrativo explícito.
 - Um provedor de RPC com chave de API entra como segredo do Coolify. O limite do plano precisa cobrir o reenviador (`PROOF_RETRY_INTERVAL`).
 - O monitoramento deve alertar quando `/api/v1/blockchain/status` indicar provas pendentes crescendo ou saldo baixo.
 

@@ -46,16 +46,19 @@ OWNER_ADDRESS=<endereço da carteira do ambiente> \
 
 No Coolify, defina `ETH_RPC_URL`, `ETH_CHAIN_ID`, `ETH_CONTRACT_ADDRESS` e `ETH_PRIVATE_KEY` (a chave da carteira `owner`) e faça redeploy. Sem `ETH_RPC_URL`, a API sobe com a blockchain desligada e as provas ficam pendentes.
 
+`ETH_CHAIN_ID` não tem padrão: com `ETH_RPC_URL` definido e sem ele, a API não sobe. Na partida ela confere o valor com a rede do RPC e se recusa a subir se forem diferentes (ex.: RPC da mainnet em hml). Se o RPC estiver fora do ar nessa hora, a API sobe e as provas ficam pendentes.
+
 ### Acompanhar e reenviar
 
 - `GET /api/v1/blockchain/status` (exige login) mostra `reachable`, `contractVerified`, `pendingProofs` e `registrationFailures`.
 - O reenvio é automático a cada `PROOF_RETRY_INTERVAL` (padrão 30 s). Não há ação manual: quando a rede e o saldo voltam, as pendentes são registradas na ordem.
-- `pendingProofs` crescendo com `reachable: true` indica saldo de gas insuficiente ou chave diferente do `owner`. Confira o saldo da carteira e os logs da API.
+- Se o registro de uma prova falha com a rede no ar (transação revertida, log de registro inacessível), só ela é adiada, com espera crescente de 1 a 30 min (`proofs.on_chain_attempts` e `on_chain_next_at`), e as demais seguem. Com a rede fora, nada é adiado: o lote para e recomeça na próxima rodada.
+- `pendingProofs` crescendo com `reachable: true` indica saldo de gas insuficiente ou chave diferente do `owner`. Confira o saldo da carteira, os logs da API e as provas com `on_chain_attempts` alto.
 
 ### Rotacionar chave ou RPC
 
 - **RPC:** troque `ETH_RPC_URL` e faça redeploy. Nada mais muda.
-- **Chave/carteira:** o `owner` é imutável no contrato. Trocar de carteira exige novo deploy do contrato e novo `ETH_CONTRACT_ADDRESS`; as provas antigas continuam verificáveis só se o contrato antigo ainda for consultado, então registre a decisão em um ADR antes.
+- **Chave/carteira:** o `owner` é imutável no contrato. Trocar de carteira exige novo deploy do contrato (na **mesma rede**) e novo `ETH_CONTRACT_ADDRESS`. **Antes do redeploy, acrescente o endereço antigo a `ETH_LEGACY_CONTRACTS`** (lista separada por vírgula, nunca remova itens): as provas registradas nele continuam verificáveis só para leitura, com o "existia desde" original. Prova de um contrato que não está nem no atual nem nos legados aparece como **Prova pendente**, nunca como Adulterado. As provas não são re-registradas automaticamente no contrato novo.
 
 ## 5. Rotação de segredos
 
@@ -71,8 +74,10 @@ No Coolify, defina `ETH_RPC_URL`, `ETH_CHAIN_ID`, `ETH_CONTRACT_ADDRESS` e `ETH_
 4. Em até alguns intervalos de reenvio, `onChainTxHash` passa a ter valor e a página pública `/v/{id}` mostra **Íntegro**.
 5. `GET /.well-known/assetlinks.json` responde 200 quando `ANDROID_CERT_SHA256` está definido.
 
+Automatizado (só leitura): `E2E_BASE_URL=https://<dominio> E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... pnpm e2e smoke` na pasta `frontend/`. Contra um `E2E_BASE_URL`, o teste que cria produto e evento se pula, a menos que `E2E_ALLOW_WRITES=1`; use isso só em hml, nunca em prod.
+
 ## 7. Monitoramento mínimo
 
 - Healthcheck: o `HEALTHCHECK` do Dockerfile da API já usa `/healthz`; configure o alerta de app/banco indisponível nas notificações do Coolify.
-- Alerta de negócio (a automatizar): `pendingProofs` crescendo por mais de uma hora e saldo da carteira abaixo do mínimo definido no ADR 0004.
+- Alerta de negócio (a automatizar): `pendingProofs` crescendo por mais de uma hora e saldo da carteira abaixo do mínimo (ainda a definir no ADR 0004).
 - Logs: a API escreve em stdout (`slog`); a retenção é a do Docker no host. Nunca registre senha, token ou chave.
