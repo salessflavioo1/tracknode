@@ -41,6 +41,13 @@ description: Padrões de implementação para back-end em Go imperativo com net/
   - Placeholders `?`, `BIGINT` para centavos, `DATETIME(6)` ou `TIMESTAMP(6)` em UTC e `CHAR(36)` / `VARCHAR(36)` para UUIDs.
   - Tabelas novas declaram `DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin` (comparação binária, igual ao PostgreSQL; migration mysql/0004). Normalize no `service` o que precisa ser igual em todo banco (UUID canônico em minúsculas, e-mail em minúsculas, texto aparado).
   - Migrations MySQL: o DDL confirma sozinho, então prefira um `ALTER TABLE` por tabela (vários ADD/MODIFY no mesmo comando) e repita a definição completa da coluna no `MODIFY` (inclusive `NOT NULL`).
+  - O migrador (`platform/db.Migrate`) separa os comandos por `;` + quebra de linha: nenhuma linha de comentário pode terminar em `;`.
+  - Toda migration nova tem `.down.sql` e é testada nos quatro bancos (`make db-up`), inclusive o caminho de upgrade sobre um schema já existente.
   - Evite sintaxes divergentes entre MySQL 8.0 e MariaDB LTS (ex.: prefira SQL padrão compatível com ambos em vez de recursos exclusivos de uma única versão).
 - **Fronteira de tipos:** Converta qualquer struct gerada pelo `sqlc` para os tipos puros de `model.go` dentro do `repository` — nunca vaze tipos gerados pelo `sqlc` para `service` ou `handler`.
 - **Transações:** Uma única implementação para os quatro bancos (ADR 0002): `platform/db.Manager.WithinTx(ctx, fn)` guarda a `*sql.Tx` no `context.Context` e os repositories pegam o executor com `Manager.Executor(ctx)`. O `service` só conhece a porta `WithinTx`; nunca `*sql.Tx` nem `pgx.Tx`.
+
+## 6. Configuração e Integrações Externas
+- Configuração só por variáveis de ambiente, lidas em `cmd/api`. Valores que apontam para produção (URL, chave, rede, `ETH_CHAIN_ID`) **não têm padrão**: ausentes, a aplicação falha na partida com mensagem clara. Quando der, confira na partida se o valor bate com o serviço real (ex.: chain id do RPC, `checkChainID`).
+- Toda chamada externa (RPC Ethereum, API de terceiros) tem prazo (`context.WithTimeout`). Falha externa nunca vira veredito falso para o usuário (ex.: "Adulterado"): devolva um estado explícito ("Prova pendente").
+- Filas de reenvio não podem travar num item problemático: adie só o item (backoff com teto) e siga o lote; com o serviço inteiro fora, pare sem adiar ninguém.

@@ -11,6 +11,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Blockchain:** Solidity · Foundry (`forge` testes/deploy, `anvil` Ethereum local) · bindings Go via `abigen` (go-ethereum). Contrato `ProofRegistry` em `contracts/`.
 - **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
 - **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
+- **Decisões:** ADRs numerados em `docs/adr/`. Um ADR aprovado prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
 
 ## Arquitetura e Fronteiras
 
@@ -22,6 +23,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
   - **I & D (Interface Segregation & Dependency Inversion):** Somente o `service` (consumidor) define interfaces pequenas para suas dependências externas (Repository ou portas entre módulos). Não crie interfaces genéricas ou desnecessárias.
 - **Isolamento entre módulos:** Os módulos de domínio não podem importar pacotes internos uns dos outros livremente. Integrações entre domínios ocorrem via contratos explícitos (interfaces/DTOs) compostos na camada de composição/entrada (ex.: `cmd/api`).
 - **Isolamento Multi-SGBD:** Detalhes de driver e dialeto SQL (PostgreSQL, MySQL 8.0/LTS, MariaDB LTS) ficam restritos à camada `repository` e `db/`. O `service` nunca depende de sintaxe ou comportamento específico de um banco.
+- **Serviços externos nunca bloqueiam nem mentem:** chamadas externas têm prazo; a falha de um serviço externo não derruba a operação principal nem vira veredito falso para o usuário (use estado "pendente/indisponível").
 
 #### Módulos de domínio e prova on-chain
 
@@ -58,13 +60,16 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Timestamps:** UTC com precisão de microssegundos (ISO-8601 com `Z`), iguais em PostgreSQL, MySQL e MariaDB.
 - **Idempotência:** criação de evento aceita `clientEventId` (UUID) e repetir o mesmo `clientEventId` não duplica o evento.
 - **Senhas:** mínimo de 12 caracteres, armazenadas só com hash forte (argon2id ou bcrypt). Nunca registre senha, token ou chave privada em log.
+- **Configuração segura:** configuração só por variáveis de ambiente. Nada que aponte para produção (URL, rede, chave, chain id) tem valor padrão; ausente, a aplicação falha na partida.
 - **Sessão (ADR 0003):** access token JWT HS256 de 15 min + refresh token opaco de uso único com rotação, guardado só como SHA-256. Rotas de leitura exigem login, escrita exige `ADMIN`/`OPERATOR`, gestão de usuários só `ADMIN`; apenas login/refresh/logout e a verificação pública dispensam token. Contrato em `docs/api.md`.
 - **TanStack Query:** Queries e mutations de domínio residem em `entities/<dominio>` (ou `features/<acao>` quando envolver fluxo composto), com invalidação explícita de cache.
 
 ## Segurança e Proteção de Segredos
 
-- **Proibição de segredos e endereços sensíveis:** Nunca versione chaves privadas, tokens, senhas, arquivos `.env` reais, dumps de banco ou endereços/IPs de infraestrutura (como servidores Coolify) no repositório. No Git devem constar apenas arquivos `.env.example` com valores vazios ou placeholders fictícios.
-- **Integridade do Git e Hooks:** É estritamente proibido aos agentes usar `git add -f` para forçar a inclusão de arquivos ignorados ou pular hooks de segurança (`--no-verify`). Sempre revise `git status` e `git diff --staged` antes de commitar.
+- **Proibição de segredos e endereços sensíveis:** Nunca versione chaves privadas, tokens, senhas, arquivos `.env` reais, dumps de banco ou endereços/IPs de infraestrutura (como servidores Coolify) no repositório. No Git devem constar apenas arquivos `.env.example` e `.mcp.json.example` com valores vazios, `${VARIAVEL}` ou placeholders fictícios.
+- **`.mcp.json` é local:** fica no `.gitignore`; URLs e tokens de MCP vêm de variáveis de ambiente (`${COOLIFY_MCP_URL}`, `${COOLIFY_TOKEN}`).
+- **Integridade do Git e Hooks:** É estritamente proibido aos agentes usar `git add -f` para forçar a inclusão de arquivos ignorados ou pular hooks de segurança (`--no-verify`). Sempre revise `git status` e `git diff --staged` antes de commitar. O pre-commit roda o Gitleaks com o `.gitleaks.toml` do projeto.
+- **Produção:** MCPs e APIs de infraestrutura (ex.: Coolify) são usados só para leitura, salvo pedido explícito do responsável para deploy, variável de ambiente ou ação no servidor. Testes E2E/smoke contra ambiente remoto são somente leitura por padrão (`E2E_ALLOW_WRITES=1` libera a escrita).
 - **Evidências visuais seguras:** Capturas de tela em `artifacts/screenshots/<fluxo>.png` devem conter exclusivamente dados de demonstração/fictícios (o Gitleaks não inspeciona texto dentro de imagens).
 
 ## Fluxo de Branches
@@ -72,7 +77,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **`hml` (homologação):** branch de trabalho. Todo o desenvolvimento acontece na `hml` local, sempre sincronizada com a `hml` do GitHub (`git push` / `git pull`). Nunca commitar direto na `main`.
 - **`main` (produção):** branch padrão do repositório no GitHub. Só recebe o que já foi validado em `hml`, por merge (PR `hml` → `main`), e somente quando o responsável pedir.
 - **Outras branches** (ex.: PRs de dependências) nascem a partir da `hml` e voltam para ela.
-- Não alterar a branch padrão do repositório nem criar, apagar ou forçar (`--force`) branches remotas sem pedido explícito.
+- **Commit e push só quando o responsável pedir.** Não alterar a branch padrão do repositório nem criar, apagar ou forçar (`--force`) branches remotas sem pedido explícito.
 
 ## Pirâmide de Testes Pragmática
 
@@ -81,10 +86,12 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Contrato:** `forge test` cobre registro, imutabilidade e consulta do `ProofRegistry`. O adaptador Go roda em teste de integração contra o EVM simulado em processo do go-ethereum (`ethclient/simulated`, sem rede); o `anvil` serve ao ambiente local de desenvolvimento; `service` usa fake da porta da blockchain, incluindo o cenário "blockchain fora do ar".
 - **Mobile:** unitários JVM para ViewModels e regras puras; instrumentados só para Room e WorkManager.
 - **~5% E2E:** Apenas fluxos críticos ponta a ponta com Playwright (`npx playwright test`).
+- **Testes e CI não se removem para "destravar" uma tarefa.** Teste falhando se corrige ou se reporta; remover/desativar teste, CI ou checagem exige pedido explícito.
 
 ## Uso de MCPs (Design, Navegador e Contexto)
 
 - **Prototipação e Aprovação de UI (Paper MCP ou Open-Pencil MCP):** Use para explorar layout, hierarquia, estados e fluxos visuais de telas antes de escrever componentes de interface, economizando tokens de geração/refatoração de código.
 - **Modo de Uso Ideal:** Defina e aprove a estrutura visual no Paper MCP ou no Open-Pencil MCP primeiro; só então implemente os componentes na arquitetura do front-end (FSD). Evite consultar frames inteiros repetidamente para microajustes que já podem ser resolvidos direto no código.
 - **Validação em Execução (Playwright MCP):** Use para testar a aplicação rodando em `localhost` e registrar evidências visuais em `artifacts/screenshots/<fluxo>.png`.
+- **Knowledge-graph (memory MCP):** um arquivo por projeto (`MEMORY_FILE_PATH` em `.claude/knowledge-graph.jsonl`, fora do Git). Registre decisões e contratos, não detalhes triviais; corrija o grafo quando o código mostrar o contrário.
 - **Restrição de Contexto:** Acione MCPs apenas quando a tarefa exigir contexto externo visual, de navegador ou de grafo; para leitura local de arquivos e logs, prefira ferramentas nativas ou delegação econômica.

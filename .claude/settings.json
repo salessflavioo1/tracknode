@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(go test:*)",
+      "Bash(go build:*)",
+      "Bash(go vet:*)",
+      "Bash(gofmt -l:*)",
+      "Bash(sqlc generate:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run typecheck:*)",
+      "Bash(npx playwright test:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(gitleaks:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm exec playwright test:*)",
+      "Bash(forge test:*)",
+      "Bash(forge build:*)",
+      "Bash(make test:*)",
+      "Bash(make backend-test:*)",
+      "Bash(make frontend-test:*)",
+      "Bash(make mobile-test:*)",
+      "Bash(make db-up:*)",
+      "Bash(make db-down:*)",
+      "mcp__memory__*",
+      "mcp__open-pencil__*"
+    ],
+    "ask": [
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git merge:*)",
+      "Bash(git rebase:*)",
+      "Bash(git branch -d:*)",
+      "Bash(git branch -D:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr merge:*)",
+      "Edit(**/.claude/settings.json)",
+      "Edit(**/.claude/hooks/**)",
+      "Edit(**/.claude/agents/**)",
+      "Edit(**/.claude/skills/**)",
+      "Edit(**/CLAUDE.md)",
+      "Edit(**/AGENTS.md)",
+      "Edit(**/scripts/hooks/**)",
+      "Edit(**/.github/workflows/**)",
+      "Edit(**/.gitleaks.toml)",
+      "Edit(**/.gitignore)",
+      "mcp__coolify__deploy",
+      "mcp__coolify__control",
+      "mcp__coolify__cancel_deployment",
+      "mcp__coolify__rollback_application",
+      "mcp__coolify__create_application",
+      "mcp__coolify__create_database",
+      "mcp__coolify__create_service",
+      "mcp__coolify__docker_cleanup",
+      "mcp__coolify__manage_application",
+      "mcp__coolify__manage_backup",
+      "mcp__coolify__manage_database",
+      "mcp__coolify__manage_destination",
+      "mcp__coolify__manage_dns",
+      "mcp__coolify__manage_env",
+      "mcp__coolify__manage_git_source",
+      "mcp__coolify__manage_integration_tokens",
+      "mcp__coolify__manage_private_key",
+      "mcp__coolify__manage_project",
+      "mcp__coolify__manage_proxy",
+      "mcp__coolify__manage_secret_manager",
+      "mcp__coolify__manage_server",
+      "mcp__coolify__manage_service",
+      "mcp__coolify__manage_shared_env",
+      "mcp__coolify__manage_storage"
+    ],
+    "deny": [
+      "Bash(rm -rf:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git add -f:*)",
+      "Bash(git add --force:*)",
+      "Bash(*--no-verify*)",
+      "Read(**/.env)",
+      "Read(**/.env.*.local)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protocolo-sessao.sh"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-edicao.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

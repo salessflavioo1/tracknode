@@ -24,14 +24,10 @@ FILE_PATH=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").read
 CMD=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.cmd)')
 
 if [ "$TOOL" = "Bash" ]; then
-  # Ignora comandos de leitura, inspeção, build, testes, git e servidores
-  if printf '%s' "$CMD" | grep -Eq '^(git (status|diff|log|branch|show)|go (test|build|vet|mod tidy)|npm (run|test|ci)|npx |mise run |ls |cat |head |tail |rg |grep |find |pwd|which )'; then
-    exit 0
-  fi
-
-  # Dispara o checklist apenas se o comando parecer escrever ou alterar arquivos
+  # Dispara o checklist apenas se o comando parecer escrever ou alterar arquivos. Sem lista de comandos
+  # "de leitura" liberados antes: `cat > arquivo` ou `find -delete` começam como leitura e escrevem.
   # (2>&1 e redirecionamentos para /dev/null nao escrevem arquivos)
-  if ! printf '%s' "$CMD" | sed -E 's#[0-9&]?>>? ?/dev/null##g; s#[0-9]?>&[0-9]##g' | grep -Eq '(>|>>|sed -i|perl -i|tee |mv |cp |rm |mkdir |chmod |touch |python3? -c|node -e)'; then
+  if ! printf '%s' "$CMD" | sed -E 's#[0-9&]?>>? ?/dev/null##g; s#[0-9]?>&[0-9]##g' | grep -Eq '(>|>>|sed -i|perl -i|tee |mv |cp |rm |mkdir |chmod |touch |ln |truncate |-delete|python3? |node -e|git (rm|mv|checkout --|restore|clean|apply|am|commit|push))'; then
     exit 0
   fi
 fi
@@ -50,4 +46,5 @@ node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreT
 2. MCP knowledge-graph consultado (search_nodes) para o contexto/modulo afetado?
 3. Se mexer em contratos, migrations, repositorios multi-SGBD ou decisao critica: acionou o subagente arquiteto-revisor e avaliou o Plan Mode?
 4. Ao concluir mudanca estrutural: atualizar o knowledge-graph, respeitar as permissoes do settings.json e do settings.local.json e nao versionar segredos/IPs nem usar --no-verify.
+5. Esta mudanca esta no escopo do pedido? (nada de remover testes/CI/hooks, criar deploy ou mexer no harness sem pedido; commit so quando pedirem)
 EOF

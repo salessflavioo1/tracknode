@@ -19,7 +19,7 @@ projeto/
 │   │   └── <dominio>/              # Módulo de negócio isolado
 │   │       ├── handler.go          # Contrato HTTP (net/http)
 │   │       ├── service.go          # Regras de negócio + interfaces pequenas (portas)
-│   │       ├── repository_pg.go    # Persistência PostgreSQL (sqlc/pgx)
+│   │       ├── repository_pg.go    # Persistência PostgreSQL (sqlc + pgx via database/sql)
 │   │       ├── repository_mysql.go # Persistência MySQL 8.0/LTS e MariaDB LTS
 │   │       └── model.go            # Entidades, DTOs e erros sentinela do domínio
 │   └── db/

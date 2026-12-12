@@ -10,15 +10,33 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - `testes-pragmaticos`: Ao escrever ou revisar testes unitários, de integração (multi-SGBD / HTTP) ou E2E.
 - Sem skill dedicada (seguir o AGENTS.md e o ADR `docs/adr/0001-stack-mobile-blockchain-e-prova.md`): `contracts/` (Solidity/Foundry) e `mobile/` (Kotlin/Compose). Ao mexer em `proof` ou no contrato, consulte também `arquitetura-modular` e acione `arquiteto-revisor`.
 
+## Fatos, Evidências e Escopo (anti-alucinação)
+
+- **Conferir antes de afirmar:** nomes de arquivos, funções, flags, variáveis, versões e comandos só entram numa resposta ou num código depois de conferidos (Read, Grep ou execução). O que não foi conferido é dito como "não verificado".
+- **Achados de subagentes são hipóteses:** confirme no arquivo (`caminho:linha`) antes de agir ou de relatar. Subagentes não têm acesso ao knowledge-graph.
+- **Grafo é pista, código é a verdade:** se o grafo, uma skill ou um documento divergir do código ou de um ADR, confira no código, siga o ADR e corrija a fonte desatualizada (`delete_observations` no grafo; a skill/documento na mesma mudança).
+- **Depois de compactar o contexto:** releia os arquivos antes de editá-los e confira `git status`/`git log`; o resumo não substitui o código.
+- **Escopo:** faça só o que foi pedido. Problemas fora do escopo são relatados e perguntados, não corrigidos por conta própria. Nunca remova ou desative testes, CI, hooks ou checagens, nem crie workflows de deploy ou integrações com produção, sem pedido explícito.
+- **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` pede confirmação nessas edições.
+- **Commit e push só quando o responsável pedir** (o `settings.json` pede confirmação para `git commit`/`git push`). Commits locais não enviados também precisam de pedido.
+- **Concluir é provar:** antes de dizer que terminou, rode os testes/lint relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem a correção.
+- **Avisos do hook de sessão** (`[HARNESS — AVISOS]`): relate ao responsável no início da conversa.
+
 ## Protocolo MCP — `knowledge-graph` (`@modelcontextprotocol/server-memory`)
 
 - **Antes de agir:** Consulte `search_nodes` para verificar regras de negócio, fronteiras e contratos existentes do módulo alvo antes de explorar arquivos de código.
-- **Ao concluir mudanças estruturais:** Atualize o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação.
+- **Ao concluir mudanças estruturais:** Atualize o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação, segredos, tokens nem IPs.
+- **Arquivo do grafo:** `.claude/knowledge-graph.jsonl` (fora do Git), definido por `MEMORY_FILE_PATH` no `.mcp.json` (ver `.mcp.json.example`). Sem isso o grafo fica no cache do `npx`, compartilhado entre projetos e apagado em limpezas.
 
 ## Protocolo MCP — `playwright` (`@playwright/mcp`)
 
 - Utilize o MCP `playwright` sob demanda para validar fluxos críticos da interface local e inspecionar erros de console ou rede após alterações relevantes no front-end.
 - **Economia de tokens:** Priorize sempre *accessibility snapshots* (árvore textual) para navegar e validar elementos; use *screenshots* apenas quando precisar verificar layout visual específico.
+
+## Protocolo MCP — infraestrutura (`coolify`)
+
+- Somente leitura (listar, consultar status, logs, backups) sem pedido explícito. Deploy, variáveis de ambiente, restart e qualquer ação no servidor exigem pedido do responsável (o `settings.json` pede confirmação).
+- Nunca copie URL, IP ou token vindos desse MCP para arquivos versionados, para o grafo ou para mensagens de commit.
 
 ## Roteamento por Complexidade e Economia de Cota
 

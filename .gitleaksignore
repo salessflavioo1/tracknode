@@ -1,0 +1,12 @@
+# Achados conhecidos do histórico, revisados em 2026-12-12. Só entram aqui depois de revisão humana.
+# Formato: commit:arquivo:regra:linha (o fingerprint não contém o segredo).
+
+# Vazamento real e aceito: IP do servidor Coolify no .mcp.json de 23465ad (o arquivo saiu do Git em seguida).
+# Some do histórico só reescrevendo-o; a mitigação é o IP não ser credencial (o token foi revogado).
+23465adeb33f54e6cac098619d5b1e06ea41c98b:.mcp.json:ipv4-publico-em-config:27
+
+# Falsos positivos: dados fictícios de teste e do protótipo.
+e99e4a581f6799e3799579bc1efbadadf9cd08e5:docs/prototipo/tracknode-prototipo-app.html:generic-api-key:1063
+b68eeb7ca985dc07fd6ba43020098a4b13b498a7:backend/cmd/api/config_test.go:generic-api-key:14
+b68eeb7ca985dc07fd6ba43020098a4b13b498a7:backend/cmd/api/config_test.go:generic-api-key:67
+b68eeb7ca985dc07fd6ba43020098a4b13b498a7:backend/cmd/api/http_e2e_test.go:generic-api-key:115
