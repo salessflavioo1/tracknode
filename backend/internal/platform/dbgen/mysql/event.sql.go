@@ -12,7 +12,7 @@ import (
 )
 
 const getEvent = `-- name: GetEvent :one
-SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, client_event_id, created_at FROM events WHERE id = ?
+SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, created_at, client_event_id FROM events WHERE id = ?
 `
 
 func (q *Queries) GetEvent(ctx context.Context, id string) (Event, error) {
@@ -30,14 +30,14 @@ func (q *Queries) GetEvent(ctx context.Context, id string) (Event, error) {
 		&i.LatitudeE5,
 		&i.LongitudeE5,
 		&i.AccuracyCm,
-		&i.ClientEventID,
 		&i.CreatedAt,
+		&i.ClientEventID,
 	)
 	return i, err
 }
 
 const getEventByClientEventID = `-- name: GetEventByClientEventID :one
-SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, client_event_id, created_at FROM events WHERE client_event_id = ?
+SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, created_at, client_event_id FROM events WHERE client_event_id = ?
 `
 
 func (q *Queries) GetEventByClientEventID(ctx context.Context, clientEventID string) (Event, error) {
@@ -55,8 +55,8 @@ func (q *Queries) GetEventByClientEventID(ctx context.Context, clientEventID str
 		&i.LatitudeE5,
 		&i.LongitudeE5,
 		&i.AccuracyCm,
-		&i.ClientEventID,
 		&i.CreatedAt,
+		&i.ClientEventID,
 	)
 	return i, err
 }
@@ -101,7 +101,7 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 }
 
 const listEventsByProduct = `-- name: ListEventsByProduct :many
-SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, client_event_id, created_at FROM events WHERE product_id = ? ORDER BY occurred_at DESC, id DESC
+SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, created_at, client_event_id FROM events WHERE product_id = ? ORDER BY occurred_at DESC, id DESC
 `
 
 func (q *Queries) ListEventsByProduct(ctx context.Context, productID string) ([]Event, error) {
@@ -125,8 +125,8 @@ func (q *Queries) ListEventsByProduct(ctx context.Context, productID string) ([]
 			&i.LatitudeE5,
 			&i.LongitudeE5,
 			&i.AccuracyCm,
-			&i.ClientEventID,
 			&i.CreatedAt,
+			&i.ClientEventID,
 		); err != nil {
 			return nil, err
 		}

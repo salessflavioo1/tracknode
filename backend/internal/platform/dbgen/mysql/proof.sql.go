@@ -27,8 +27,26 @@ func (q *Queries) CountProofs(ctx context.Context) (CountProofsRow, error) {
 	return i, err
 }
 
+const deferProofRetry = `-- name: DeferProofRetry :execrows
+UPDATE proofs SET on_chain_attempts = on_chain_attempts + 1, on_chain_next_at = ?
+WHERE event_id = ? AND on_chain_tx_hash IS NULL
+`
+
+type DeferProofRetryParams struct {
+	OnChainNextAt sql.NullTime
+	EventID       string
+}
+
+func (q *Queries) DeferProofRetry(ctx context.Context, arg DeferProofRetryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deferProofRetry, arg.OnChainNextAt, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getProof = `-- name: GetProof :one
-SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at FROM proofs WHERE event_id = ?
+SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at FROM proofs WHERE event_id = ?
 `
 
 func (q *Queries) GetProof(ctx context.Context, eventID string) (Proof, error) {
@@ -40,6 +58,9 @@ func (q *Queries) GetProof(ctx context.Context, eventID string) (Proof, error) {
 		&i.CreatedAt,
 		&i.OnChainTxHash,
 		&i.OnChainAt,
+		&i.OnChainContract,
+		&i.OnChainAttempts,
+		&i.OnChainNextAt,
 	)
 	return i, err
 }
@@ -60,11 +81,18 @@ func (q *Queries) InsertProof(ctx context.Context, arg InsertProofParams) error 
 }
 
 const listPendingProofs = `-- name: ListPendingProofs :many
-SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at FROM proofs WHERE on_chain_tx_hash IS NULL ORDER BY created_at, event_id LIMIT ?
+SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at FROM proofs
+WHERE on_chain_tx_hash IS NULL AND (on_chain_next_at IS NULL OR on_chain_next_at <= ?)
+ORDER BY created_at, event_id LIMIT ?
 `
 
-func (q *Queries) ListPendingProofs(ctx context.Context, limit int32) ([]Proof, error) {
-	rows, err := q.db.QueryContext(ctx, listPendingProofs, limit)
+type ListPendingProofsParams struct {
+	OnChainNextAt sql.NullTime
+	Limit         int32
+}
+
+func (q *Queries) ListPendingProofs(ctx context.Context, arg ListPendingProofsParams) ([]Proof, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingProofs, arg.OnChainNextAt, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +106,9 @@ func (q *Queries) ListPendingProofs(ctx context.Context, limit int32) ([]Proof, 
 			&i.CreatedAt,
 			&i.OnChainTxHash,
 			&i.OnChainAt,
+			&i.OnChainContract,
+			&i.OnChainAttempts,
+			&i.OnChainNextAt,
 		); err != nil {
 			return nil, err
 		}
@@ -93,17 +124,24 @@ func (q *Queries) ListPendingProofs(ctx context.Context, limit int32) ([]Proof, 
 }
 
 const markProofOnChain = `-- name: MarkProofOnChain :execrows
-UPDATE proofs SET on_chain_tx_hash = ?, on_chain_at = ? WHERE event_id = ? AND on_chain_tx_hash IS NULL
+UPDATE proofs SET on_chain_tx_hash = ?, on_chain_contract = ?, on_chain_at = ?, on_chain_next_at = NULL
+WHERE event_id = ? AND on_chain_tx_hash IS NULL
 `
 
 type MarkProofOnChainParams struct {
-	OnChainTxHash sql.NullString
-	OnChainAt     sql.NullTime
-	EventID       string
+	OnChainTxHash   sql.NullString
+	OnChainContract sql.NullString
+	OnChainAt       sql.NullTime
+	EventID         string
 }
 
 func (q *Queries) MarkProofOnChain(ctx context.Context, arg MarkProofOnChainParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markProofOnChain, arg.OnChainTxHash, arg.OnChainAt, arg.EventID)
+	result, err := q.db.ExecContext(ctx, markProofOnChain,
+		arg.OnChainTxHash,
+		arg.OnChainContract,
+		arg.OnChainAt,
+		arg.EventID,
+	)
 	if err != nil {
 		return 0, err
 	}

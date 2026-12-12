@@ -11,6 +11,9 @@ var (
 	ErrNotFound     = errors.New("prova não encontrada")
 	ErrConflict     = errors.New("já existe prova para o evento")
 	ErrInvalidEvent = errors.New("dados do evento inválidos para prova")
+	// ErrUnknownContract: a prova foi registrada num contrato que o adaptador não consulta (nem o atual
+	// nem um legado configurado). Não prova adulteração: o selo fica pendente.
+	ErrUnknownContract = errors.New("prova registrada em contrato não configurado")
 )
 
 // Hash é o SHA-256 da serialização canônica de um evento.
@@ -52,6 +55,10 @@ type Proof struct {
 	CreatedAt     time.Time
 	OnChainTxHash string
 	OnChainAt     *time.Time
+	// OnChainContract identifica o contrato do registro; vazio nas provas registradas antes de ele ser gravado.
+	OnChainContract string
+	// OnChainAttempts conta as tentativas de registro adiadas por falha da própria prova.
+	OnChainAttempts int
 }
 
 type Seal string

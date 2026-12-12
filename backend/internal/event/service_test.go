@@ -172,6 +172,24 @@ func TestCreateEhIdempotentePorClientEventID(t *testing.T) {
 	}
 }
 
+func TestCreateNormalizaUUIDsParaQueOMesmoIdValhaIgualEmTodoBanco(t *testing.T) {
+	f := newFixture()
+	first, err := f.svc.Create(context.Background(), input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	upper := input()
+	upper.ClientEventID = strings.ToUpper(cid)
+	upper.ProductID = strings.ToUpper(pid)
+	second, err := f.svc.Create(context.Background(), upper)
+	if err != nil || second.ID != first.ID || f.repo.inserts != 1 {
+		t.Fatalf("o mesmo clientEventId em maiúsculas não pode duplicar: %+v err=%v inserts=%d", second, err, f.repo.inserts)
+	}
+	if first.ProductID != pid || first.ClientEventID != cid {
+		t.Fatalf("ids gravados na forma canônica: %+v", first)
+	}
+}
+
 func TestCreateCorridaDeClientEventIDDevolveOVencedor(t *testing.T) {
 	f := newFixture()
 	winner := Event{ID: "vencedor", ProductID: pid, ClientEventID: cid}

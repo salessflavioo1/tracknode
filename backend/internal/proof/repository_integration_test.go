@@ -52,7 +52,7 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 		})
 		t.Run("pendentes em ordem de criação e com limite", func(t *testing.T) {
-			p, err := repo.ListPendingOnChain(ctx, 2)
+			p, err := repo.ListPendingOnChain(ctx, time.Now().UTC(), 2)
 			if err != nil || len(p) != 2 || p[0].EventID != ids[0] || p[1].EventID != ids[1] {
 				t.Fatalf("p=%v err=%v", p, err)
 			}
@@ -60,19 +60,38 @@ func TestRepositoryContrato(t *testing.T) {
 		t.Run("registro on-chain sai da fila e não é sobrescrito", func(t *testing.T) {
 			at := t0.Add(time.Hour)
 			tx := "0xabcd"
-			if err := repo.MarkOnChain(ctx, ids[0], tx, at); err != nil {
+			if err := repo.MarkOnChain(ctx, ids[0], tx, "0xc0ffee", at); err != nil {
 				t.Fatal(err)
 			}
-			if err := repo.MarkOnChain(ctx, ids[0], "0xoutra", at.Add(time.Hour)); err != nil {
+			if err := repo.MarkOnChain(ctx, ids[0], "0xoutra", "0xoutro", at.Add(time.Hour)); err != nil {
 				t.Fatalf("segunda marcação deveria ser ignorada sem erro: %v", err)
 			}
 			got, _ := repo.FindByEventID(ctx, ids[0])
 			if got.OnChainTxHash != tx || got.OnChainAt == nil || !got.OnChainAt.Equal(at) {
 				t.Fatalf("recibo mudou: %+v", got)
 			}
-			p, _ := repo.ListPendingOnChain(ctx, 10)
+			p, _ := repo.ListPendingOnChain(ctx, time.Now().UTC(), 10)
 			if len(p) != 2 || p[0].EventID != ids[1] {
 				t.Fatalf("pendentes = %v", p)
+			}
+			if got.OnChainContract != "0xc0ffee" {
+				t.Fatalf("contrato do registro não foi gravado (ou foi sobrescrito): %+v", got)
+			}
+		})
+		t.Run("prova adiada sai da fila até o prazo e conta a tentativa", func(t *testing.T) {
+			now := time.Now().UTC()
+			if err := repo.DeferRetry(ctx, ids[1], now.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			if p, _ := repo.ListPendingOnChain(ctx, now, 10); len(p) != 1 || p[0].EventID != ids[2] {
+				t.Fatalf("durante o adiamento só a outra pendente sai: %v", p)
+			}
+			p, _ := repo.ListPendingOnChain(ctx, now.Add(2*time.Hour), 10)
+			if len(p) != 2 || p[0].EventID != ids[1] || p[0].OnChainAttempts != 1 {
+				t.Fatalf("depois do prazo volta na ordem de criação com 1 tentativa: %+v", p)
+			}
+			if err := repo.DeferRetry(ctx, "nada", now); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("DeferRetry erro = %v", err)
 			}
 		})
 		t.Run("busca em lote devolve só as existentes e atravessa vários lotes", func(t *testing.T) {
@@ -100,7 +119,7 @@ func TestRepositoryContrato(t *testing.T) {
 			if err != nil || total != 3 || onChain != 1 { // só a ids[0] foi marcada acima
 				t.Fatalf("total=%d onChain=%d err=%v, quero 3 e 1", total, onChain, err)
 			}
-			if err := repo.MarkOnChain(ctx, ids[1], "0xfeed", t0); err != nil {
+			if err := repo.MarkOnChain(ctx, ids[1], "0xfeed", "0xc0ffee", t0); err != nil {
 				t.Fatal(err)
 			}
 			if _, onChain, _ := repo.Count(ctx); onChain != 2 {
@@ -111,7 +130,7 @@ func TestRepositoryContrato(t *testing.T) {
 			if _, err := repo.FindByEventID(ctx, "nada"); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("erro = %v", err)
 			}
-			if err := repo.MarkOnChain(ctx, "nada", "0x1", t0); !errors.Is(err, ErrNotFound) {
+			if err := repo.MarkOnChain(ctx, "nada", "0x1", "0xc0ffee", t0); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("MarkOnChain erro = %v", err)
 			}
 		})

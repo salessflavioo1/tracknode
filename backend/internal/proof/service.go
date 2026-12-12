@@ -2,6 +2,7 @@ package proof
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -13,8 +14,11 @@ type Repository interface {
 	FindByEventID(ctx context.Context, eventID string) (Proof, error)
 	// FindByEventIDs devolve só as provas que existem, numa consulta (em lotes) em vez de uma por evento.
 	FindByEventIDs(ctx context.Context, eventIDs []string) (map[string]Proof, error)
-	ListPendingOnChain(ctx context.Context, limit int) ([]Proof, error)
-	MarkOnChain(ctx context.Context, eventID, txHash string, at time.Time) error
+	// ListPendingOnChain devolve as provas sem recibo cujo adiamento já venceu em [now].
+	ListPendingOnChain(ctx context.Context, now time.Time, limit int) ([]Proof, error)
+	MarkOnChain(ctx context.Context, eventID, txHash, contract string, at time.Time) error
+	// DeferRetry soma uma tentativa e só deixa a prova voltar à fila em [next].
+	DeferRetry(ctx context.Context, eventID string, next time.Time) error
 	// Count devolve o total de provas e quantas já têm o recibo on-chain.
 	Count(ctx context.Context) (total, onChain int64, err error)
 }
@@ -23,7 +27,11 @@ type Repository interface {
 // go-ethereum implementa isto; o service nunca conhece Ethereum.
 type ChainRegistry interface {
 	Register(ctx context.Context, h Hash) (txHash string, err error)
-	Exists(ctx context.Context, h Hash) (bool, error)
+	// Exists consulta o hash no contrato informado (vazio = prova antiga: atual e legados).
+	// Contrato desconhecido devolve ErrUnknownContract.
+	Exists(ctx context.Context, contract string, h Hash) (bool, error)
+	// Contract identifica o contrato em que Register grava (opaco para o service).
+	Contract() string
 	// Inspect diz se a rede responde, se o contrato está lá e em que bloco ela está.
 	Inspect(ctx context.Context) (ChainInfo, error)
 }
@@ -81,34 +89,68 @@ func (s *Service) Lookup(ctx context.Context, eventIDs []string) (map[string]Pro
 	return out, nil
 }
 
-// RetryPending registra on-chain as provas pendentes. Para na primeira falha
-// da blockchain (as demais falhariam igual) e devolve quantas conseguiu registrar.
+// RetryPending registra on-chain as provas pendentes e devolve quantas conseguiu registrar.
+//
+// Quando um registro falha, a rede é sondada (Inspect): rede fora encerra o lote sem culpar ninguém (as demais
+// falhariam igual e voltam na próxima rodada); rede no ar significa que o problema é DESTA prova (revert, log de
+// registro inacessível...), que é adiada com espera crescente para não travar a fila inteira.
 func (s *Service) RetryPending(ctx context.Context, limit int) (int, error) {
 	if s.chain == nil {
 		return 0, nil
 	}
-	pending, err := s.repo.ListPendingOnChain(ctx, limit)
+	pending, err := s.repo.ListPendingOnChain(ctx, s.now(), limit)
 	if err != nil {
 		return 0, fmt.Errorf("listar provas pendentes: %w", err)
 	}
 	done := 0
+	var deferred error
 	for _, p := range pending {
 		rctx, cancel := context.WithTimeout(ctx, registerTimeout)
 		tx, err := s.chain.Register(rctx, p.Hash)
 		cancel()
 		if err != nil {
-			if ctx.Err() != nil { // desligando: não é falha da rede
-				return done, fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
+			regErr := fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
+			if ctx.Err() != nil { // desligando: não é falha da rede nem da prova
+				return done, regErr
 			}
 			s.failures.Add(1)
-			return done, fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
+			if !s.chainReachable(ctx) {
+				return done, regErr
+			}
+			if err := s.repo.DeferRetry(ctx, p.EventID, s.now().Add(retryBackoff(p.OnChainAttempts))); err != nil {
+				return done, fmt.Errorf("adiar prova %s: %w", p.EventID, err)
+			}
+			deferred = regErr
+			continue
 		}
-		if err := s.repo.MarkOnChain(ctx, p.EventID, tx, s.now()); err != nil {
+		if err := s.repo.MarkOnChain(ctx, p.EventID, tx, s.chain.Contract(), s.now()); err != nil {
 			return done, fmt.Errorf("marcar prova %s como registrada: %w", p.EventID, err)
 		}
 		done++
 	}
-	return done, nil
+	return done, deferred
+}
+
+// Espera entre tentativas de uma prova que falhou com a rede no ar: 1 min, 2, 4... até 30 min.
+var (
+	retryBackoffBase = time.Minute
+	retryBackoffMax  = 30 * time.Minute
+)
+
+func retryBackoff(attempts int) time.Duration {
+	d := retryBackoffBase
+	for i := 0; i < attempts && d < retryBackoffMax; i++ {
+		d *= 2
+	}
+	return min(d, retryBackoffMax)
+}
+
+// chainReachable diz se a rede responde agora (mesmo limite da tela de status).
+func (s *Service) chainReachable(ctx context.Context) bool {
+	cctx, cancel := context.WithTimeout(ctx, inspectTimeout)
+	defer cancel()
+	_, err := s.chain.Inspect(cctx)
+	return err == nil
 }
 
 // Verify confere os dados atuais do evento contra a prova gravada e o registro on-chain.
@@ -139,8 +181,14 @@ func (s *Service) Verify(ctx context.Context, current EventData) (Verification, 
 		return v, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, existsTimeout)
-	exists, err := s.chain.Exists(cctx, p.Hash)
+	exists, err := s.chain.Exists(cctx, p.OnChainContract, p.Hash)
 	cancel()
+	if errors.Is(err, ErrUnknownContract) {
+		// Registrada num contrato que não está configurado (ex.: trocado sem listar o antigo em ETH_LEGACY_CONTRACTS).
+		// Não dá para conferir, o que não é o mesmo que adulterado.
+		v.Seal = SealPending
+		return v, nil
+	}
 	if err != nil {
 		// Quem pediu desistiu (cliente fechou a conexão, servidor desligando): a rede não tem culpa. Nada de abrir o
 		// disjuntor nem de devolver um veredito degradado, que o cache da verificação guardaria para os outros.

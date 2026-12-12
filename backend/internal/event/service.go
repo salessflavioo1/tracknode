@@ -156,8 +156,16 @@ func validate(in *CreateInput) (transition, error) {
 	if strings.TrimSpace(in.ProductID) == "" {
 		return transition{}, fmt.Errorf("%w: produto é obrigatório", ErrInvalid)
 	}
-	if _, err := uuid.Parse(in.ClientEventID); err != nil {
+	// UUIDs na forma canônica (minúsculas): o MySQL/MariaDB compara ids sem diferenciar maiúsculas e o
+	// PostgreSQL diferencia. Sem isto, o mesmo clientEventId em maiúsculas duplicaria o evento só no PG,
+	// e o productId entraria na prova com a grafia que o cliente mandou.
+	cid, err := uuid.Parse(in.ClientEventID)
+	if err != nil {
 		return transition{}, fmt.Errorf("%w: clientEventId deve ser um UUID", ErrInvalid)
+	}
+	in.ClientEventID = cid.String()
+	if pid, err := uuid.Parse(in.ProductID); err == nil {
+		in.ProductID = pid.String()
 	}
 	if in.RecordedAt.IsZero() {
 		return transition{}, fmt.Errorf("%w: recordedAt é obrigatório", ErrInvalid)

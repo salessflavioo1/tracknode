@@ -51,7 +51,7 @@ func (r *MySQLRepository) FindByEventIDs(ctx context.Context, ids []string) (map
 	out := make(map[string]Proof, len(ids))
 	for start := 0; start < len(ids); start += lookupChunk {
 		chunk := ids[start:min(start+lookupChunk, len(ids))]
-		query := db.Rebind(db.MySQL, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at FROM proofs WHERE event_id IN (`+
+		query := db.Rebind(db.MySQL, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts FROM proofs WHERE event_id IN (`+
 			strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)`)
 		args := make([]any, len(chunk))
 		for i, id := range chunk {
@@ -72,7 +72,7 @@ func (r *MySQLRepository) scanProofs(ctx context.Context, query string, args []a
 	defer rows.Close()
 	for rows.Next() {
 		var row dbmysql.Proof
-		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt); err != nil {
+		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts); err != nil {
 			return fmt.Errorf("ler prova em lote: %w", err)
 		}
 		p, err := toProofMySQL(row)
@@ -87,8 +87,8 @@ func (r *MySQLRepository) scanProofs(ctx context.Context, query string, args []a
 	return nil
 }
 
-func (r *MySQLRepository) ListPendingOnChain(ctx context.Context, limit int) ([]Proof, error) {
-	rows, err := r.q(ctx).ListPendingProofs(ctx, int32(limit))
+func (r *MySQLRepository) ListPendingOnChain(ctx context.Context, now time.Time, limit int) ([]Proof, error) {
+	rows, err := r.q(ctx).ListPendingProofs(ctx, dbmysql.ListPendingProofsParams{OnChainNextAt: db.NullTime(&now), Limit: int32(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("listar provas pendentes: %w", err)
 	}
@@ -112,9 +112,9 @@ func (r *MySQLRepository) Count(ctx context.Context) (int64, int64, error) {
 }
 
 // MarkOnChain só grava se a prova ainda estiver pendente: um segundo reenvio não troca o recibo.
-func (r *MySQLRepository) MarkOnChain(ctx context.Context, eventID, txHash string, at time.Time) error {
+func (r *MySQLRepository) MarkOnChain(ctx context.Context, eventID, txHash, contract string, at time.Time) error {
 	n, err := r.q(ctx).MarkProofOnChain(ctx, dbmysql.MarkProofOnChainParams{
-		OnChainTxHash: db.NullString(txHash), OnChainAt: db.NullTime(&at), EventID: eventID,
+		OnChainTxHash: db.NullString(txHash), OnChainContract: db.NullString(contract), OnChainAt: db.NullTime(&at), EventID: eventID,
 	})
 	if err != nil {
 		return fmt.Errorf("marcar prova como registrada: %w", err)
@@ -122,6 +122,20 @@ func (r *MySQLRepository) MarkOnChain(ctx context.Context, eventID, txHash strin
 	if n == 0 {
 		if _, err := r.FindByEventID(ctx, eventID); err != nil {
 			return err // não existe
+		}
+	}
+	return nil
+}
+
+// DeferRetry não faz nada se a prova já foi registrada nesse meio tempo; prova inexistente é ErrNotFound.
+func (r *MySQLRepository) DeferRetry(ctx context.Context, eventID string, next time.Time) error {
+	n, err := r.q(ctx).DeferProofRetry(ctx, dbmysql.DeferProofRetryParams{OnChainNextAt: db.NullTime(&next), EventID: eventID})
+	if err != nil {
+		return fmt.Errorf("adiar reenvio da prova: %w", err)
+	}
+	if n == 0 {
+		if _, err := r.FindByEventID(ctx, eventID); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -135,5 +149,6 @@ func toProofMySQL(row dbmysql.Proof) (Proof, error) {
 	return Proof{
 		EventID: row.EventID, Hash: h, CreatedAt: row.CreatedAt.UTC(),
 		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
+		OnChainContract: row.OnChainContract.String, OnChainAttempts: int(row.OnChainAttempts),
 	}, nil
 }

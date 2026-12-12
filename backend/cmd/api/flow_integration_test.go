@@ -34,7 +34,9 @@ func (c *memChain) Inspect(context.Context) (proof.ChainInfo, error) {
 	return proof.ChainInfo{ContractVerified: true, CurrentBlock: 42}, nil
 }
 
-func (c *memChain) Exists(_ context.Context, h proof.Hash) (bool, error) {
+func (c *memChain) Contract() string { return "0xmem" }
+
+func (c *memChain) Exists(_ context.Context, _ string, h proof.Hash) (bool, error) {
 	if c.down {
 		return false, errors.New("rpc fora do ar")
 	}

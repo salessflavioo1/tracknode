@@ -47,7 +47,7 @@ func (r *PGRepository) FindByEventIDs(ctx context.Context, ids []string) (map[st
 	out := make(map[string]Proof, len(ids))
 	for start := 0; start < len(ids); start += lookupChunk {
 		chunk := ids[start:min(start+lookupChunk, len(ids))]
-		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at FROM proofs WHERE event_id IN (`+
+		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts FROM proofs WHERE event_id IN (`+
 			strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)`)
 		args := make([]any, len(chunk))
 		for i, id := range chunk {
@@ -68,7 +68,7 @@ func (r *PGRepository) scanProofs(ctx context.Context, query string, args []any,
 	defer rows.Close()
 	for rows.Next() {
 		var row dbpg.Proof
-		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt); err != nil {
+		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts); err != nil {
 			return fmt.Errorf("ler prova em lote: %w", err)
 		}
 		p, err := toProofPG(row)
@@ -83,8 +83,8 @@ func (r *PGRepository) scanProofs(ctx context.Context, query string, args []any,
 	return nil
 }
 
-func (r *PGRepository) ListPendingOnChain(ctx context.Context, limit int) ([]Proof, error) {
-	rows, err := r.q(ctx).ListPendingProofs(ctx, int32(limit))
+func (r *PGRepository) ListPendingOnChain(ctx context.Context, now time.Time, limit int) ([]Proof, error) {
+	rows, err := r.q(ctx).ListPendingProofs(ctx, dbpg.ListPendingProofsParams{OnChainNextAt: db.NullTime(&now), Limit: int32(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("listar provas pendentes: %w", err)
 	}
@@ -108,9 +108,9 @@ func (r *PGRepository) Count(ctx context.Context) (int64, int64, error) {
 }
 
 // MarkOnChain só grava se a prova ainda estiver pendente: um segundo reenvio não troca o recibo.
-func (r *PGRepository) MarkOnChain(ctx context.Context, eventID, txHash string, at time.Time) error {
+func (r *PGRepository) MarkOnChain(ctx context.Context, eventID, txHash, contract string, at time.Time) error {
 	n, err := r.q(ctx).MarkProofOnChain(ctx, dbpg.MarkProofOnChainParams{
-		OnChainTxHash: db.NullString(txHash), OnChainAt: db.NullTime(&at), EventID: eventID,
+		OnChainTxHash: db.NullString(txHash), OnChainContract: db.NullString(contract), OnChainAt: db.NullTime(&at), EventID: eventID,
 	})
 	if err != nil {
 		return fmt.Errorf("marcar prova como registrada: %w", err)
@@ -118,6 +118,20 @@ func (r *PGRepository) MarkOnChain(ctx context.Context, eventID, txHash string, 
 	if n == 0 {
 		if _, err := r.FindByEventID(ctx, eventID); err != nil {
 			return err // não existe
+		}
+	}
+	return nil
+}
+
+// DeferRetry não faz nada se a prova já foi registrada nesse meio tempo; prova inexistente é ErrNotFound.
+func (r *PGRepository) DeferRetry(ctx context.Context, eventID string, next time.Time) error {
+	n, err := r.q(ctx).DeferProofRetry(ctx, dbpg.DeferProofRetryParams{OnChainNextAt: db.NullTime(&next), EventID: eventID})
+	if err != nil {
+		return fmt.Errorf("adiar reenvio da prova: %w", err)
+	}
+	if n == 0 {
+		if _, err := r.FindByEventID(ctx, eventID); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -131,5 +145,6 @@ func toProofPG(row dbpg.Proof) (Proof, error) {
 	return Proof{
 		EventID: row.EventID, Hash: h, CreatedAt: row.CreatedAt.UTC(),
 		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
+		OnChainContract: row.OnChainContract.String, OnChainAttempts: int(row.OnChainAttempts),
 	}, nil
 }
