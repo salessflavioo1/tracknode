@@ -4,9 +4,159 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+// registeredEvent grava e registra on-chain um evento de exemplo, com a rede ainda respondendo.
+func registeredEvent(t *testing.T, svc *Service) EventData {
+	t.Helper()
+	e := sampleEvent()
+	if _, err := svc.Record(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RetryPending(context.Background(), 10); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func shortenBreaker(t *testing.T, exists, slow time.Duration) {
+	t.Helper()
+	oldE, oldS := existsTimeout, slowReadThreshold
+	existsTimeout, slowReadThreshold = exists, slow
+	t.Cleanup(func() { existsTimeout, slowReadThreshold = oldE, oldS })
+}
+
+func TestVerifyRedeLentaQueRespondeAbreODisjuntor(t *testing.T) {
+	shortenBreaker(t, time.Second, 30*time.Millisecond)
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := registeredEvent(t, svc)
+	clock := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return clock }
+	chain.delay = 60 * time.Millisecond
+
+	if v, err := svc.Verify(ctx, e); err != nil || v.Seal != SealIntact {
+		t.Fatalf("a resposta lenta ainda vale para este evento: %+v err=%v", v, err)
+	}
+	start := time.Now()
+	for i := 0; i < 5; i++ {
+		if v, _ := svc.Verify(ctx, e); v.Seal != SealPending {
+			t.Fatalf("depois de uma consulta lenta as próximas pulam a rede: %+v", v)
+		}
+	}
+	if took := time.Since(start); took > 50*time.Millisecond {
+		t.Fatalf("pulando a rede não deveria esperar: %v", took)
+	}
+	if n := chain.existsCalls.Load(); n != 1 {
+		t.Fatalf("consultas à rede = %d, quero 1", n)
+	}
+
+	chain.delay = 0
+	clock = clock.Add(readCooldown + time.Second)
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealIntact {
+		t.Fatalf("rede rápida de novo: a consulta de teste fecha o disjuntor: %+v", v)
+	}
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealIntact {
+		t.Fatalf("disjuntor fechado consulta normalmente: %+v", v)
+	}
+}
+
+func TestVerifyRajadaComARedeTravadaNaoPagaOPrazoToda(t *testing.T) {
+	shortenBreaker(t, 300*time.Millisecond, 20*time.Millisecond)
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := registeredEvent(t, svc)
+	chain.hang = true
+
+	first := make(chan struct{})
+	go func() { // a primeira requisição pega a rede travada e paga o prazo
+		defer close(first)
+		_, _ = svc.Verify(ctx, e)
+	}()
+	time.Sleep(40 * time.Millisecond) // já passou do limiar de lentidão
+
+	var wg sync.WaitGroup
+	var slow atomic.Int64
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			start := time.Now()
+			v, err := svc.Verify(ctx, e)
+			if err != nil || v.Seal != SealPending {
+				t.Errorf("rajada com a rede travada deve dar pendente: %+v err=%v", v, err)
+			}
+			if time.Since(start) > 100*time.Millisecond {
+				slow.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	<-first
+	if n := slow.Load(); n != 0 {
+		t.Fatalf("%d requisições da rajada esperaram a rede travada", n)
+	}
+	if n := chain.existsCalls.Load(); n != 1 {
+		t.Fatalf("consultas à rede = %d, quero só a primeira", n)
+	}
+}
+
+func TestVerifyFimDaEsperaUmaUnicaConsultaDeTeste(t *testing.T) {
+	shortenBreaker(t, 200*time.Millisecond, time.Second)
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := registeredEvent(t, svc)
+	var mu sync.Mutex
+	clock := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+
+	chain.down = true
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealPending { // abre o disjuntor
+		t.Fatalf("%+v", v)
+	}
+	chain.down, chain.hang = false, true
+	mu.Lock()
+	clock = clock.Add(readCooldown + time.Second)
+	mu.Unlock()
+	before := chain.existsCalls.Load()
+
+	probe := make(chan struct{})
+	go func() {
+		defer close(probe)
+		_, _ = svc.Verify(ctx, e)
+	}()
+	for chain.existsCalls.Load() == before { // espera a consulta de teste chegar na rede
+		time.Sleep(time.Millisecond)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			start := time.Now()
+			if v, _ := svc.Verify(ctx, e); v.Seal != SealPending || time.Since(start) > 100*time.Millisecond {
+				t.Errorf("com a consulta de teste em andamento as demais pulam a rede: %+v em %v", v, time.Since(start))
+			}
+		}()
+	}
+	wg.Wait()
+	<-probe
+	if n := chain.existsCalls.Load() - before; n != 1 {
+		t.Fatalf("consultas de teste = %d, quero 1", n)
+	}
+	// a consulta de teste falhou: o disjuntor abre de novo
+	chain.hang = false
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealPending {
+		t.Fatalf("falha da consulta de teste reabre o disjuntor: %+v", v)
+	}
+}
 
 type fakeRepo struct {
 	proofs     map[string]Proof
@@ -91,6 +241,9 @@ type fakeChain struct {
 	reverts    map[Hash]bool // o registro DESTE hash falha com a rede no ar (revert, log podado...)
 	contract   string        // contrato atual; vazio = "0xatual"
 	known      map[string]bool
+	delay      time.Duration // Exists demora isto e depois responde normalmente
+
+	existsCalls atomic.Int64
 }
 
 var errReverted = errors.New("transação revertida")
@@ -133,6 +286,14 @@ func (c *fakeChain) Inspect(ctx context.Context) (ChainInfo, error) {
 }
 
 func (c *fakeChain) Exists(ctx context.Context, contract string, h Hash) (bool, error) {
+	c.existsCalls.Add(1)
+	if c.delay > 0 { // rede lenta que ainda responde
+		select {
+		case <-time.After(c.delay):
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	}
 	if c.hang {
 		<-ctx.Done()
 		return false, ctx.Err()

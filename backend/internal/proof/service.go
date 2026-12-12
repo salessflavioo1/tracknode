@@ -48,8 +48,8 @@ type Service struct {
 	now   func() time.Time
 	// failures conta as tentativas de registro que falharam desde que o processo subiu (não é persistido).
 	failures atomic.Int64
-	// readDownUntil (UnixNano) é o disjuntor das consultas: depois de uma falha, as próximas pulam a rede por um instante.
-	readDownUntil atomic.Int64
+	// reads é o disjuntor das consultas de Verify (ver breaker.go).
+	reads readBreaker
 }
 
 // Limites de tempo das chamadas à blockchain: uma rede que aceita a conexão e não responde não pode prender quem pede.
@@ -174,15 +174,25 @@ func (s *Service) Verify(ctx context.Context, current EventData) (Verification, 
 		v.Seal = SealPending
 		return v, nil
 	}
-	// Blockchain inalcançável (ou lenta demais) não prova adulteração: prova pendente de confirmação. Depois de uma falha
-	// a rede é pulada por [readCooldown]: uma rede travada custa o limite uma vez, não uma vez por evento.
-	if s.now().UnixNano() < s.readDownUntil.Load() {
+	// Blockchain inalcançável (ou lenta demais) não prova adulteração: prova pendente de confirmação. O disjuntor faz
+	// uma rede travada ou lenta custar o limite uma vez, não uma vez por evento nem por requisição da rajada.
+	ticket, ok := s.reads.acquire(s.now(), time.Now())
+	if !ok {
 		v.Seal = SealPending
 		return v, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, existsTimeout)
 	exists, err := s.chain.Exists(cctx, p.OnChainContract, p.Hash)
 	cancel()
+	outcome := readOK
+	switch {
+	case errors.Is(err, ErrUnknownContract): // a rede respondeu
+	case err != nil && ctx.Err() != nil:
+		outcome = readAbandoned
+	case err != nil:
+		outcome = readFailed
+	}
+	s.reads.release(ticket, outcome, s.now(), time.Now())
 	if errors.Is(err, ErrUnknownContract) {
 		// Registrada num contrato que não está configurado (ex.: trocado sem listar o antigo em ETH_LEGACY_CONTRACTS).
 		// Não dá para conferir, o que não é o mesmo que adulterado.
@@ -195,7 +205,6 @@ func (s *Service) Verify(ctx context.Context, current EventData) (Verification, 
 		if ctx.Err() != nil {
 			return Verification{}, fmt.Errorf("verificar prova on-chain: %w", ctx.Err())
 		}
-		s.readDownUntil.Store(s.now().Add(readCooldown).UnixNano())
 		v.Seal = SealPending
 		return v, nil
 	}
