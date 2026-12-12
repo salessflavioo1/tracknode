@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test'
 //   E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD (sem eles os testes se pulam, nunca passam em falso).
 //
 // E2E_BASE_URL aponta os testes para um ambiente publicado (ex.: a hml) e dispensa o servidor local.
-// Nunca aponte os testes que criam dados (com E2E_ADMIN_*) para produção.
+// Com E2E_BASE_URL, o teste que cria dados se pula, a menos que E2E_ALLOW_WRITES=1 (só em hml, nunca em prod).
 const remoteURL = process.env['E2E_BASE_URL']
 
 export default defineConfig({
