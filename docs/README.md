@@ -11,6 +11,7 @@ Ordem de verdade: **código > ADR aprovado > estes documentos > grafo**.
 | `docs/regras-operacionais.md` | Coolify só leitura, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness, incidente de segredo |
 | `docs/adr/` | Decisões numeradas, com contexto, opções e consequências |
 | `docs/api.md` | Contrato HTTP, limites de abuso, CORS |
+| `docs/achados-teste-contrato.md` | Defeitos achados pelos testes de contrato, como tarefas para a sessão de desenvolvimento |
 | `docs/runbook.md` | Deploy, rollback, backup, blockchain, segredos, smoke |
 | `docs/prototipo/` | Protótipo de referência do app |
 
