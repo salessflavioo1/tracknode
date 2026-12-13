@@ -14,7 +14,7 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 
 - **Conferir antes de afirmar:** nomes de arquivos, funções, flags, variáveis, versões e comandos só entram numa resposta ou num código depois de conferidos (Read, Grep ou execução). O que não foi conferido é dito como "não verificado".
 - **Achados de subagentes são hipóteses:** confirme no arquivo (`caminho:linha`) antes de agir ou de relatar. Subagentes não têm acesso ao knowledge-graph.
-- **Grafo é pista, código é a verdade:** se o grafo, uma skill ou um documento divergir do código ou de um ADR, confira no código, siga o ADR e corrija a fonte desatualizada (`delete_observations` no grafo; a skill/documento na mesma mudança).
+- **Código é a verdade:** se uma skill ou um documento divergir do código ou de um ADR, confira no código, siga o ADR e corrija a fonte desatualizada na mesma mudança. O grafo local, se existir, é só pista e não é atualizado (ADR 0005).
 - **Depois de compactar o contexto:** releia os arquivos antes de editá-los e confira `git status`/`git log`; o resumo não substitui o código.
 - **Escopo:** faça só o que foi pedido. Problemas fora do escopo são relatados e perguntados, não corrigidos por conta própria. Nunca remova ou desative testes, CI, hooks ou checagens, nem crie workflows de deploy ou integrações com produção, sem pedido explícito.
 - **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` pede confirmação nessas edições.
@@ -22,12 +22,11 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - **Concluir é provar:** antes de dizer que terminou, rode os testes/lint relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem a correção.
 - **Avisos do hook de sessão** (`[HARNESS — AVISOS]`): relate ao responsável no início da conversa.
 
-## Protocolo MCP — `knowledge-graph` (`@modelcontextprotocol/server-memory`)
+## Memória do projeto e `knowledge-graph` (ADR 0005)
 
-- **Fonte de verdade (ADR 0005):** a memória do projeto está em `docs/` (`arquitetura.md`, `regras-operacionais.md`, `adr/`). Leia esses arquivos antes de agir; o grafo é só índice local de consulta e pode não existir (sessões na nuvem).
-- **Antes de agir:** Se o grafo estiver disponível, `search_nodes` ajuda a localizar o módulo alvo, mas confirme em `docs/` e no código.
-- **Ao concluir mudanças estruturais:** Atualize primeiro o documento em `docs/` e, se o grafo estiver em uso, o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação, segredos, tokens nem IPs.
-- **Arquivo do grafo:** `.claude/knowledge-graph.jsonl` (fora do Git), definido por `MEMORY_FILE_PATH` no `.mcp.json` (ver `.mcp.json.example`). Sem isso o grafo fica no cache do `npx`, compartilhado entre projetos e apagado em limpezas.
+- **Fonte de verdade:** `docs/` (`arquitetura.md`, `regras-operacionais.md`, `api.md`, `runbook.md`) e as ADRs em `docs/adr/`. Consulte esses arquivos antes de mexer em módulos, portas ou contratos. Sessões na nuvem só têm isso.
+- **Ao concluir mudanças estruturais:** atualize o documento correspondente em `docs/` e, se for decisão, registre ADR. Não registre segredos, tokens nem IPs.
+- **Grafo (`@modelcontextprotocol/server-memory`):** opcional, local (`.claude/knowledge-graph.jsonl`, fora do Git). Se existir, `search_nodes` pode ajudar a localizar o módulo, mas confirme em `docs/` e no código. **Não atualize o grafo** (decisão do responsável, por algumas semanas) e não avise nem pare por ele ou o servidor `knowledge-graph` não existirem.
 
 ## Protocolo MCP — `playwright` (`@playwright/mcp`)
 

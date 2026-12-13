@@ -9,7 +9,7 @@ cat << 'MSG'
 [PROTOCOLO OBRIGATORIO DO PROJETO]
 - Nao pule etapas por parecer "pequena correcao" ou pos-compactacao de contexto. Apos compactar, RELEIA os arquivos antes de edita-los: o resumo nao substitui o codigo.
 - Leia/siga AGENTS.md e CLAUDE.md. Carregue a skill da tarefa antes de codar: arquitetura-modular, go-idiomatico, frontend-fsd ou testes-pragmaticos.
-- Consulte o MCP knowledge-graph (search_nodes) antes de mexer em modulos/contratos. O grafo e pista; o codigo e a verdade: divergiu, confira no codigo e corrija o grafo.
+- Antes de mexer em modulos/contratos, consulte docs/arquitetura.md, docs/regras-operacionais.md e as ADRs em docs/adr/ (fonte de verdade, ADR 0005). O codigo e a verdade: divergiu, confira no codigo e corrija o documento. O knowledge-graph local, se existir, e so uma pista e nao e atualizado.
 - Achados de subagentes sao hipoteses: confirme no arquivo (caminho:linha) antes de agir ou relatar.
 - Use explorador-rapido para mapear/logs e arquiteto-revisor antes de alterar contratos, migrations ou repositorios multi-SGBD.
 - Escopo: faca so o pedido. Nao remova testes, CI, hooks ou checagens; nao crie deploy/integracao com producao; nao mude arquivos do harness sem pedido explicito.
@@ -20,29 +20,15 @@ MSG
 
 avisos=()
 
-# 1) Knowledge-graph com caminho próprio do projeto (sem isso ele fica no cache do npx: compartilhado e volátil).
+# 1) .mcp.json local: só confere o que existir. A ausência do arquivo, do grafo ou do servidor
+#    knowledge-graph não é aviso (sessões na nuvem não os têm; a memória é docs/ e as ADRs).
 if [ -f .mcp.json ]; then
-  mem=$(node -e '
-    try {
-      const j = JSON.parse(require("fs").readFileSync(".mcp.json", "utf8"));
-      const m = (j.mcpServers || {}).memory;
-      if (!m) { console.log("sem-memory"); process.exit(0); }
-      const p = (m.env || {}).MEMORY_FILE_PATH || "";
-      if (!p) console.log("sem-caminho");
-      else if (p.includes("<")) console.log("placeholder");
-      else console.log("ok");
-    } catch { console.log("invalido"); }
-  ' 2>/dev/null || echo "invalido")
-  case "$mem" in
-    sem-caminho) avisos+=("knowledge-graph SEM MEMORY_FILE_PATH no .mcp.json: o grafo fica no cache do npx (compartilhado entre projetos e apagado em limpezas). Veja .mcp.json.example.") ;;
-    placeholder) avisos+=("MEMORY_FILE_PATH do .mcp.json ainda tem placeholder <...>: preencha com o caminho absoluto do projeto.") ;;
-    invalido) avisos+=(".mcp.json invalido (JSON nao parseia).") ;;
-  esac
+  if ! node -e 'JSON.parse(require("fs").readFileSync(".mcp.json", "utf8"))' 2>/dev/null; then
+    avisos+=(".mcp.json invalido (JSON nao parseia).")
+  fi
   if grep -Eq '"(Authorization|authorization)"[^$]*"Bearer [A-Za-z0-9|]{20,}' .mcp.json 2>/dev/null; then
     avisos+=(".mcp.json tem token literal: use \${VARIAVEL} de ambiente.")
   fi
-else
-  avisos+=("sem .mcp.json: copie .mcp.json.example e preencha (nunca versione o .mcp.json).")
 fi
 
 # 2) .mcp.json e estado local fora do Git.
