@@ -61,4 +61,4 @@ projeto/
 - [ ] Nenhum módulo de domínio importa pacote interno de outro domínio diretamente?
 - [ ] Todas as novas interfaces estão pequenas e declaradas no consumidor (`service`)?
 - [ ] Nenhum detalhe de dialeto SQL vazou para fora da camada `repository`?
-- [ ] O grafo de conhecimento (`knowledge-graph`) foi atualizado com os novos módulos, portas ou dependências?
+- [ ] Os documentos em `docs/` e a ADR foram atualizados com os novos módulos, portas ou dependências?
