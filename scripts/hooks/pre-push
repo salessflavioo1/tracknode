@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Barreira local (ADR 0009): o GitHub não oferece proteção de branch neste plano, e cada push na
+# hml publica no Coolify. Este hook recusa push direto (ou apagar) hml e main; o código entra por PR.
+# Push de qualquer outra branch segue normal.
+set -euo pipefail
+
+zero="0000000000000000000000000000000000000000"
+bloqueado=0
+
+# Cada linha da entrada padrão: <ref local> <sha local> <ref remota> <sha remota>
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/hml | refs/heads/main)
+      acao="push direto em"
+      [ "$local_sha" = "$zero" ] && acao="remoção de"
+      echo "[ERRO] ${acao} ${remote_ref#refs/heads/} recusado: o código entra por PR, com o check 'CI ok' verde (ADR 0009)." >&2
+      bloqueado=1
+      ;;
+  esac
+done
+
+if [ "$bloqueado" -ne 0 ]; then
+  echo "       Envie sua branch (git push -u origin <branch>) e abra o PR para a hml." >&2
+  exit 1
+fi

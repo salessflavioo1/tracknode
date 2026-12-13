@@ -27,7 +27,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 - `.github/workflows/ci.yml` roda só em PR (para `hml` ou `main`) e em push na `hml`; um job por parte, cada um só quando sua pasta muda; `CI ok` é o check a exigir. Não crie gatilhos em outras branches: o plano gratuito tem limite de minutos.
 - Teste falhando se corrige ou se reporta; não se desliga job, check ou teste para liberar merge.
 - Fora do Actions: E2E Playwright e Maestro no emulador (máquina do responsável).
-- Não há proteção de branch na `hml` (o GitHub a nega a repositório privado no plano gratuito). A barreira é a regra de trabalho: nada entra na `hml` sem PR, e o responsável só faz o merge com `CI ok` verde. Sessões nunca fazem push direto na `hml` nem merge sem pedido.
+- Não há proteção de branch na `hml` (o GitHub a nega a repositório privado no plano gratuito). A barreira é o hook `pre-push` (`scripts/hooks/pre-push`), que recusa push direto em `hml` e `main`, mais a regra de trabalho: o responsável só faz o merge do PR com `CI ok` verde. Sessões nunca fazem push direto na `hml`/`main` nem merge sem pedido, e nunca usam `--no-verify`.
 
 ## 3. Blockchain e contrato
 
@@ -52,7 +52,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 - `.claude/settings.json` é versionado: permissões (commit, push e `gh pr create` livres na branch da sessão; `ask` para push em `hml`/`main`, `git merge`/`rebase`, `gh pr merge`, edição do harness e ações de escrita do MCP coolify; `deny` para `rm -rf`, force push, `reset --hard`, `add -f`, `--no-verify`, leitura de `.env`) e hooks. `settings.local.json`, `.mcp.json` e o grafo são locais e fora do Git; o pre-commit barra os três.
 - Hook `SessionStart` (`protocolo-sessao.sh`) imprime o protocolo e avisa sobre pre-commit/gitleaks ausentes, harness com mudança não commitada e branch `main`. Só avisa, nunca corrige. Hook `PreToolUse` (`pre-edicao.sh`) devolve o checklist de edição.
 - Subagentes `explorador-rapido` e `arquiteto-revisor`: achados são hipóteses até conferidos em `caminho:linha`.
-- Para instalar os hooks Git locais: `mise run hooks` (pre-commit com Gitleaks). Gitleaks usa o `.gitleaks.toml` do projeto.
+- Para instalar os hooks Git locais: `mise run hooks` (pre-commit com Gitleaks e pre-push contra push direto em `hml`/`main`). Gitleaks usa o `.gitleaks.toml` do projeto.
 
 ## 6. Documentação como memória
 

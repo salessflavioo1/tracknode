@@ -58,6 +58,9 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   if [ ! -x "$hooks_dir/pre-commit" ]; then
     avisos+=("pre-commit do Gitleaks NAO instalado: rode 'mise run hooks'.")
   fi
+  if [ ! -x "$hooks_dir/pre-push" ]; then
+    avisos+=("pre-push NAO instalado (barreira contra push direto em hml/main): rode 'mise run hooks'.")
+  fi
   command -v gitleaks >/dev/null 2>&1 || avisos+=("gitleaks fora do PATH: rode 'mise install'.")
 
   # 4) Harness alterado e não commitado (guardrail desligado sem querer, ou de propósito).

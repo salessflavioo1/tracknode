@@ -12,7 +12,7 @@ Segredos e endereços de infraestrutura nunca entram no repositório. Tudo abaix
 ## 1. Deploy
 
 1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, ADR 0009) roda no PR e no push para a `hml`, só nas partes cuja pasta mudou (backend, frontend, contratos, app Android), e o check `CI ok` deve estar verde antes do merge na `hml`. Testes de emulador (Maestro) e E2E ficam fora do Actions.
-2. O push na `hml` publica em hml. Por isso o código chega à `hml` só por PR, e o merge só acontece com `CI ok` verde. É regra de trabalho, sem trava no GitHub (proteção de branch exige GitHub Pro em repositório privado; ADR 0009): um push direto ou um merge com o CI vermelho ou em andamento publica sem checagem. Valide lá (seção 6).
+2. O push na `hml` publica em hml. Por isso o código chega à `hml` só por PR, e o merge só acontece com `CI ok` verde. A proteção de branch do GitHub não está disponível no plano atual (repositório privado gratuito; ADR 0009). A barreira é o hook `pre-push` (`mise run hooks` instala; recusa push direto em `hml`/`main`) mais a disciplina de mesclar só com `CI ok` verde. O hook vale só onde foi instalado, e um merge com CI vermelho ou em andamento publica sem checagem.
 3. Abra o PR `hml` → `main` só quando o responsável pedir. O merge publica em prod.
 
 Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **diferente** entre hml e prod). Opcionais: `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só no primeiro boot), `ETH_*`, `ANDROID_CERT_SHA256`, `HSTS_MAX_AGE`, `TRUSTED_PROXIES`. Modelo: `backend/.env.example`.
