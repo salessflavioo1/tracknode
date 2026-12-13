@@ -24,8 +24,9 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 
 ## Protocolo MCP — `knowledge-graph` (`@modelcontextprotocol/server-memory`)
 
-- **Antes de agir:** Consulte `search_nodes` para verificar regras de negócio, fronteiras e contratos existentes do módulo alvo antes de explorar arquivos de código.
-- **Ao concluir mudanças estruturais:** Atualize o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação, segredos, tokens nem IPs.
+- **Fonte de verdade (ADR 0005):** a memória do projeto está em `docs/` (`arquitetura.md`, `regras-operacionais.md`, `adr/`). Leia esses arquivos antes de agir; o grafo é só índice local de consulta e pode não existir (sessões na nuvem).
+- **Antes de agir:** Se o grafo estiver disponível, `search_nodes` ajuda a localizar o módulo alvo, mas confirme em `docs/` e no código.
+- **Ao concluir mudanças estruturais:** Atualize primeiro o documento em `docs/` e, se o grafo estiver em uso, o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação, segredos, tokens nem IPs.
 - **Arquivo do grafo:** `.claude/knowledge-graph.jsonl` (fora do Git), definido por `MEMORY_FILE_PATH` no `.mcp.json` (ver `.mcp.json.example`). Sem isso o grafo fica no cache do `npx`, compartilhado entre projetos e apagado em limpezas.
 
 ## Protocolo MCP — `playwright` (`@playwright/mcp`)

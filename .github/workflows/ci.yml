@@ -1,0 +1,150 @@
+name: CI
+
+# Só em PR e no push para a hml (limite de minutos do plano gratuito; ADR 0009).
+# O Coolify publica a cada push na hml: a proteção de branch exige o check "CI ok" no PR.
+on:
+  pull_request:
+    branches: [hml, main]
+  push:
+    branches: [hml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detectar pastas alteradas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+      contracts: ${{ steps.diff.outputs.contracts }}
+      mobile: ${{ steps.diff.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          all=false
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            all=true # sem base confiável: roda tudo
+            files=""
+          else
+            files=$(git diff --name-only "$BASE" "$GITHUB_SHA")
+          fi
+          # Mudou o próprio CI: confere tudo.
+          if printf '%s\n' "$files" | grep -qE '^\.github/workflows/ci\.yml$'; then all=true; fi
+          check() { # $1 = nome da saída, $2 = regex dos caminhos
+            if [ "$all" = true ] || printf '%s\n' "$files" | grep -qE "$2"; then
+              echo "$1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$1=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          check backend   '^(backend/|docker-compose\.test\.yml$)'
+          check frontend  '^frontend/'
+          check contracts '^contracts/'
+          check mobile    '^mobile/'
+
+  backend:
+    name: Backend Go (4 SGBDs)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Subir PostgreSQL 18, MySQL 8.0/8.4 e MariaDB 11.8
+        run: docker compose -f docker-compose.test.yml up -d --wait
+      - name: go vet e go test -race (igual ao make backend-test)
+        run: make backend-test
+      - name: Derrubar bancos
+        if: always()
+        run: docker compose -f docker-compose.test.yml down -v
+
+  frontend:
+    name: Frontend React
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  contracts:
+    name: Contratos (forge test)
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: forge test
+        working-directory: contracts
+        run: forge test
+
+  mobile:
+    name: App Android (build e testes unitários)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Testes unitários JVM e build debug
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+
+  # Único check a exigir na proteção da branch: jobs pulados (pasta sem mudança) contam como ok.
+  ci-ok:
+    name: CI ok
+    needs: [changes, backend, frontend, contracts, mobile]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Falhar se algum job falhou ou foi cancelado
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "resultados: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac

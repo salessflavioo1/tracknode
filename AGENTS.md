@@ -11,6 +11,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Blockchain:** Solidity · Foundry (`forge` testes/deploy, `anvil` Ethereum local) · bindings Go via `abigen` (go-ethereum). Contrato `ProofRegistry` em `contracts/`.
 - **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
 - **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
+- **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify só leitura, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` e `docs/runbook.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. O knowledge-graph é só índice local e não é fonte de verdade.
 - **Decisões:** ADRs numerados em `docs/adr/`. Um ADR aprovado prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
 
 ## Arquitetura e Fronteiras

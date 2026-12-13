@@ -11,8 +11,8 @@ Segredos e endereços de infraestrutura nunca entram no repositório. Tudo abaix
 
 ## 1. Deploy
 
-1. Trabalhe na `hml` e rode os testes **na sua máquina** antes de enviar: `make db-up && make test`. O GitHub Actions fica só com a verificação de segredos (Gitleaks); não há CI de testes.
-2. O push na `hml` publica em hml. Valide lá (seção 6).
+1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, ADR 0009) roda no PR e no push para a `hml`, só nas partes cuja pasta mudou (backend, frontend, contratos, app Android), e o check `CI ok` deve estar verde antes do merge na `hml`. Testes de emulador (Maestro) e E2E ficam fora do Actions.
+2. O push na `hml` publica em hml. Por isso o código chega à `hml` por PR com `CI ok` exigido na proteção da branch (a regra é configurada no GitHub). Valide lá (seção 6).
 3. Abra o PR `hml` → `main` só quando o responsável pedir. O merge publica em prod.
 
 Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **diferente** entre hml e prod). Opcionais: `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só no primeiro boot), `ETH_*`, `ANDROID_CERT_SHA256`, `HSTS_MAX_AGE`, `TRUSTED_PROXIES`. Modelo: `backend/.env.example`.
