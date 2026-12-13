@@ -1,6 +1,6 @@
 # 0008. Repositories MySQL derivados do PostgreSQL e colação binária
 
-- Status: aceita (registro retroativo de decisão já implementada; vira aprovada com o merge deste ADR)
+- Status: aprovada (registro retroativo de decisão implementada; aprovada com o merge do PR #12 em 2026-12-13)
 - Data: 2026-12-13
 
 ## Contexto

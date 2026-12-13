@@ -1,6 +1,6 @@
 # 0006. Verificação pública resiliente à blockchain: prazos, disjuntor e cache
 
-- Status: aceita (registro retroativo de decisão já implementada em `46c902c`; vira aprovada com o merge deste ADR)
+- Status: aprovada (registro retroativo de decisão implementada em `46c902c`; aprovada com o merge do PR #12 em 2026-12-13)
 - Data: 2026-12-13
 
 ## Contexto
