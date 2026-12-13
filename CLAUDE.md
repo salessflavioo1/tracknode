@@ -18,7 +18,7 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - **Depois de compactar o contexto:** releia os arquivos antes de editá-los e confira `git status`/`git log`; o resumo não substitui o código.
 - **Escopo:** faça só o que foi pedido. Problemas fora do escopo são relatados e perguntados, não corrigidos por conta própria. Nunca remova ou desative testes, CI, hooks ou checagens, nem crie workflows de deploy ou integrações com produção, sem pedido explícito.
 - **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` pede confirmação nessas edições.
-- **Commit e push só quando o responsável pedir** (o `settings.json` pede confirmação para `git commit`/`git push`). Commits locais não enviados também precisam de pedido.
+- **Aprovação no merge, não no commit (ADR 0009):** cada sessão trabalha numa branch própria (`claude/<tema>`, criada a partir da `hml`) e faz commit e push livres nela. O responsável aprova só o PR para a `hml`. Nunca fazer push direto na `hml` ou na `main`, nem merge de PR, sem pedido explícito (o `settings.json` pede confirmação nesses casos). Abrir o PR para a `hml` é o fim normal do trabalho; só o merge espera o responsável e o `CI ok` verde.
 - **Concluir é provar:** antes de dizer que terminou, rode os testes/lint relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem a correção.
 - **Avisos do hook de sessão** (`[HARNESS — AVISOS]`): relate ao responsável no início da conversa.
 

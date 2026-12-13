@@ -75,10 +75,10 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Fluxo de Branches
 
-- **`hml` (homologação):** branch de trabalho. Todo o desenvolvimento acontece na `hml` local, sempre sincronizada com a `hml` do GitHub (`git push` / `git pull`). Nunca commitar direto na `main`.
+- **`hml` (homologação):** branch de integração; o Coolify publica a cada push nela. O desenvolvimento acontece em branches próprias (`claude/<tema>` ou outro nome) criadas a partir da `hml`, e o código entra na `hml` só por PR, com o `CI ok` verde (ADR 0009). Não há trava no GitHub para isso (plano gratuito): vale a regra. Nunca commitar direto na `main`.
 - **`main` (produção):** branch padrão do repositório no GitHub. Só recebe o que já foi validado em `hml`, por merge (PR `hml` → `main`), e somente quando o responsável pedir.
-- **Outras branches** (ex.: PRs de dependências) nascem a partir da `hml` e voltam para ela.
-- **Commit e push só quando o responsável pedir.** Não alterar a branch padrão do repositório nem criar, apagar ou forçar (`--force`) branches remotas sem pedido explícito.
+- **Outras branches** (sessões, PRs de dependências) nascem a partir da `hml` e voltam para ela por PR.
+- **Aprovação no merge:** commit e push na própria branch são livres; o responsável aprova só o PR para a `hml` (e depois o da `hml` para a `main`). Push direto na `hml`/`main` e merge de PR só com pedido explícito. Não alterar a branch padrão do repositório nem criar, apagar ou forçar (`--force`) branches remotas sem pedido explícito.
 
 ## Pirâmide de Testes Pragmática
 

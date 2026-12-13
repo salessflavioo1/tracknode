@@ -13,7 +13,7 @@ cat << 'MSG'
 - Achados de subagentes sao hipoteses: confirme no arquivo (caminho:linha) antes de agir ou relatar.
 - Use explorador-rapido para mapear/logs e arquiteto-revisor antes de alterar contratos, migrations ou repositorios multi-SGBD.
 - Escopo: faca so o pedido. Nao remova testes, CI, hooks ou checagens; nao crie deploy/integracao com producao; nao mude arquivos do harness sem pedido explicito.
-- Commit/push so quando o responsavel pedir. Trabalhe na hml; nunca direto na main.
+- Trabalhe em branch propria (claude/<tema>) a partir da hml; commit e push livres nela. Nunca push direto na hml/main nem merge de PR sem pedido: o responsavel aprova no PR para a hml.
 - UI: alinhe no Paper/Open-Pencil MCP antes de implementar em FSD e valide via Playwright MCP em artifacts/screenshots/<fluxo>.png (so dados ficticios).
 - Seguranca: proibido versionar segredos/IPs de servidor, usar git add -f ou pular hooks (--no-verify).
 MSG
