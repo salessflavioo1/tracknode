@@ -1,6 +1,6 @@
 # 0009. CI no GitHub Actions por parte, como barreira antes da `hml`
 
-- Status: aprovada quanto à direção (pedido escrito do responsável em 2026-12-13); a proteção de branch no GitHub ainda precisa ser ligada (ver Consequências)
+- Status: aprovada (pedido escrito do responsável em 2026-12-13; a barreira de merge é por disciplina, ver Consequências)
 - Data: 2026-12-13
 
 ## Contexto
@@ -21,7 +21,7 @@ Opção 3, em `.github/workflows/ci.yml`:
 - O Gitleaks continua em `gitleaks.yml`, sem alteração nesta decisão.
 
 ## Consequências
-- **A barreira só existe com proteção de branch.** O workflow sozinho não impede push direto na `hml`, que publica de qualquer jeito. Para valer, a `hml` precisa de regra no GitHub: exigir PR e o check `CI ok` antes de mesclar. Isso é configuração no GitHub, não em arquivo do repositório, e depende do responsável (ou de pedido explícito para aplicá-la por `gh`). Ao ligar, o commit/push livre nas branches de sessão e a aprovação só no PR da `hml` (item 3 do pedido) passam a ser a regra de trabalho.
+- **A barreira é disciplina, não trava.** Proteção de branch e rulesets não estão disponíveis em repositório privado no plano gratuito (o GitHub respondeu 403 em 2026-12-13). O responsável escolheu seguir assim (opção 4): nada entra na `hml` sem PR, e o merge só ocorre com `CI ok` verde. Push direto ou merge com CI vermelho ou em andamento publica no Coolify sem checagem, e o GitHub não impede. Se isso deixar de ser aceitável, as saídas são o GitHub Pro (aplicar PR obrigatório e o check `CI ok` por `gh api`) ou um hook `pre-push` local. A aprovação do responsável acontece no merge do PR para a `hml` (item 3 do pedido); cada sessão commita e envia livremente na própria branch.
 - Primeira execução no GitHub é a prova: o workflow não pôde ser executado fora dele. Os pontos de risco conhecidos são o SDK do Android exigido pelo `compileSdk` do app e a versão do Go de `backend/go.mod`; se algum job falhar por ambiente, corrige-se o workflow, não se desliga o job.
 - O E2E e o Maestro não barram merge. Fluxo crítico do app só é validado na máquina do responsável antes do PR.
 - Este ADR substitui a decisão de 2026-12-12 de não ter CI de testes; `docs/runbook.md` foi atualizado.

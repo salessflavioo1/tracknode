@@ -27,7 +27,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 - `.github/workflows/ci.yml` roda só em PR (para `hml` ou `main`) e em push na `hml`; um job por parte, cada um só quando sua pasta muda; `CI ok` é o check a exigir. Não crie gatilhos em outras branches: o plano gratuito tem limite de minutos.
 - Teste falhando se corrige ou se reporta; não se desliga job, check ou teste para liberar merge.
 - Fora do Actions: E2E Playwright e Maestro no emulador (máquina do responsável).
-- Sem proteção de branch na `hml`, um push direto publica sem passar pelo CI. Ligar essa regra é decisão e ação do responsável no GitHub.
+- Não há proteção de branch na `hml` (o GitHub a nega a repositório privado no plano gratuito). A barreira é a regra de trabalho: nada entra na `hml` sem PR, e o responsável só faz o merge com `CI ok` verde. Sessões nunca fazem push direto na `hml` nem merge sem pedido.
 
 ## 3. Blockchain e contrato
 

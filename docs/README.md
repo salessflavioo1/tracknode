@@ -26,7 +26,7 @@ Ordem de verdade: **código > ADR aprovado > estes documentos > grafo**.
 | 0006 | Verificação pública resiliente à rede | aceita (retroativa) |
 | 0007 | Mobile: sessão, fila e dono dos dados | aceita (retroativa) |
 | 0008 | Repositories MySQL derivados e colação binária | aceita (retroativa) |
-| 0009 | CI no GitHub Actions por parte | aprovada (direção); proteção de branch pendente |
+| 0009 | CI no GitHub Actions por parte | aprovada; sem trava de branch (opção 4) |
 
 "Aceita (retroativa)" registra decisão já implementada; vira aprovada com o merge do PR que a traz para a `hml`.
 
