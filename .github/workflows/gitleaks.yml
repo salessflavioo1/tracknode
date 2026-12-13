@@ -1,11 +1,10 @@
 name: Gitleaks Secret Scan
 
+# Só em PR e no push para a hml (limite de minutos do plano gratuito; ADR 0009).
 on:
   push:
     branches:
-      - main
       - hml
-      - '**'
   pull_request:
     branches:
       - main

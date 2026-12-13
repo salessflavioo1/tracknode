@@ -30,13 +30,14 @@
       "mcp__open-pencil__*"
     ],
     "ask": [
-      "Bash(git commit:*)",
-      "Bash(git push:*)",
+      "Bash(git push origin hml:*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:hml:*)",
+      "Bash(git push origin HEAD:main:*)",
       "Bash(git merge:*)",
       "Bash(git rebase:*)",
       "Bash(git branch -d:*)",
       "Bash(git branch -D:*)",
-      "Bash(gh pr create:*)",
       "Bash(gh pr merge:*)",
       "Edit(**/.claude/settings.json)",
       "Edit(**/.claude/hooks/**)",

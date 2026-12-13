@@ -18,14 +18,15 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - **Depois de compactar o contexto:** releia os arquivos antes de editá-los e confira `git status`/`git log`; o resumo não substitui o código.
 - **Escopo:** faça só o que foi pedido. Problemas fora do escopo são relatados e perguntados, não corrigidos por conta própria. Nunca remova ou desative testes, CI, hooks ou checagens, nem crie workflows de deploy ou integrações com produção, sem pedido explícito.
 - **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` pede confirmação nessas edições.
-- **Commit e push só quando o responsável pedir** (o `settings.json` pede confirmação para `git commit`/`git push`). Commits locais não enviados também precisam de pedido.
+- **Aprovação no merge, não no commit (ADR 0009):** cada sessão trabalha numa branch própria (`claude/<tema>`, criada a partir da `hml`) e faz commit e push livres nela. O responsável aprova só o PR para a `hml`. Nunca fazer push direto na `hml` ou na `main`, nem merge de PR, sem pedido explícito (o `settings.json` pede confirmação nesses casos). Abrir o PR para a `hml` é o fim normal do trabalho; só o merge espera o responsável e o `CI ok` verde.
 - **Concluir é provar:** antes de dizer que terminou, rode os testes/lint relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem a correção.
 - **Avisos do hook de sessão** (`[HARNESS — AVISOS]`): relate ao responsável no início da conversa.
 
 ## Protocolo MCP — `knowledge-graph` (`@modelcontextprotocol/server-memory`)
 
-- **Antes de agir:** Consulte `search_nodes` para verificar regras de negócio, fronteiras e contratos existentes do módulo alvo antes de explorar arquivos de código.
-- **Ao concluir mudanças estruturais:** Atualize o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação, segredos, tokens nem IPs.
+- **Fonte de verdade (ADR 0005):** a memória do projeto está em `docs/` (`arquitetura.md`, `regras-operacionais.md`, `adr/`). Leia esses arquivos antes de agir; o grafo é só índice local de consulta e pode não existir (sessões na nuvem).
+- **Antes de agir:** Se o grafo estiver disponível, `search_nodes` ajuda a localizar o módulo alvo, mas confirme em `docs/` e no código.
+- **Ao concluir mudanças estruturais:** Atualize primeiro o documento em `docs/` e, se o grafo estiver em uso, o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação, segredos, tokens nem IPs.
 - **Arquivo do grafo:** `.claude/knowledge-graph.jsonl` (fora do Git), definido por `MEMORY_FILE_PATH` no `.mcp.json` (ver `.mcp.json.example`). Sem isso o grafo fica no cache do `npx`, compartilhado entre projetos e apagado em limpezas.
 
 ## Protocolo MCP — `playwright` (`@playwright/mcp`)
