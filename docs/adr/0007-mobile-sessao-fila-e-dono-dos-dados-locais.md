@@ -1,6 +1,6 @@
 # 0007. Mobile: sessão, fila offline e dono dos dados locais
 
-- Status: aceita (registro retroativo de decisões já implementadas em `mobile/`; as duas de produto são do responsável, de 2026-12-07)
+- Status: aprovada (registro retroativo de decisões implementadas em `mobile/`; as duas de produto são do responsável, de 2026-12-07; aprovada com o merge do PR #12 em 2026-12-13)
 - Data: 2026-12-13
 
 ## Contexto

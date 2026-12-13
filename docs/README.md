@@ -23,12 +23,12 @@ Ordem de verdade: **código > ADR aprovado > estes documentos > grafo**.
 | 0003 | Sessão: JWT curto + refresh opaco | aprovada |
 | 0004 | Redes Ethereum por ambiente | proposta |
 | 0005 | Memória do projeto versionada no repositório | aprovada |
-| 0006 | Verificação pública resiliente à rede | aceita (retroativa) |
-| 0007 | Mobile: sessão, fila e dono dos dados | aceita (retroativa) |
-| 0008 | Repositories MySQL derivados e colação binária | aceita (retroativa) |
+| 0006 | Verificação pública resiliente à rede | aprovada (retroativa) |
+| 0007 | Mobile: sessão, fila e dono dos dados | aprovada (retroativa) |
+| 0008 | Repositories MySQL derivados e colação binária | aprovada (retroativa) |
 | 0009 | CI no GitHub Actions por parte | aprovada; sem trava de branch (opção 4) |
 
-"Aceita (retroativa)" registra decisão já implementada; vira aprovada com o merge do PR que a traz para a `hml`.
+"Retroativa" registra decisão que já estava implementada quando o ADR foi escrito; os ADRs 0006 a 0008 foram aprovados com o merge do PR #12.
 
 ## Como manter
 
