@@ -1,6 +1,6 @@
 # 0009. CI no GitHub Actions por parte, como barreira antes da `hml`
 
-- Status: aprovada (pedido escrito do responsável em 2026-12-13; a barreira de merge é por disciplina, ver Consequências)
+- Status: aprovada (pedido escrito do responsável em 2026-12-13; barreira local por hook mais disciplina, ver Consequências)
 - Data: 2026-12-13
 
 ## Contexto
@@ -21,7 +21,7 @@ Opção 3, em `.github/workflows/ci.yml`:
 - O Gitleaks continua em `gitleaks.yml`, sem alteração nesta decisão.
 
 ## Consequências
-- **A barreira é disciplina, não trava.** Proteção de branch e rulesets não estão disponíveis em repositório privado no plano gratuito (o GitHub respondeu 403 em 2026-12-13). O responsável escolheu seguir assim (opção 4): nada entra na `hml` sem PR, e o merge só ocorre com `CI ok` verde. Push direto ou merge com CI vermelho ou em andamento publica no Coolify sem checagem, e o GitHub não impede. Se isso deixar de ser aceitável, as saídas são o GitHub Pro (aplicar PR obrigatório e o check `CI ok` por `gh api`) ou um hook `pre-push` local. A aprovação do responsável acontece no merge do PR para a `hml` (item 3 do pedido); cada sessão commita e envia livremente na própria branch.
+- **A proteção de branch do GitHub não está disponível no plano atual** (repositório privado gratuito: proteção de branch e rulesets respondem 403, verificado em 2026-12-13). A barreira é a soma de duas coisas: o hook `pre-push` versionado (`scripts/hooks/pre-push`, instalado por `mise run hooks`), que recusa push direto e remoção de `hml` e `main` na máquina onde está instalado, e a disciplina de só fazer o merge do PR com `CI ok` verde. Os limites são reais: o hook é local e não vale em máquina onde não foi instalado, quem usa `git push --no-verify` o contorna (o responsável pode, por decisão consciente; agentes não, pelo AGENTS.md), e nada impede o merge de um PR com CI vermelho ou em andamento. O hook não substitui a proteção do GitHub Pro (PR obrigatório e check `CI ok` por `gh api`); se o plano mudar, aplica-se a proteção e o hook fica como segunda camada. A aprovação do responsável acontece no merge do PR para a `hml`; cada sessão commita e envia livremente na própria branch.
 - Primeira execução no GitHub é a prova: o workflow não pôde ser executado fora dele. Os pontos de risco conhecidos são o SDK do Android exigido pelo `compileSdk` do app e a versão do Go de `backend/go.mod`; se algum job falhar por ambiente, corrige-se o workflow, não se desliga o job.
 - O E2E e o Maestro não barram merge. Fluxo crítico do app só é validado na máquina do responsável antes do PR.
 - Este ADR substitui a decisão de 2026-12-12 de não ter CI de testes; `docs/runbook.md` foi atualizado.
