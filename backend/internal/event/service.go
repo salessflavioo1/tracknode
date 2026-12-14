@@ -55,7 +55,8 @@ func NewService(repo Repository, tx TxRunner, products Products, proofs Proofs) 
 }
 
 // Create registra o evento, move o produto de status e grava a prova local, tudo na mesma
-// transação. É idempotente por ClientEventID: repetir devolve o evento já criado.
+// transação. É idempotente por ClientEventID: repetir no mesmo produto devolve o evento já criado;
+// a mesma chave em outro produto devolve ErrClientEventConflict e não grava nada.
 func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 	tr, err := validate(&in)
 	if err != nil {
@@ -66,6 +67,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		existing, err := s.repo.FindByClientEventID(ctx, in.ClientEventID)
 		if err == nil {
+			if existing.ProductID != in.ProductID {
+				return ErrClientEventConflict
+			}
 			created = existing
 			return nil
 		}
@@ -100,6 +104,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 		existing, findErr := s.repo.FindByClientEventID(ctx, in.ClientEventID)
 		if findErr != nil {
 			return Event{}, fmt.Errorf("reler evento duplicado: %w", findErr)
+		}
+		if existing.ProductID != in.ProductID {
+			return Event{}, ErrClientEventConflict
 		}
 		s.attachProof(ctx, &existing)
 		return existing, nil

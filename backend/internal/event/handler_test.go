@@ -70,6 +70,7 @@ func TestCreateTraduzErros(t *testing.T) {
 		{"coordenada absurda", strings.Replace(okBody, "-2.5307", "1e300", 1), nil, 422},
 		{"regra de domínio", okBody, ErrInvalid, 422},
 		{"produto inexistente", okBody, ErrProductNotFound, 404},
+		{"clientEventId de outro produto", okBody, ErrClientEventConflict, 409},
 		{"erro interno não vaza detalhe", okBody, errors.New("pq: connection refused 10.0.0.5"), 500},
 	}
 	for _, tc := range tests {
