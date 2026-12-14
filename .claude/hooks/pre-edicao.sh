@@ -37,13 +37,26 @@ if [ -z "$LABEL" ] && [ -n "$CMD" ]; then
   LABEL="Bash: $CMD"
 fi
 
-# Skills do dominio do arquivo ainda nao carregadas nesta sessao (ADR 0012). O aviso se
-# repete a cada edicao do dominio ate a skill ser carregada; depois, some.
+# Skills do dominio do arquivo ainda nao carregadas nesta sessao (ADR 0012).
+# Modo padrao: a 1a edicao de cada skill que falta e recusada (permissionDecision deny, sem
+# perguntar nada a ninguem) com o nome da skill; a recusa fica gravada e a proxima tentativa
+# passa, com ou sem a skill, so com o aviso no contexto. TRACKNODE_SKILL_MODO=aviso: nunca recusa.
+SD="$(dirname "${BASH_SOURCE[0]}")/skills-dominio.sh"
 AVISO_SKILL=""
 if [ -n "$FILE_PATH" ]; then
-  FALTAM=$(bash "$(dirname "${BASH_SOURCE[0]}")/skills-dominio.sh" faltam "$SESSAO" "$FILE_PATH" 2>/dev/null | paste -sd, - | sed 's/,/, /g' || true)
+  FALTAM=$(bash "$SD" faltam "$SESSAO" "$FILE_PATH" 2>/dev/null || true)
   if [ -n "$FALTAM" ]; then
-    AVISO_SKILL="[SKILL DO DOMINIO] Antes de seguir editando, chame com a ferramenta Skill: $FALTAM. Este arquivo e do dominio dela(s) e ela(s) ainda nao foi(ram) carregada(s) nesta sessao. O aviso some depois de carregar.
+    LISTA=$(printf '%s\n' "$FALTAM" | paste -sd, - | sed 's/,/, /g')
+    if [ "${TRACKNODE_SKILL_MODO:-}" != "aviso" ]; then
+      # shellcheck disable=SC2086
+      NOVAS=$(bash "$SD" recusa "$SESSAO" $FALTAM 2>/dev/null | paste -sd, - | sed 's/,/, /g' || true)
+      if [ -n "$NOVAS" ]; then
+        MOTIVO="[SKILL DO DOMINIO] Edicao recusada uma vez: $FILE_PATH e do dominio da skill $NOVAS, que ainda nao foi carregada nesta sessao. Chame-a com a ferramenta Skill e repita a edicao. Esta recusa nao se repete nesta sessao (ADR 0012)."
+        MOTIVO="$MOTIVO" node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: process.env.MOTIVO } }))'
+        exit 0
+      fi
+    fi
+    AVISO_SKILL="[SKILL DO DOMINIO] Antes de seguir editando, chame com a ferramenta Skill: $LISTA. Este arquivo e do dominio dela(s) e ela(s) ainda nao foi(ram) carregada(s) nesta sessao. O aviso some depois de carregar.
 "
   fi
 fi
