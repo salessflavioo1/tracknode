@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Simula entradas do PreToolUse no hook pre-edicao.sh e confere que ele nunca bloqueia
 # e que o checklist (JSON additionalContext) aparece só quando o comando altera arquivos.
-# Também confere que o protocolo de sessão roda sem falhar.
+# Também confere que o protocolo de sessão roda sem falhar e o comportamento do preparo da nuvem.
 # Rode da raiz do projeto: bash scripts/testa-hooks.sh (sai com 1 se algum caso falhar).
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 H="$RAIZ/.claude/hooks/pre-edicao.sh"
@@ -40,13 +40,37 @@ t "cat de leitura"        sem "$(bash_json 'cat README.md')"
 t "2>&1"                  sem "$(bash_json 'docker compose ps 2>&1')"
 t ">/dev/null"            sem "$(bash_json 'go env GOPATH >/dev/null')"
 t "pnpm test"             sem "$(bash_json 'pnpm test')"
-# Protocolo de sessão: imprime o protocolo e sai com 0
-saida=$(bash "$P" 2>/dev/null); rc=$?
+# Protocolo de sessão: imprime o protocolo e sai com 0 (sem disparar o preparo em segundo plano)
+saida=$(PREPARO_NUVEM_SEM_FUNDO=1 bash "$P" 2>/dev/null); rc=$?
 if [ "$rc" = 0 ] && printf '%s' "$saida" | grep -q 'PROTOCOLO OBRIGATORIO'; then
   echo "ok    [protocolo de sessao] exit=0"
 else
   echo "FALHA [protocolo de sessao] exit=$rc"; falhas=$((falhas+1))
 fi
+# Preparo da nuvem (ADR 0011), num repositório temporário: fora da nuvem não faz nada; na nuvem
+# instala os hooks do git, grava o PATH no CLAUDE_ENV_FILE e só define o espelho se o compose o aceitar.
+pn() {  # pn <nome> <condição> : registra ok/FALHA
+  if eval "$2"; then echo "ok    [preparo nuvem: $1]"; else echo "FALHA [preparo nuvem: $1]"; falhas=$((falhas+1)); fi
+}
+tmp=$(mktemp -d)
+mkdir -p "$tmp/repo/scripts/hooks" "$tmp/home"
+cp "$RAIZ/scripts/preparo-nuvem.sh" "$tmp/repo/scripts/"
+cp "$RAIZ/scripts/hooks/pre-commit" "$RAIZ/scripts/hooks/pre-push" "$tmp/repo/scripts/hooks/"
+cp "$RAIZ/mise.toml" "$tmp/repo/"
+printf 'services:\n  pg:\n    image: postgres:18\n' > "$tmp/repo/docker-compose.test.yml"
+git -C "$tmp/repo" init -q
+roda_pn() { (cd "$tmp/repo" && env -u CLAUDE_CODE_REMOTE HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/dados" "$@" bash scripts/preparo-nuvem.sh 2>&1); }
+saida=$(roda_pn CLAUDE_ENV_FILE="$tmp/env"); rc=$?
+pn "fora da nuvem nao faz nada" '[ "$rc" = 0 ] && [ -z "$saida" ] && [ ! -e "$tmp/repo/.git/hooks/pre-commit" ] && [ ! -e "$tmp/env" ]'
+saida=$(roda_pn CLAUDE_CODE_REMOTE=true PREPARO_NUVEM_SEM_FUNDO=1 CLAUDE_ENV_FILE="$tmp/env"); rc=$?
+pn "na nuvem instala hooks do git" '[ "$rc" = 0 ] && [ -x "$tmp/repo/.git/hooks/pre-commit" ] && [ -x "$tmp/repo/.git/hooks/pre-push" ]'
+pn "grava PATH no CLAUDE_ENV_FILE" 'grep -q "export PATH=\"$tmp/home/.local/bin:" "$tmp/env"'
+pn "sem espelho se o compose nao o aceita" '! grep -q TEST_DB_IMAGE_PREFIX "$tmp/env"'
+printf 'services:\n  pg:\n    image: ${TEST_DB_IMAGE_PREFIX:-}postgres:18\n' > "$tmp/repo/docker-compose.test.yml"
+: > "$tmp/env"
+roda_pn CLAUDE_CODE_REMOTE=true PREPARO_NUVEM_SEM_FUNDO=1 CLAUDE_ENV_FILE="$tmp/env" >/dev/null
+pn "espelho quando o compose o aceita" 'grep -q "TEST_DB_IMAGE_PREFIX=\"\${TEST_DB_IMAGE_PREFIX:-mirror.gcr.io/library/}\"" "$tmp/env"'
+rm -rf "$tmp"
 # Permissões (ADR 0005): o settings.json é JSON válido, sem regras ask nem deny e com defaultMode acceptEdits
 if RAIZ="$RAIZ" node -e '
 const p = JSON.parse(require("fs").readFileSync(process.env.RAIZ + "/.claude/settings.json", "utf8")).permissions || {};

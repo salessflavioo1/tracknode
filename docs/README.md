@@ -29,6 +29,7 @@ Ordem de verdade: **código > ADR aprovado > estes documentos > grafo**.
 | 0008 | Repositories MySQL derivados e colação binária | aprovada (retroativa) |
 | 0009 | CI no GitHub Actions por parte | aprovada; sem trava de branch (opção 4) |
 | 0010 | Permissões do Claude Code sem ask e deny, com acceptEdits | aprovada |
+| 0011 | Preparo automático de sessões na nuvem pelo `SessionStart` | aprovada |
 
 "Retroativa" registra decisão que já estava implementada quando o ADR foi escrito; os ADRs 0006 a 0008 foram aprovados com o merge do PR #12.
 

@@ -5,6 +5,9 @@ set -uo pipefail
 
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || true
 
+# Sessão na nuvem: prepara hooks do git e ferramentas (ADR 0011). Fora da nuvem o script não faz nada.
+[ -f scripts/preparo-nuvem.sh ] && bash scripts/preparo-nuvem.sh 2>/dev/null || true
+
 cat << 'MSG'
 [PROTOCOLO OBRIGATORIO DO PROJETO]
 - Nao pule etapas por parecer "pequena correcao" ou pos-compactacao de contexto. Apos compactar, RELEIA os arquivos antes de edita-los: o resumo nao substitui o codigo.
@@ -47,7 +50,13 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   if [ ! -x "$hooks_dir/pre-push" ]; then
     avisos+=("pre-push NAO instalado (barreira contra push direto em hml/main): rode 'mise run hooks'.")
   fi
-  command -v gitleaks >/dev/null 2>&1 || avisos+=("gitleaks fora do PATH: rode 'mise install'.")
+  if ! command -v gitleaks >/dev/null 2>&1 && ! [ -x "$HOME/.local/bin/gitleaks" ]; then
+    if grep -qs preparando "${XDG_DATA_HOME:-$HOME/.local/share}/tracknode-preparo/estado"; then
+      avisos+=("gitleaks ainda em preparo (scripts/preparo-nuvem.sh em segundo plano): commits falham ate ele terminar.")
+    else
+      avisos+=("gitleaks fora do PATH: rode 'mise install'.")
+    fi
+  fi
 
   # 4) Harness alterado e não commitado (guardrail desligado sem querer, ou de propósito).
   alterados=$(git status --porcelain -- .claude/settings.json .claude/hooks .claude/agents .claude/skills CLAUDE.md AGENTS.md scripts/hooks .github/workflows .gitleaks.toml .gitignore 2>/dev/null | head -10)
