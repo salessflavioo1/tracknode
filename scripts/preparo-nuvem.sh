@@ -80,7 +80,9 @@ variaveis_sessao() {
 docker_ligado() {
   docker info >/dev/null 2>&1 && return 0
   command -v dockerd >/dev/null 2>&1 || { echo "dockerd não instalado"; return 1; }
-  nohup dockerd >"$DADOS/dockerd.log" 2>&1 &
+  # 9>&-: o dockerd (e o containerd que ele abre) não herda a trava do preparo; senão a seguraria
+  # enquanto roda e toda execução seguinte sairia com "outro preparo em andamento".
+  nohup dockerd >"$DADOS/dockerd.log" 2>&1 9>&- &
   for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && return 0; sleep 1; done
   echo "dockerd não respondeu em 30 s (ver $DADOS/dockerd.log)"; return 1
 }
@@ -100,6 +102,10 @@ node_certo() {
       curl -fsSL "$base/SHASUMS256.txt" | grep " $arq\$" | sha256sum -c - >/dev/null &&
       tar -xzf "$arq" && rm -f "$arq") || { echo "download ou checksum do $arq falhou"; return 1; }
   fi
+  # Só liga se o binário roda nesta máquina (ex.: falta de biblioteca do sistema); um node quebrado
+  # no $BIN esconderia o da imagem e derrubaria os hooks, que usam node.
+  "$DADOS/$ver-linux-x64/bin/node" -v >/dev/null 2>&1 ||
+    { echo "$ver baixado não executa: $("$DADOS/$ver-linux-x64/bin/node" -v 2>&1 | head -1)"; return 1; }
   liga "$DADOS/$ver-linux-x64/bin/"*
 }
 
@@ -146,6 +152,9 @@ solc_certo() {
 }
 
 # ---------------------------------------------------------------------------------------------------
+
+# Carregado com `source` (scripts/testa-hooks.sh): só define as funções.
+[ "${BASH_SOURCE[0]}" != "$0" ] && return 0
 
 falhas=()
 passo() {
