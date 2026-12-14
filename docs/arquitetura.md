@@ -52,7 +52,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 ### `db`
 - `Open` por dialeto (`postgres` | `mysql`/`mariadb` com UTC, `parseTime`, `ClientFoundRows`); `Manager.WithinTx` guarda a transação no context (aninhada reaproveita); `Migrate` embutido; `Rebind`; `IsUniqueViolation`/`IsForeignKeyViolation`. ADR 0002.
 - O sqlc gera `dbgen/pg` e `dbgen/mysql`. **`repository_mysql.go` é derivado de `repository_pg.go`** por `backend/scripts/derive-mysql-repos.sh`: edite só o `_pg.go`.
-- Testes de repository rodam nos 4 SGBDs via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`): postgres 18, mysql 8.0, mysql 8.4, mariadb 11.8.
+- Testes de repository rodam nos 4 SGBDs via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`): postgres 18, mysql 8.0, mysql 8.4, mariadb 11.8. As imagens vêm do Docker Hub; `TEST_DB_IMAGE_PREFIX` (opcional) troca o registro, por exemplo `mirror.gcr.io/library/` em sessões na nuvem (ver `docs/regras-operacionais.md`, seção 2).
 - MySQL/MariaDB usam colação binária `utf8mb4_bin` (migration `mysql/0004_colacao_binaria`) para comparar texto como o PostgreSQL. Comentários em migrations não podem terminar em `;` (o split é por `;\n`).
 
 ### `httpserver` e `httpx`
