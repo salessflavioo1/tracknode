@@ -51,9 +51,10 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 ## 5. Harness do Claude Code
 
 - `.claude/settings.json` é versionado: uma lista `allow` de comandos de leitura e teste e os hooks. Não há regras `ask` nem `deny`, e `defaultMode` é `acceptEdits` (ADR 0010): nenhum comando ou edição pede confirmação por permissão. As proibições (push direto em `hml`/`main`, merge de PR, force push, `add -f`, `--no-verify`, edição do harness, ações de escrita no Coolify) valem como regra de conduta no `CLAUDE.md`/`AGENTS.md`; a única trava técnica é o `pre-push` local e o pre-commit com Gitleaks. `settings.local.json`, `.mcp.json` e o grafo são locais e fora do Git; o pre-commit barra os três.
-- Hook `SessionStart` (`protocolo-sessao.sh`) imprime o protocolo e avisa sobre pre-commit/gitleaks ausentes, harness com mudança não commitada e branch `main`. Só avisa, nunca corrige. Hook `PreToolUse` (`pre-edicao.sh`) devolve o checklist de edição.
+- Hook `SessionStart` (`protocolo-sessao.sh`) imprime o protocolo e avisa sobre pre-commit/gitleaks ausentes, harness com mudança não commitada e branch `main`. Só avisa, nunca corrige; a exceção é o preparo da nuvem (abaixo), que instala ferramentas só quando `CLAUDE_CODE_REMOTE=true`. Hook `PreToolUse` (`pre-edicao.sh`) devolve o checklist de edição.
 - Subagentes `explorador-rapido` e `arquiteto-revisor`: achados são hipóteses até conferidos em `caminho:linha`.
 - Para instalar os hooks Git locais: `mise run hooks` (pre-commit com Gitleaks e pre-push contra push direto em `hml`/`main`). Gitleaks usa o `.gitleaks.toml` do projeto.
+- Sessões na nuvem (ADR 0011): o `SessionStart` chama `scripts/preparo-nuvem.sh`, que só age com `CLAUDE_CODE_REMOTE=true`. Ele instala os hooks do git na hora e, em segundo plano, liga o `dockerd` e deixa Node/pnpm do `mise.toml`, `gitleaks`, `forge` e `solc` prontos (mise quando a rede deixa; senão nodejs.org, npm, releases do GitHub e `go install`). Estado e log em `~/.local/share/tracknode-preparo/`; para rodar de novo em primeiro plano: `bash scripts/preparo-nuvem.sh --agora`. No omarchy não faz nada.
 
 ## 6. Documentação como memória
 
