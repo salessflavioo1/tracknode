@@ -40,6 +40,53 @@ t "cat de leitura"        sem "$(bash_json 'cat README.md')"
 t "2>&1"                  sem "$(bash_json 'docker compose ps 2>&1')"
 t ">/dev/null"            sem "$(bash_json 'go env GOPATH >/dev/null')"
 t "pnpm test"             sem "$(bash_json 'pnpm test')"
+# Skills por domínio (ADR 0012): a edição de um arquivo do domínio avisa qual skill chamar, sem bloquear;
+# depois que a skill é carregada na sessão (PostToolUse da Skill ou "/skill" no prompt), o aviso some.
+S="$RAIZ/.claude/hooks/skills-dominio.sh"
+export TRACKNODE_SKILLS_DIR; TRACKNODE_SKILLS_DIR=$(mktemp -d)
+sk() {  # sk <nome> <condição> : registra ok/FALHA
+  if eval "$2"; then echo "ok    [skills: $1]"; else echo "FALHA [skills: $1]"; falhas=$((falhas+1)); fi
+}
+edita() {  # edita <sessão> <caminho relativo> : additionalContext do pre-edicao.sh (vazio se não houver)
+  printf '{"session_id":"%s","tool_name":"Edit","tool_input":{"file_path":"%s/%s"}}' "$1" "$RAIZ" "$2" | bash "$H" 2>/dev/null |
+    node -e 'try { const j = JSON.parse(require("fs").readFileSync(0, "utf8")); if (j.hookSpecificOutput.permissionDecision) console.log("BLOQUEOU"); console.log(j.hookSpecificOutput.additionalContext) } catch {}'
+}
+aviso() { printf '%s' "$1" | grep '^\[SKILL DO DOMINIO\]'; }
+carrega() { printf '{"session_id":"%s","tool_name":"Skill","tool_input":{"skill":"%s"}}' "$1" "$2" | bash "$S" marca; }
+c=$(edita s1 backend/internal/auth/handler.go)
+sk "1a edicao em Go avisa go-idiomatico, sem bloquear" 'aviso "$c" | grep -q "Skill: go-idiomatico\." && ! printf "%s" "$c" | grep -q BLOQUEOU'
+c=$(edita s1 backend/internal/auth/handler.go)
+sk "sem carregar, o aviso continua" 'aviso "$c" | grep -q go-idiomatico'
+carrega s1 go-idiomatico
+c=$(edita s1 backend/internal/auth/handler.go)
+sk "depois da Skill go-idiomatico, nao avisa mais" '! aviso "$c" && printf "%s" "$c" | grep -q "CHECKLIST PRE-EDICAO"'
+c=$(edita s1 backend/internal/event/service.go)
+sk "nem em outro arquivo Go da mesma sessao" '! aviso "$c"'
+c=$(edita s2 backend/internal/auth/handler.go)
+sk "outra sessao avisa de novo" 'aviso "$c" | grep -q go-idiomatico'
+c=$(edita s1 backend/internal/auth/service_test.go)
+sk "teste Go pede so testes-pragmaticos (go-idiomatico ja carregada)" 'aviso "$c" | grep -q "Skill: testes-pragmaticos\."'
+c=$(edita s1 frontend/src/app/App.tsx)
+sk "TSX avisa frontend-fsd" 'aviso "$c" | grep -q "Skill: frontend-fsd\."'
+c=$(edita s1 backend/internal/proof/service.go)
+sk "proof avisa arquitetura-modular" 'aviso "$c" | grep -q "Skill: arquitetura-modular\."'
+c=$(edita s1 backend/internal/modulo-novo/service.go)
+sk "modulo novo avisa arquitetura-modular" 'aviso "$c" | grep -q arquitetura-modular'
+c=$(edita s1 docs/api.md)
+sk "arquivo fora dos dominios nao avisa" '! aviso "$c"'
+printf '{"session_id":"s1","prompt":"/frontend-fsd ajuste a tela"}' | bash "$S" marca
+c=$(edita s1 frontend/src/app/App.tsx)
+sk "/frontend-fsd no prompt conta como carregada" '! aviso "$c"'
+carrega s1 ../../fora; carrega s1 nao-existe; printf '{"session_id":"../s1","tool_name":"Skill","tool_input":{"skill":"go-idiomatico"}}' | bash "$S" marca
+sk "so marca skill do projeto, dentro da pasta de marcadores" '[ ! -e "$TRACKNODE_SKILLS_DIR/s1/nao-existe" ] && [ ! -e "$TRACKNODE_SKILLS_DIR/fora" ] && [ "$(find "$TRACKNODE_SKILLS_DIR" -type f | wc -l)" = 2 ]'
+printf '{"session_id":"s1","source":"compact"}' | bash "$S" limpa
+c=$(edita s1 backend/internal/auth/handler.go)
+sk "depois de compactar, avisa de novo" 'aviso "$c" | grep -q go-idiomatico'
+sk "settings.json liga PostToolUse Skill, UserPromptSubmit e SessionStart compact" 'RAIZ="$RAIZ" node -e "
+  const h = JSON.parse(require(\"fs\").readFileSync(process.env.RAIZ + \"/.claude/settings.json\", \"utf8\")).hooks;
+  const usa = (ev, m) => (h[ev] || []).some(e => (m === undefined || e.matcher === m) && e.hooks.some(k => k.command.includes(\"skills-dominio.sh\")));
+  process.exit(usa(\"PostToolUse\", \"Skill\") && usa(\"UserPromptSubmit\") && usa(\"SessionStart\", \"compact\") ? 0 : 1)"'
+rm -rf "$TRACKNODE_SKILLS_DIR"; unset TRACKNODE_SKILLS_DIR
 # O protocolo não manda consultar o knowledge-graph, que está congelado (ADR 0005): só o AGENTS.md o cita, para dizer isso.
 if ! grep -rliE 'grafo|knowledge.graph' "$RAIZ/CLAUDE.md" "$RAIZ/.claude/skills" "$RAIZ/.claude/agents" "$H" >/dev/null 2>&1 &&
   [ "$(grep -ciE 'grafo|knowledge.graph' "$RAIZ/AGENTS.md")" = 1 ] && grep -qi 'knowledge-graph está congelado' "$RAIZ/AGENTS.md"; then

@@ -1,6 +1,6 @@
 ---
 name: frontend-fsd
-description: Convenções de TypeScript funcional, Feature-Sliced Design (FSD), React, Vite e TanStack Query. Use ao criar ou modificar telas, componentes, hooks de dados, estado ou tipos no front-end.
+description: TypeScript funcional, Feature-Sliced Design (FSD), React, Vite e TanStack Query. Use antes de criar ou editar qualquer .ts ou .tsx em frontend/src (telas, componentes, hooks de dados, estado, tipos), inclusive os testes dele. Não se aplica a nginx, Dockerfile ou package.json.
 ---
 
 # Front-end Funcional & Feature-Sliced Design (FSD)
