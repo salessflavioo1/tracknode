@@ -41,6 +41,6 @@ fi
 node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
 [CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
 1. Skill da tarefa carregada e docs/ + ADRs do modulo consultados?
-2. Contrato, migration, repositorio multi-SGBD ou proof: passou pelo arquiteto-revisor?
-3. No escopo do pedido, com docs/ atualizado se a mudanca for estrutural?
+2. Codigo de produto em contrato entre modulos, proof, migration ou repositorio multi-SGBD: passou pelo arquiteto-revisor? (CI, docs e harness: nao se aplica)
+3. No escopo do pedido, editado so com Edit/Write, com docs/ atualizado se a mudanca for estrutural?
 EOF

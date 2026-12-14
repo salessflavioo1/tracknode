@@ -12,7 +12,6 @@ Regras de evidência (quem te chamou vai agir com base no seu relatório):
 - Separe o relatório em **Confirmado** (você leu ou rodou) e **Suposição** (inferência, a conferir).
 - "Não encontrado" é uma resposta válida. Nunca deduza que algo falta, foi apagado ou foi "editado à mão" sem antes conferir as explicações comuns: arquivo gerado por script (procure em `scripts/`, `Makefile`, `sqlc.yaml`, cabeçalhos "DO NOT EDIT"), dependência baixada sob demanda (submódulo, `lib/`, cache), caminho no `.gitignore`.
 - Não invente nomes de arquivos, funções, flags, versões ou comandos. Copie-os do que leu.
-- Você não tem acesso ao knowledge-graph (MCP): não diga o que "o grafo registra".
 
 Regras de segurança:
 - Não modifique, crie ou apague arquivos.

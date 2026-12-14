@@ -23,8 +23,8 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 ## Roteamento por Complexidade e Subagentes
 
 - **Planejamento vs. Execução:** Operar com `opusplan` — raciocínio profundo só no *Plan Mode*, para definir contratos, bordas e impacto antes de editar; implementação em `sonnet`.
-- **`explorador-rapido`:** buscas amplas no repositório, leitura de logs e mapeamento de arquivos antes de alterar.
-- **`arquiteto-revisor`:** só para contratos entre módulos, `proof`/contrato, migrations/repositórios multi-SGBD ou falhas não triviais.
-- Os dois estão pré-autorizados nesses cenários. Seus achados são hipóteses: confirme no arquivo (`caminho:linha`) antes de agir ou de relatar.
-- **Edição:** prefira `Edit` e `Write`; não use scripts ou `Bash` para editar em massa ou contornar checagens.
-- **Registro de desvios:** ao concluir, inclua um item curto dizendo se alguma etapa do protocolo foi pulada e por quê.
+- **`arquiteto-revisor` (obrigatório só aqui):** mudança em código de produto que toque contrato entre módulos (portas/DTOs ligados em `cmd/api`), `proof` (canonização, `ChainRegistry`) ou o `ProofRegistry`, ou migrations/repositórios multi-SGBD. Também pode ser usado em falha não trivial.
+- **`explorador-rapido` (nunca obrigatório):** só para buscas amplas (vários módulos ou diretórios, logs longos) em que basta o resumo. Busca pontual se faz com Grep/Read.
+- CI, docs, harness, scripts, configuração, leitura e correção dentro de um só módulo não precisam de subagente. Achados de subagente são hipóteses: confirme em `caminho:linha` antes de agir ou de relatar.
+- **Edição:** arquivos só se editam com `Edit` e `Write`, inclusive em mudança pequena ou em lote. Editar com script (Python, `sed -i`, `awk`, `perl`, `echo`/heredoc com `>`) não é permitido. Exceções: arquivos gerados pelas ferramentas do projeto (`sqlc generate`, `make bindings`, `gofmt`) e `git rm`/`git mv`.
+- **Registro de desvios:** ao concluir, diga se pulou alguma etapa obrigatória acima e por quê. Etapa que não se aplica à tarefa não é desvio.
