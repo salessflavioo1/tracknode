@@ -71,8 +71,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # O pull das 4 imagens (~50 s) corre em segundo plano enquanto o Go é preparado e os testes são
-      # compilados; a espera vem só antes de rodar os testes.
+      # O pull das 4 imagens (~50 s) corre em segundo plano enquanto o Go é preparado; a espera vem só
+      # antes dos testes. Sem pré-compilar os testes aqui: disputava disco e CPU com a extração das
+      # imagens e repetia o link com -race que o make backend-test já faz (147 s contra 117 s).
       - name: Subir PostgreSQL 18, MySQL 8.0/8.4 e MariaDB 11.8 (em segundo plano)
         run: |
           ( docker compose -f docker-compose.test.yml up -d > "$RUNNER_TEMP/compose.log" 2>&1
@@ -89,11 +90,6 @@ jobs:
             ~/go/pkg/mod
           key: go-${{ runner.os }}-${{ hashFiles('backend/go.mod', 'backend/go.sum') }}
           restore-keys: go-${{ runner.os }}-
-      - name: go vet e compilar os testes com -race (enquanto os bancos sobem)
-        working-directory: backend
-        run: |
-          go vet ./...
-          go test -race -count=1 -run '^$' ./...
       - name: Esperar os bancos ficarem saudáveis
         run: |
           for _ in $(seq 1 300); do [ -f "$RUNNER_TEMP/compose.rc" ] && break; sleep 1; done
