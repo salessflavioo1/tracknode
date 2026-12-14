@@ -24,10 +24,8 @@ FILE_PATH=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").read
 CMD=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.cmd)')
 
 if [ "$TOOL" = "Bash" ]; then
-  # Dispara o checklist apenas se o comando parecer escrever ou alterar arquivos. Sem lista de comandos
-  # "de leitura" liberados antes: `cat > arquivo` ou `find -delete` começam como leitura e escrevem.
-  # (2>&1 e redirecionamentos para /dev/null nao escrevem arquivos)
-  if ! printf '%s' "$CMD" | sed -E 's#[0-9&]?>>? ?/dev/null##g; s#[0-9]?>&[0-9]##g' | grep -Eq '(>|>>|sed -i|perl -i|tee |mv |cp |rm |mkdir |chmod |touch |ln |truncate |-delete|python3? |node -e|git (rm|mv|checkout --|restore|clean|apply|am|commit|push))'; then
+  # No Bash o checklist só aparece no commit; Edit e Write sempre o recebem.
+  if ! printf '%s' "$CMD" | grep -Eq '(^|[;&|[:space:]])git( -C [^ ]+)? commit'; then
     exit 0
   fi
 fi
@@ -42,9 +40,7 @@ fi
 # entao as regras de permissao continuam valendo.
 node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
 [CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
-1. Skill correspondente carregada (.claude/skills/*)?
-2. docs/arquitetura.md, docs/regras-operacionais.md e as ADRs (docs/adr/) consultados para o modulo afetado? (grafo local so se existir, como pista)
-3. Se mexer em contratos, migrations, repositorios multi-SGBD ou decisao critica: acionou o subagente arquiteto-revisor e avaliou o Plan Mode?
-4. Ao concluir mudanca estrutural: atualizar o documento em docs/ (e ADR se for decisao), seguir as regras de conduta do CLAUDE.md (o settings.json nao trava nada) e nao versionar segredos/IPs nem usar --no-verify.
-5. Esta mudanca esta no escopo do pedido? (nada de remover testes/CI/hooks, criar deploy ou mexer no harness sem pedido; push direto na hml/main e merge so quando pedirem)
+1. Skill da tarefa carregada e docs/ + ADRs do modulo consultados?
+2. Contrato, migration, repositorio multi-SGBD ou proof: passou pelo arquiteto-revisor?
+3. No escopo do pedido, com docs/ atualizado se a mudanca for estrutural?
 EOF

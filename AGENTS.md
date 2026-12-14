@@ -11,7 +11,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Blockchain:** Solidity · Foundry (`forge` testes/deploy, `anvil` Ethereum local) · bindings Go via `abigen` (go-ethereum). Contrato `ProofRegistry` em `contracts/`.
 - **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
 - **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
-- **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify só leitura, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` e `docs/runbook.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. O knowledge-graph, quando existe, é só índice local: não é fonte de verdade e não é atualizado (ADR 0005).
+- **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` e `docs/runbook.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. O knowledge-graph, quando existe, é só índice local: não é fonte de verdade, não é atualizado, e sua ausência não é aviso (ADR 0005).
 - **Decisões:** ADRs numerados em `docs/adr/`. Um ADR aprovado prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
 
 ## Arquitetura e Fronteiras
@@ -70,15 +70,15 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Proibição de segredos e endereços sensíveis:** Nunca versione chaves privadas, tokens, senhas, arquivos `.env` reais, dumps de banco ou endereços/IPs de infraestrutura (como servidores Coolify) no repositório. No Git devem constar apenas arquivos `.env.example` e `.mcp.json.example` com valores vazios, `${VARIAVEL}` ou placeholders fictícios.
 - **`.mcp.json` é local:** fica no `.gitignore`; URLs e tokens de MCP vêm de variáveis de ambiente (`${COOLIFY_MCP_URL}`, `${COOLIFY_TOKEN}`).
 - **Integridade do Git e Hooks:** É estritamente proibido aos agentes usar `git add -f` para forçar a inclusão de arquivos ignorados ou pular hooks de segurança (`--no-verify`). Sempre revise `git status` e `git diff --staged` antes de commitar. O pre-commit roda o Gitleaks com o `.gitleaks.toml` do projeto.
-- **Produção:** MCPs e APIs de infraestrutura (ex.: Coolify) são usados só para leitura, salvo pedido explícito do responsável para deploy, variável de ambiente ou ação no servidor. Testes E2E/smoke contra ambiente remoto são somente leitura por padrão (`E2E_ALLOW_WRITES=1` libera a escrita).
+- **Produção:** MCPs e APIs de infraestrutura (ex.: Coolify) são usados só para leitura (listar, status, logs, backups), salvo pedido explícito do responsável para deploy, variável de ambiente, restart, rollback ou ação no servidor; detalhes em `docs/regras-operacionais.md`, seção 1. Testes E2E/smoke contra ambiente remoto são somente leitura por padrão (`E2E_ALLOW_WRITES=1` libera a escrita).
 - **Evidências visuais seguras:** Capturas de tela em `artifacts/screenshots/<fluxo>.png` devem conter exclusivamente dados de demonstração/fictícios (o Gitleaks não inspeciona texto dentro de imagens).
 
 ## Fluxo de Branches
 
-- **`hml` (homologação):** branch de integração; o Coolify publica a cada push nela. O desenvolvimento acontece em branches próprias (`claude/<tema>` ou outro nome) criadas a partir da `hml`, e o código entra na `hml` só por PR, com o `CI ok` verde (ADR 0009). Não há trava no GitHub para isso (plano gratuito): vale a regra. Nunca commitar direto na `main`.
-- **`main` (produção):** branch padrão do repositório no GitHub. Só recebe o que já foi validado em `hml`, por merge (PR `hml` → `main`), e somente quando o responsável pedir.
-- **Outras branches** (sessões, PRs de dependências) nascem a partir da `hml` e voltam para ela por PR.
-- **Aprovação no merge:** commit e push na própria branch são livres; o responsável aprova só o PR para a `hml` (e depois o da `hml` para a `main`). Push direto na `hml`/`main` e merge de PR só com pedido explícito. Não alterar a branch padrão do repositório nem criar, apagar ou forçar (`--force`) branches remotas sem pedido explícito.
+- **`hml` (homologação):** branch de integração; o Coolify publica a cada push nela. O código entra na `hml` só por PR, com o `CI ok` verde (ADR 0009).
+- **`main` (produção):** branch padrão do repositório. Só recebe o que já foi validado em `hml`, por PR `hml` → `main`, e somente quando o responsável pedir.
+- **Branches de trabalho** (sessões `claude/<tema>`, PRs de dependências) nascem da `hml` e voltam para ela por PR. Commit e push nelas são livres; abrir o PR para a `hml` é o fim normal do trabalho.
+- **Aprovação no merge:** o responsável aprova e mescla o PR. Push direto na `hml`/`main`, merge de PR, mudar a branch padrão ou criar, apagar ou forçar (`--force`) branches remotas só com pedido explícito. Não há proteção de branch no GitHub (plano gratuito): a única trava técnica é o hook `pre-push` local; o resto é regra de conduta.
 
 ## Pirâmide de Testes Pragmática
 
@@ -89,10 +89,8 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **~5% E2E:** Apenas fluxos críticos ponta a ponta com Playwright (`npx playwright test`).
 - **Testes e CI não se removem para "destravar" uma tarefa.** Teste falhando se corrige ou se reporta; remover/desativar teste, CI ou checagem exige pedido explícito.
 
-## Uso de MCPs (Design, Navegador e Contexto)
+## Uso de MCPs (Design e Navegador)
 
-- **Prototipação e Aprovação de UI (Paper MCP ou Open-Pencil MCP):** Use para explorar layout, hierarquia, estados e fluxos visuais de telas antes de escrever componentes de interface, economizando tokens de geração/refatoração de código.
-- **Modo de Uso Ideal:** Defina e aprove a estrutura visual no Paper MCP ou no Open-Pencil MCP primeiro; só então implemente os componentes na arquitetura do front-end (FSD). Evite consultar frames inteiros repetidamente para microajustes que já podem ser resolvidos direto no código.
-- **Validação em Execução (Playwright MCP):** Use para testar a aplicação rodando em `localhost` e registrar evidências visuais em `artifacts/screenshots/<fluxo>.png`.
-- **Knowledge-graph (memory MCP):** opcional e local (`.claude/knowledge-graph.jsonl`, fora do Git). Não é fonte de verdade e fica sem atualização por algumas semanas; decisões e contratos se registram em `docs/` e nas ADRs. Sua ausência, ou a do servidor, não é problema nem aviso.
-- **Restrição de Contexto:** Acione MCPs apenas quando a tarefa exigir contexto externo visual, de navegador ou de grafo; para leitura local de arquivos e logs, prefira ferramentas nativas ou delegação econômica.
+- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Paper MCP ou no Open-Pencil MCP e obter aprovação; 2) implementar em FSD; 3) validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
+- **Playwright MCP:** prefira *accessibility snapshots* (árvore textual); *screenshots* só para conferir layout.
+- **Restrição de Contexto:** acione MCPs só quando a tarefa exigir contexto visual ou de navegador; para arquivos e logs, use ferramentas nativas.

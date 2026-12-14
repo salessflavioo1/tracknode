@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SessionStart (início, retomada e pós-compactação): o texto em stdout entra no contexto do agente.
-# Além do protocolo, confere o próprio harness e avisa o que estiver quebrado. Nunca falha a sessão.
+# Confere o próprio harness e avisa o que estiver quebrado (sem nada quebrado, não imprime nada). Nunca falha a sessão.
 set -uo pipefail
 
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || true
@@ -8,23 +8,10 @@ cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || true
 # Sessão na nuvem: prepara hooks do git e ferramentas (ADR 0011). Fora da nuvem o script não faz nada.
 [ -f scripts/preparo-nuvem.sh ] && bash scripts/preparo-nuvem.sh 2>/dev/null || true
 
-cat << 'MSG'
-[PROTOCOLO OBRIGATORIO DO PROJETO]
-- Nao pule etapas por parecer "pequena correcao" ou pos-compactacao de contexto. Apos compactar, RELEIA os arquivos antes de edita-los: o resumo nao substitui o codigo.
-- Leia/siga AGENTS.md e CLAUDE.md. Carregue a skill da tarefa antes de codar: arquitetura-modular, go-idiomatico, frontend-fsd ou testes-pragmaticos.
-- Antes de mexer em modulos/contratos, consulte docs/arquitetura.md, docs/regras-operacionais.md e as ADRs em docs/adr/ (fonte de verdade, ADR 0005). O codigo e a verdade: divergiu, confira no codigo e corrija o documento. O knowledge-graph local, se existir, e so uma pista e nao e atualizado.
-- Achados de subagentes sao hipoteses: confirme no arquivo (caminho:linha) antes de agir ou relatar.
-- Use explorador-rapido para mapear/logs e arquiteto-revisor antes de alterar contratos, migrations ou repositorios multi-SGBD.
-- Escopo: faca so o pedido. Nao remova testes, CI, hooks ou checagens; nao crie deploy/integracao com producao; nao mude arquivos do harness sem pedido explicito.
-- Trabalhe em branch propria (claude/<tema>) a partir da hml; commit e push livres nela. Nunca push direto na hml/main nem merge de PR sem pedido: o responsavel aprova no PR para a hml.
-- UI: alinhe no Paper/Open-Pencil MCP antes de implementar em FSD e valide via Playwright MCP em artifacts/screenshots/<fluxo>.png (so dados ficticios).
-- Seguranca: proibido versionar segredos/IPs de servidor, usar git add -f ou pular hooks (--no-verify).
-MSG
-
+# As regras ficam no CLAUDE.md e no AGENTS.md, que a sessão já carrega; aqui só os avisos.
 avisos=()
 
-# 1) .mcp.json local: só confere o que existir. A ausência do arquivo, do grafo ou do servidor
-#    knowledge-graph não é aviso (sessões na nuvem não os têm; a memória é docs/ e as ADRs).
+# 1) .mcp.json local: só confere o que existir; a ausência dele não é aviso.
 if [ -f .mcp.json ]; then
   if ! node -e 'JSON.parse(require("fs").readFileSync(".mcp.json", "utf8"))' 2>/dev/null; then
     avisos+=(".mcp.json invalido (JSON nao parseia).")

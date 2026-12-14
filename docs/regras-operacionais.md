@@ -2,11 +2,11 @@
 
 Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `AGENTS.md` nem no runbook. Procedimentos passo a passo estão em `docs/runbook.md`; decisões e alternativas, em `docs/adr/`. Origem: migrado do knowledge-graph em 2026-12-13 (ADR 0005).
 
-## 1. Coolify e infraestrutura: só leitura
+## 1. Coolify e infraestrutura
 
 - O Coolify publica sozinho a cada push: na branch `hml` para o ambiente hml e na `main` para prod (`docs/runbook.md`). Portanto **entrar na `hml` já é publicar**.
-- O MCP `coolify` é só leitura por padrão (listar, consultar status, logs, backups). Deploy, variáveis de ambiente, restart, rollback e qualquer ação no servidor exigem pedido explícito do responsável.
-- Nunca copiar URL, IP ou token do Coolify para arquivos versionados, documentação, grafo, mensagem de commit ou descrição de PR. `.mcp.json` é local e fica no `.gitignore`; URL e token vêm de `${COOLIFY_MCP_URL}` e `${COOLIFY_TOKEN}`.
+- A regra de uso do MCP `coolify` e de outras APIs de infraestrutura está no `AGENTS.md` ("Produção").
+- Nunca copiar URL, IP ou token do Coolify para arquivos versionados, documentação, mensagem de commit ou descrição de PR. `.mcp.json` é local e fica no `.gitignore`; URL e token vêm de `${COOLIFY_MCP_URL}` e `${COOLIFY_TOKEN}`.
 - Histórico: o commit `23465ad` (2026-12-09) versionou o IP do servidor no `.mcp.json`. O token nunca esteve no histórico e foi revogado por precaução; o IP continua no histórico do Git. Por isso o `.gitleaks.toml` tem regra para IPv4 público e para o token do Coolify, e o `.gitleaksignore` lista só achados revisados.
 - Cadeia de proxies em produção: Traefik do Coolify → nginx (web) → api. O nginx repassa `X-Forwarded-For` com `$proxy_add_x_forwarded_for` e `TRUSTED_PROXIES` deve cobrir as redes internas; senão todo cliente cai no mesmo balde do limite de taxa.
 - E2E e smoke contra ambiente remoto são só leitura; `E2E_ALLOW_WRITES=1` libera escrita, só em hml, nunca em prod.
@@ -28,7 +28,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 - `.github/workflows/ci.yml` roda só em PR (para `hml` ou `main`) e em push na `hml`; um job por parte, cada um só quando sua pasta muda; `CI ok` é o check a exigir. Não crie gatilhos em outras branches: o plano gratuito tem limite de minutos.
 - Teste falhando se corrige ou se reporta; não se desliga job, check ou teste para liberar merge.
 - Fora do Actions: E2E Playwright e Maestro no emulador (máquina do responsável).
-- Não há proteção de branch na `hml` (o GitHub a nega a repositório privado no plano gratuito). A barreira é o hook `pre-push` (`scripts/hooks/pre-push`), que recusa push direto em `hml` e `main`, mais a regra de trabalho: o responsável só faz o merge do PR com `CI ok` verde. Sessões nunca fazem push direto na `hml`/`main` nem merge sem pedido, e nunca usam `--no-verify`.
+- Branches, PR e merge: `AGENTS.md` ("Fluxo de Branches") e ADR 0009.
 
 ## 3. Blockchain e contrato
 
@@ -50,8 +50,8 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 
 ## 5. Harness do Claude Code
 
-- `.claude/settings.json` é versionado: uma lista `allow` de comandos de leitura e teste e os hooks. Não há regras `ask` nem `deny`, e `defaultMode` é `acceptEdits` (ADR 0010): nenhum comando ou edição pede confirmação por permissão. As proibições (push direto em `hml`/`main`, merge de PR, force push, `add -f`, `--no-verify`, edição do harness, ações de escrita no Coolify) valem como regra de conduta no `CLAUDE.md`/`AGENTS.md`; a única trava técnica é o `pre-push` local e o pre-commit com Gitleaks. `settings.local.json`, `.mcp.json` e o grafo são locais e fora do Git; o pre-commit barra os três.
-- Hook `SessionStart` (`protocolo-sessao.sh`) imprime o protocolo e avisa sobre pre-commit/gitleaks ausentes, harness com mudança não commitada e branch `main`. Só avisa, nunca corrige; a exceção é o preparo da nuvem (abaixo), que instala ferramentas só quando `CLAUDE_CODE_REMOTE=true`. Hook `PreToolUse` (`pre-edicao.sh`) devolve o checklist de edição.
+- `.claude/settings.json` é versionado: uma lista `allow` de comandos de leitura e teste e os hooks. Não há regras `ask` nem `deny`, e `defaultMode` é `acceptEdits` (ADR 0010): nenhum comando ou edição pede confirmação por permissão. As proibições valem como regra de conduta no `CLAUDE.md`/`AGENTS.md`; as únicas travas técnicas são o `pre-push` local e o pre-commit com Gitleaks. `settings.local.json`, `.mcp.json` e o grafo são locais e fora do Git; o pre-commit barra os três.
+- Hook `SessionStart` (`protocolo-sessao.sh`) só avisa (as regras já vêm do `CLAUDE.md`/`AGENTS.md`): pre-commit/pre-push/gitleaks ausentes, harness com mudança não commitada e branch `main`. Nunca corrige; a exceção é o preparo da nuvem (abaixo), que instala ferramentas só quando `CLAUDE_CODE_REMOTE=true`. Hook `PreToolUse` (`pre-edicao.sh`) devolve um checklist curto em `Edit`, `Write` e `git commit`.
 - Subagentes `explorador-rapido` e `arquiteto-revisor`: achados são hipóteses até conferidos em `caminho:linha`.
 - Para instalar os hooks Git locais: `mise run hooks` (pre-commit com Gitleaks e pre-push contra push direto em `hml`/`main`). Gitleaks usa o `.gitleaks.toml` do projeto.
 - Sessões na nuvem (ADR 0011): o `SessionStart` chama `scripts/preparo-nuvem.sh`, que só age com `CLAUDE_CODE_REMOTE=true`. Ele instala os hooks do git na hora e, em segundo plano, liga o `dockerd` e deixa Node/pnpm do `mise.toml`, `gitleaks`, `forge` e `solc` prontos (mise quando a rede deixa; senão nodejs.org, npm, releases do GitHub e `go install`). Estado e log em `~/.local/share/tracknode-preparo/`; para rodar de novo em primeiro plano: `bash scripts/preparo-nuvem.sh --agora`. No omarchy não faz nada.
