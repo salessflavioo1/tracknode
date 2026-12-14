@@ -49,7 +49,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 
 ## 5. Harness do Claude Code
 
-- `.claude/settings.json` é versionado: permissões (commit, push e `gh pr create` livres na branch da sessão; `ask` para push em `hml`/`main`, `git merge`/`rebase`, `gh pr merge`, edição do harness e ações de escrita do MCP coolify; `deny` para `rm -rf`, force push, `reset --hard`, `add -f`, `--no-verify`, leitura de `.env`) e hooks. `settings.local.json`, `.mcp.json` e o grafo são locais e fora do Git; o pre-commit barra os três.
+- `.claude/settings.json` é versionado: uma lista `allow` de comandos de leitura e teste e os hooks. Não há regras `ask` nem `deny`, e `defaultMode` é `acceptEdits` (ADR 0010): nenhum comando ou edição pede confirmação por permissão. As proibições (push direto em `hml`/`main`, merge de PR, force push, `add -f`, `--no-verify`, edição do harness, ações de escrita no Coolify) valem como regra de conduta no `CLAUDE.md`/`AGENTS.md`; a única trava técnica é o `pre-push` local e o pre-commit com Gitleaks. `settings.local.json`, `.mcp.json` e o grafo são locais e fora do Git; o pre-commit barra os três.
 - Hook `SessionStart` (`protocolo-sessao.sh`) imprime o protocolo e avisa sobre pre-commit/gitleaks ausentes, harness com mudança não commitada e branch `main`. Só avisa, nunca corrige. Hook `PreToolUse` (`pre-edicao.sh`) devolve o checklist de edição.
 - Subagentes `explorador-rapido` e `arquiteto-revisor`: achados são hipóteses até conferidos em `caminho:linha`.
 - Para instalar os hooks Git locais: `mise run hooks` (pre-commit com Gitleaks e pre-push contra push direto em `hml`/`main`). Gitleaks usa o `.gitleaks.toml` do projeto.
