@@ -1,31 +1,34 @@
 # Bancos descartáveis para os testes de integração do repository (make db-up / make db-down).
 # Portas altas e nomes próprios para não colidir com outros projetos na mesma máquina.
+# TEST_DB_IMAGE_PREFIX (opcional): prefixo de registro das imagens. Vazio (padrão, omarchy e CI) usa o
+# Docker Hub. Em sessões na nuvem, onde o Docker Hub costuma responder 429, use o espelho do Google:
+#   TEST_DB_IMAGE_PREFIX=mirror.gcr.io/library/ make db-up
 name: tracknode-test
 
 services:
   pg:
-    image: postgres:18
+    image: ${TEST_DB_IMAGE_PREFIX:-}postgres:18
     environment: { POSTGRES_USER: tracknode, POSTGRES_PASSWORD: tracknode, POSTGRES_DB: tracknode }
     ports: ["127.0.0.1:15432:5432"]
     tmpfs: [/var/lib/postgresql]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U tracknode"], interval: 2s, retries: 30 }
 
   mysql80:
-    image: mysql:8.0
+    image: ${TEST_DB_IMAGE_PREFIX:-}mysql:8.0
     environment: { MYSQL_ROOT_PASSWORD: tracknode, MYSQL_DATABASE: tracknode }
     ports: ["127.0.0.1:13380:3306"]
     tmpfs: [/var/lib/mysql]
     healthcheck: { test: ["CMD-SHELL", "mysqladmin ping -ptracknode --silent"], interval: 2s, retries: 60 }
 
   mysql84:
-    image: mysql:8.4
+    image: ${TEST_DB_IMAGE_PREFIX:-}mysql:8.4
     environment: { MYSQL_ROOT_PASSWORD: tracknode, MYSQL_DATABASE: tracknode }
     ports: ["127.0.0.1:13384:3306"]
     tmpfs: [/var/lib/mysql]
     healthcheck: { test: ["CMD-SHELL", "mysqladmin ping -ptracknode --silent"], interval: 2s, retries: 60 }
 
   mariadb118:
-    image: mariadb:11.8
+    image: ${TEST_DB_IMAGE_PREFIX:-}mariadb:11.8
     environment: { MARIADB_ROOT_PASSWORD: tracknode, MARIADB_DATABASE: tracknode }
     ports: ["127.0.0.1:13318:3306"]
     tmpfs: [/var/lib/mysql]
