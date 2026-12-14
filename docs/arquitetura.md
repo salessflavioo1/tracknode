@@ -49,7 +49,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 ### `db`
 - `Open` por dialeto (`postgres` | `mysql`/`mariadb` com UTC, `parseTime`, `ClientFoundRows`); `Manager.WithinTx` guarda a transação no context (aninhada reaproveita); `Migrate` embutido; `Rebind`; `IsUniqueViolation`/`IsForeignKeyViolation`. ADR 0002.
 - O sqlc gera `dbgen/pg` e `dbgen/mysql`. **Edite só o `repository_pg.go`**: o `_mysql.go` é derivado por `backend/scripts/derive-mysql-repos.sh`, e MySQL/MariaDB usam colação binária (ADR 0008).
-- Testes de repository rodam nos 4 SGBDs via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`): postgres 18, mysql 8.0, mysql 8.4, mariadb 11.8. As imagens vêm do Docker Hub; `TEST_DB_IMAGE_PREFIX` (opcional) troca o registro, por exemplo `mirror.gcr.io/library/` em sessões na nuvem (ver `docs/regras-operacionais.md`, seção 2).
+- Testes de repository rodam via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`). Por padrão, só no postgres 18, o banco da hml e da produção. Com `TEST_DB_TODOS=1` rodam também em mysql 8.0, mysql 8.4 e mariadb 11.8, no perfil `todos` do compose (ADR 0013). As imagens vêm do Docker Hub; `TEST_DB_IMAGE_PREFIX` (opcional) troca o registro, por exemplo `mirror.gcr.io/library/` em sessões na nuvem (ver `docs/regras-operacionais.md`, seção 2).
 
 ### `httpserver` e `httpx`
 - `httpserver.New` (timeouts 5s/15s/30s/60s, `MaxHeaderBytes` 64 KiB, sobrescrevíveis por `Options`), `Recovery`, `SecurityHeaders` (CSP, `HSTSMaxAge`; `HSTS_MAX_AGE=0` desliga) e `LimitBodyMiddleware`.

@@ -5,7 +5,7 @@
 Monólito modular construído do zero com foco em simplicidade operacional, tipagem forte e baixo acoplamento.
 
 - **Back-end:** Go idiomático (imperativo) · Arquitetura em Camadas Modular · `net/http` · `database/sql` nos quatro bancos, com `sqlc` por dialeto: `pgx` (via `pgx/v5/stdlib`) no PostgreSQL e `go-sql-driver/mysql` no MySQL/MariaDB (ADR 0002).
-- **Bancos de Dados Suportados (Multi-SGBD):** PostgreSQL (LTS mais recente), MySQL 8.0, MySQL (LTS mais recente) e MariaDB (LTS mais recente). Alvos atuais dos testes: PostgreSQL 18, MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
+- **Bancos de Dados Suportados (Multi-SGBD):** PostgreSQL (LTS mais recente), MySQL 8.0, MySQL (LTS mais recente) e MariaDB (LTS mais recente). hml e produção rodam PostgreSQL, então os testes de integração usam só o PostgreSQL 18 por padrão. `TEST_DB_TODOS=1` inclui MySQL 8.0, MySQL 8.4 e MariaDB 11.8, e é obrigatório ao mexer em migration, query ou repository do dialeto MySQL (ADR 0013).
 - **Front-end:** TypeScript (paradigma funcional) · Feature-Sliced Design (FSD) · React · Vite · TanStack Query.
 - **Mobile (app de operação):** Android nativo · Kotlin · Jetpack Compose (Material 3) · Room (cache offline) · WorkManager (fila offline) · Android Keystore (tokens) · App Links (QR `/v/{id}`) · CameraX/ML Kit (QR e EAN-13). Fica em `mobile/`.
 - **Blockchain:** Solidity · Foundry (`forge` testes/deploy, `anvil` Ethereum local) · bindings Go via `abigen` (go-ethereum). Contrato `ProofRegistry` em `contracts/`.
