@@ -92,6 +92,10 @@ quebrado="$tmp/home/dados/tracknode-preparo/node-v24.0.0-linux-x64/bin"
 mkdir -p "$quebrado" && printf '#!/bin/sh\necho "libatomic.so.1: cannot open shared object file" >&2; exit 127\n' > "$quebrado/node" && chmod +x "$quebrado/node"
 saida=$(fn_pn 'node_certo'); rc=$?
 pn "node que nao executa nao passa" '[ "$rc" != 0 ] && printf "%s" "$saida" | grep -q "não executa" && [ ! -e "$tmp/home/.local/bin/node" ]'
+# Download direto do Foundry com sha256 diferente do conhecido é recusado e não é ligado no $BIN.
+printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && { echo adulterado > "$2"; exit 0; }; shift; done; exit 7\n' > "$tmp/stub/curl"
+saida=$(fn_pn 'PATH="$BIN:$tmp/stub:/usr/bin:/bin"; forge_certo'); rc=$?
+pn "foundry com checksum errado nao passa" '[ "$rc" != 0 ] && printf "%s" "$saida" | grep -q "checksum de foundry_v.* não confere" && [ ! -e "$tmp/home/.local/bin/forge" ] && ! ls "$tmp/home/dados/tracknode-preparo/"*.tar.gz* >/dev/null 2>&1'
 rm -rf "$tmp"
 # Permissões (ADR 0005): o settings.json é JSON válido, sem regras ask nem deny e com defaultMode acceptEdits
 if RAIZ="$RAIZ" node -e '

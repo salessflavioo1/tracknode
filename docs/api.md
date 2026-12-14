@@ -28,7 +28,7 @@ Resposta `429` com `Retry-After` (segundos) e `{"error":{"code":"rate_limited",.
 | Rota | Limite |
 |---|---|
 | `POST /auth/login` | 10 por minuto por IP **e** 10 por 15 min por e-mail (sem diferenciar maiúsculas) |
-| `POST /auth/refresh` | 30 por minuto por IP |
+| `POST /auth/refresh` e `POST /auth/logout` | 30 por minuto por IP, somados (um balde só para as duas rotas) |
 | `GET /public/verifications/{id}` | 60 por minuto por IP (mais o cache de 10 s por produto) |
 
 O IP vem de `RemoteAddr`. `X-Forwarded-For` só é considerado quando a conexão chega de um proxy listado em `TRUSTED_PROXIES`; fora disso o cabeçalho é ignorado, porque qualquer cliente poderia forjá-lo para escapar do limite.

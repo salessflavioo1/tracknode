@@ -54,7 +54,6 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Invariantes de Código e Domínio
 
-- **Dinheiro:** Sempre representado em centavos como `int64` no Go (e `number` inteiro no TS). Nunca utilize `float32`/`float64` para valores monetários.
 - **Go Idiomático:** Fluxo imperativo explícito com tratamento imediato de erros (`if err != nil`), contexto propagado (`context.Context`) e SQL explícito sem ORMs.
 - **Persistência Portável:** Schema, migrations e queries devem respeitar os engines suportados (PostgreSQL LTS, MySQL 8.0, MySQL LTS e MariaDB LTS), com seleção do banco ativo feita exclusivamente na inicialização (`cmd/api`).
 - **Prova SHA-256:** o hash é calculado sobre uma serialização canônica e determinística do evento (campos em ordem fixa, UTF-8, sem espaços variáveis). A mesma função de canonização é a única fonte para criar e para verificar a prova.

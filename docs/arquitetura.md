@@ -62,7 +62,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Leitura exige login; escrita (`POST` products/events) só `ADMIN` e `OPERATOR`; usuários só `ADMIN`; login/refresh/logout e verificação pública dispensam token (ADR 0003).
 - Rota de SKU: `GET /api/v1/lookup/sku/{sku}` (`/products/by-sku/{sku}` colidia com `/products/{id}/events` no `ServeMux`).
 - `POST events` devolve o evento com `transactionHash` (hash da prova) e `onChainTxHash` nulo enquanto pendente.
-- Limite de taxa (`httpx.RateLimiter`, balde de fichas em memória): login 10/min por IP + 10/15 min por e-mail; refresh 30/min por IP; verificação pública 60/min por IP. Resposta 429 com `Retry-After`. A política é ligada em `cmd/api/routes.go`; os módulos não a conhecem. `RATE_LIMIT=false` desliga.
+- Limite de taxa (`httpx.RateLimiter`, balde de fichas em memória): login 10/min por IP + 10/15 min por e-mail; refresh e logout 30/min por IP (balde comum); verificação pública 60/min por IP. Resposta 429 com `Retry-After`. A política é ligada em `cmd/api/routes.go`; os módulos não a conhecem. `RATE_LIMIT=false` desliga.
 - IP do cliente: `httpx.ClientIP` só confia em `X-Forwarded-For` se a conexão vier de proxy listado em `TRUSTED_PROXIES` (usa o último hop não confiável); sem proxies declarados o cabeçalho é ignorado.
 - CORS opcional (`CORS_ALLOWED_ORIGINS`, origens exatas, sem curinga, sem credenciais), desligado por padrão.
 - Limitação conhecida: os limites são em memória, por instância. Com várias instâncias, mover para o proxy ou para armazenamento compartilhado.
@@ -94,7 +94,3 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 - **UI:** componentes em `ui/common` (ícones próprios, sem `icons-extended`). Reabrir os quadros do Paper antes de codificar e conferir no aparelho.
 - **Lições que só apareceram no aparelho:** o Keystore recusa IV do chamador; `body.string()` na thread principal dá `NetworkOnMainThreadException` (o `HttpExecutor` usa `Dispatchers.IO`); `PreviewView` como `SurfaceView` vazava (usar modo `COMPATIBLE`). `adb reverse --remove` não derruba conexões já abertas (keep-alive): espere mais de 60 s antes de testar offline. Aparelho por cabo usa `http://localhost:8080/` (`127.0.0.1` é bloqueado pela network security config). Testes instrumentais desinstalam o app ao terminar.
 - Roteiro de fumaça manual em `mobile/README.md`.
-
-## Conferido no código em 2026-12-13
-
-Existência dos arquivos e constantes citados em `proof` (`breaker.go`, `chain_eth.go`, `repository_common.go`, `canonical_test.go`, `canonicalVersion = 1`, `slowReadThreshold`, `maxReadsInFlight`), `derive-mysql-repos.sh`, `dbtest`, `httpserver`, `httpx`, `verification`, `Deploy.s.sol`, `favicon.svg`, `ProofRefresh.kt`, `LocalDataOwner.kt`, `OutboxProcessor.kt`, a lista de variáveis de `config.go` (`AUTO_MIGRATE` e o uso em `main.go`), o runner de migrations e os alvos do `Makefile`. O comportamento descrito (backoff, disjuntor, cache, limites de taxa, lições do aparelho) vem do grafo, sem releitura linha a linha: confira no código antes de apoiar uma decisão nele.

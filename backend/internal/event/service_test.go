@@ -172,7 +172,7 @@ func TestCreateEhIdempotentePorClientEventID(t *testing.T) {
 	}
 }
 
-// TC-02 (docs/achados-teste-contrato.md): a chave de idempotência repetida em outro produto não pode
+// TC-02 (achado dos testes de contrato, corrigido em 2026-12-14): a chave de idempotência repetida em outro produto não pode
 // devolver o evento alheio como sucesso nem gravar nada no produto pedido.
 func TestCreateClientEventIDDeOutroProdutoEhConflito(t *testing.T) {
 	f := newFixture()

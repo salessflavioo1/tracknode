@@ -25,12 +25,32 @@ LOG="$DADOS/preparo.log"
 mkdir -p "$BIN" "$DADOS" 2>/dev/null || true
 export PATH="$BIN:$PATH"
 
-# Versão pedida no mise.toml (node = "24", pnpm = "11.19.0") e no foundry.toml (solc_version).
+# Versão pedida no mise.toml (node, pnpm, foundry, gitleaks) e no foundry.toml (solc_version).
 versao_mise() { sed -n "s/^$1 *= *\"\([^\"]*\)\".*/\1/p" "$RAIZ/mise.toml" 2>/dev/null | head -1; }
 versao_solc() { sed -n 's/^solc_version *= *"\([^"]*\)".*/\1/p' "$RAIZ/contracts/foundry.toml" 2>/dev/null | head -1; }
 # Só confere se a conexão abre (qualquer status HTTP serve); o proxy da nuvem recusa host não liberado.
 alcanca() { curl -s -o /dev/null --max-time 5 "https://$1/"; }
 liga() { for b in "$@"; do [ -e "$b" ] && ln -sf "$b" "$BIN/$(basename "$b")"; done; }
+
+# sha256 conhecido de cada download direto (versão fixa no mise.toml ou no foundry.toml).
+# Mudou a versão: acrescente a linha nova; sem ela o download é recusado.
+#   foundry: calculado sobre o release oficial no GitHub. solc: o mesmo publicado em
+#   binaries.soliditylang.org/linux-amd64/list.json.
+sha_de() {
+  case "$1" in
+    foundry_v1.5.1_linux_amd64.tar.gz) echo 73640b01bd9ed29fdb4965085099371f8cf0dbbec3e2086cf54564efc4dcfe88 ;;
+    solc-static-linux-0.8.28)          echo 9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25 ;;
+    *) return 1 ;;
+  esac
+}
+# baixa_conferido <nome no sha_de> <url> <destino>: só grava o destino se o sha256 conferir.
+baixa_conferido() {
+  local sha
+  sha=$(sha_de "$1") || { echo "sem sha256 conhecido para $1 (acrescente em sha_de)"; return 1; }
+  curl -fsSL --max-time 300 -o "$3.tmp" "$2" || { rm -f "$3.tmp"; echo "download de $1 falhou"; return 1; }
+  echo "$sha  $3.tmp" | sha256sum -c - >/dev/null 2>&1 || { rm -f "$3.tmp"; echo "checksum de $1 não confere"; return 1; }
+  mv "$3.tmp" "$3"
+}
 
 # mise install de uma ferramenta e liga os binários em $BIN. Falha (rede, versão) devolve 1.
 via_mise() {
@@ -123,18 +143,22 @@ pnpm_certo() {
 gitleaks_certo() {
   command -v gitleaks >/dev/null 2>&1 && return 0
   via_mise gitleaks && return 0
+  local v
+  v=$(versao_mise gitleaks); [ -n "$v" ] || { echo "gitleaks sem versão no mise.toml"; return 1; }
   command -v go >/dev/null 2>&1 || { echo "sem mise e sem go para instalar o gitleaks"; return 1; }
-  GOBIN="$BIN" go install github.com/zricethezav/gitleaks/v8@latest >/dev/null 2>&1 || { echo "go install gitleaks falhou"; return 1; }
+  # Versão fixa: o go install confere o módulo no sumdb (sum.golang.org).
+  GOBIN="$BIN" go install "github.com/zricethezav/gitleaks/v8@v$v" >/dev/null 2>&1 || { echo "go install gitleaks v$v falhou"; return 1; }
 }
 
 forge_certo() {
+  local v arq
   command -v forge >/dev/null 2>&1 && return 0
   via_mise foundry && command -v forge >/dev/null 2>&1 && return 0
+  v=$(versao_mise foundry); [ -n "$v" ] || { echo "foundry sem versão no mise.toml"; return 1; }
+  arq="foundry_v${v}_linux_amd64.tar.gz"
   mkdir -p "$DADOS/foundry" &&
-    curl -fsSL --max-time 300 -o "$DADOS/foundry.tar.gz" \
-      https://github.com/foundry-rs/foundry/releases/download/stable/foundry_stable_linux_amd64.tar.gz &&
-    tar -xzf "$DADOS/foundry.tar.gz" -C "$DADOS/foundry" && rm -f "$DADOS/foundry.tar.gz" ||
-    { echo "download do Foundry (release do GitHub) falhou"; return 1; }
+    baixa_conferido "$arq" "https://github.com/foundry-rs/foundry/releases/download/v$v/$arq" "$DADOS/$arq" &&
+    tar -xzf "$DADOS/$arq" -C "$DADOS/foundry" && rm -f "$DADOS/$arq" || return 1
   liga "$DADOS/foundry/"{forge,cast,anvil,chisel}
 }
 
@@ -146,9 +170,9 @@ solc_certo() {
   # Com binaries.soliditylang.org liberado o forge baixa sozinho; sem ele, o release oficial no GitHub.
   alcanca binaries.soliditylang.org && return 0
   mkdir -p "$(dirname "$dest")" &&
-    curl -fsSL --max-time 300 -o "$dest.tmp" "https://github.com/ethereum/solidity/releases/download/v$v/solc-static-linux" &&
-    chmod +x "$dest.tmp" && "$dest.tmp" --version >/dev/null && mv "$dest.tmp" "$dest" ||
-    { rm -f "$dest.tmp"; echo "download do solc $v (release do GitHub) falhou"; return 1; }
+    baixa_conferido "solc-static-linux-$v" "https://github.com/ethereum/solidity/releases/download/v$v/solc-static-linux" "$dest.baixado" &&
+    chmod +x "$dest.baixado" && "$dest.baixado" --version >/dev/null && mv "$dest.baixado" "$dest" ||
+    { rm -f "$dest.baixado"; echo "solc $v (release do GitHub) não instalado"; return 1; }
 }
 
 # ---------------------------------------------------------------------------------------------------

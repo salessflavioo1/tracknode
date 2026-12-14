@@ -9,17 +9,17 @@ Siga a distribuição **70 / 25 / 5** para maximizar confiança real com baixo c
 
 ## 1. ~70% — Testes Unitários (Rápidos e Sem Infra)
 - **Back-end (Go):**
-  - Teste exaustivamente a camada `service` (regras de negócio, cálculos em centavos `int64`, transições de estado, erros esperados).
+  - Teste exaustivamente a camada `service` (regras de negócio, transições de estado, erros esperados).
   - Use **table-driven tests** idiomáticos do Go (`[]struct{ name string; ... }`) com `t.Run`.
   - Implemente **fakes simples em memória** (structs pequenas no próprio arquivo `_test.go`) para satisfazer as interfaces definidas pelo `service`. Evite bibliotecas pesadas de mocking.
 - **Front-end (TypeScript):**
-  - Teste funções puras de transformação, validações, formatação de centavos e lógica de `Result` em `shared/`, `entities/` e `features/` sem subir navegador.
+  - Teste funções puras de transformação, validações e lógica de `Result` em `shared/`, `entities/` e `features/` sem subir navegador.
 
 ## 2. ~25% — Testes de Integração (Fronteiras Reais)
 - **Back-end — `repository` (Multi-SGBD):**
   - Teste contra instâncias reais dos bancos suportados (**PostgreSQL LTS**, **MySQL 8.0**, **MySQL LTS** e **MariaDB LTS**) — nunca simule SQL em memória.
   - Execute a mesma suíte contratual de repositório contra cada driver/dialeto configurado via variáveis de ambiente de teste (pulando com `t.Skip` apenas quando o banco alvo não estiver ativo no ambiente local).
-  - Valide migrations, queries, constraints de unicidade/chave estrangeira, transações e tipos (`int64` centavos, datas UTC).
+  - Valide migrations, queries, constraints de unicidade/chave estrangeira, transações e tipos (datas UTC com microssegundos).
   - Isole cada teste com limpeza de tabelas ou transação revertida ao final.
 - **Back-end — `handler`:**
   - Use `net/http/httptest` (`httptest.NewRequest` + `httptest.NewRecorder`) com um `service` fake/stub para validar códigos de status HTTP, serialização/desserialização JSON e tradução de erros de domínio.

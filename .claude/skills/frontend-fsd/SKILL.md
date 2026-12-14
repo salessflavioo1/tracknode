@@ -22,8 +22,7 @@ As importações seguem **estritamente** a direção de cima para baixo:
     | { readonly ok: true; readonly value: T }
     | { readonly ok: false; readonly error: E };
   ```
-- Separe **funções puras** (formatação de centavos para exibição, validações, mapeamento de DTO da API para modelo de domínio) dos componentes React para facilitar testes unitários sem DOM.
-- Valores monetários trafegam como `number` inteiro em **centavos** até a borda de formatação na UI.
+- Separe **funções puras** (formatação para exibição, validações, mapeamento de DTO da API para modelo de domínio) dos componentes React para facilitar testes unitários sem DOM.
 
 ## 3. React & Composição
 - Prefira componentes funcionais pequenos e declarativos, recebendo dados tipados via props `readonly`.
