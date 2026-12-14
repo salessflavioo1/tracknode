@@ -17,8 +17,8 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - **Código é a verdade:** se uma skill ou um documento divergir do código ou de um ADR, confira no código, siga o ADR e corrija a fonte desatualizada na mesma mudança. O grafo local, se existir, é só pista e não é atualizado (ADR 0005).
 - **Depois de compactar o contexto:** releia os arquivos antes de editá-los e confira `git status`/`git log`; o resumo não substitui o código.
 - **Escopo:** faça só o que foi pedido. Problemas fora do escopo são relatados e perguntados, não corrigidos por conta própria. Nunca remova ou desative testes, CI, hooks ou checagens, nem crie workflows de deploy ou integrações com produção, sem pedido explícito.
-- **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` pede confirmação nessas edições.
-- **Aprovação no merge, não no commit (ADR 0009):** cada sessão trabalha numa branch própria (`claude/<tema>`, criada a partir da `hml`) e faz commit e push livres nela. O responsável aprova só o PR para a `hml`. Nunca fazer push direto na `hml` ou na `main`, nem merge de PR, sem pedido explícito (o `settings.json` pede confirmação nesses casos). Abrir o PR para a `hml` é o fim normal do trabalho; só o merge espera o responsável e o `CI ok` verde.
+- **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` não trava essas edições: a regra é de conduta.
+- **Aprovação no merge, não no commit (ADR 0009):** cada sessão trabalha numa branch própria (`claude/<tema>`, criada a partir da `hml`) e faz commit e push livres nela. O responsável aprova só o PR para a `hml`. Nunca fazer push direto na `hml` ou na `main`, nem merge de PR, sem pedido explícito (regra de conduta; a trava técnica é só o hook `pre-push` local). Abrir o PR para a `hml` é o fim normal do trabalho; só o merge espera o responsável e o `CI ok` verde.
 - **Concluir é provar:** antes de dizer que terminou, rode os testes/lint relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem a correção.
 - **Avisos do hook de sessão** (`[HARNESS — AVISOS]`): relate ao responsável no início da conversa.
 
@@ -35,7 +35,7 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 
 ## Protocolo MCP — infraestrutura (`coolify`)
 
-- Somente leitura (listar, consultar status, logs, backups) sem pedido explícito. Deploy, variáveis de ambiente, restart e qualquer ação no servidor exigem pedido do responsável (o `settings.json` pede confirmação).
+- Somente leitura (listar, consultar status, logs, backups) sem pedido explícito. Deploy, variáveis de ambiente, restart e qualquer ação no servidor exigem pedido do responsável (regra de conduta; o `settings.json` não pede confirmação).
 - Nunca copie URL, IP ou token vindos desse MCP para arquivos versionados, para o grafo ou para mensagens de commit.
 
 ## Roteamento por Complexidade e Economia de Cota
