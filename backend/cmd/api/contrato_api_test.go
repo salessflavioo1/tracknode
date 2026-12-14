@@ -393,7 +393,6 @@ func TestContratoCodigosDeErro(t *testing.T) {
 // O api.md diz "Erros: {"error":{...}}". Rota inexistente e método errado também são erros da API.
 func TestContratoRotaInexistenteUsaEnvelope(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
-		bugConhecido(t, "TC-01")
 		w := newCTWorld(t, e)
 		for _, r := range []struct {
 			method, path string
@@ -670,21 +669,29 @@ func TestContratoEventos(t *testing.T) {
 			}
 		})
 
+		// TC-02: a chave de idempotência só devolve o evento existente no MESMO produto; em outro, 409.
 		t.Run("o mesmo clientEventId em OUTRO produto nunca vira sucesso silencioso", func(t *testing.T) {
-			bugConhecido(t, "TC-02")
 			c.t = t
 			cid := uuid.NewString()
 			if r := ev(w.pid, cid, "STORED"); r.Status != 201 {
 				t.Fatalf("%d %s", r.Status, r.Raw)
 			}
+			before := len(c.call("GET", "/api/v1/products/"+w.pid2+"/events", w.aud, nil).List(t))
+			statusBefore := c.call("GET", "/api/v1/products/"+w.pid2, w.aud, nil).Obj(t)["currentStatus"]
+
 			other := ev(w.pid2, cid, "STORED")
-			if other.Status == 201 {
-				if got := other.Obj(t)["productId"]; got != w.pid2 {
-					t.Errorf("POST /products/%s/events com clientEventId já usado em OUTRO produto respondeu 201 com o evento do produto %v: "+
-						"o cliente acredita que gravou no produto certo e nada foi gravado", w.pid2, got)
-				}
-			} else if other.Status < 400 || other.Status >= 500 {
-				t.Errorf("status = %d, quero 201 (evento do produto pedido) ou um 4xx claro: %s", other.Status, other.Raw)
+			if other.Status != 409 {
+				t.Fatalf("POST /products/%s/events com clientEventId já usado em OUTRO produto: status = %d, quero 409: %s",
+					w.pid2, other.Status, other.Raw)
+			}
+			if code := other.Obj(t)["error"].(map[string]any)["code"]; code != "client_event_conflict" {
+				t.Errorf("code = %v, quero client_event_conflict", code)
+			}
+			if after := len(c.call("GET", "/api/v1/products/"+w.pid2+"/events", w.aud, nil).List(t)); after != before {
+				t.Errorf("eventos do produto = %d, quero %d (o conflito não grava nada)", after, before)
+			}
+			if st := c.call("GET", "/api/v1/products/"+w.pid2, w.aud, nil).Obj(t)["currentStatus"]; st != statusBefore {
+				t.Errorf("o conflito não pode mover o produto: %v → %v", statusBefore, st)
 			}
 		})
 	})
