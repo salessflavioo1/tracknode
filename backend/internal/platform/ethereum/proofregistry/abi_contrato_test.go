@@ -1,0 +1,52 @@
+package proofregistry
+
+import (
+	"testing"
+
+	"github.com/ethereum/go-ethereum/common"
+)
+
+// Contrato entre o binding Go e o ProofRegistry.sol: os mesmos seletores e topic0 estão fixados em
+// contracts/test/ProofRegistryContrato.t.sol. Se o contrato mudar e o binding não for regenerado
+// (make bindings), um dos dois lados quebra aqui em vez de falhar só contra a rede real.
+func TestBindingBateComOContratoFixadoNoForge(t *testing.T) {
+	abi, err := ProofRegistryMetaData.GetAbi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selectors := map[string]string{"register": "e1fa8e84", "exists": "38a699a4", "registeredAt": "3dd8a007", "owner": "8da5cb5b"}
+	if len(abi.Methods) != len(selectors) {
+		t.Errorf("o binding tem %d funções, o contrato fixado tem %d (nada de remover/alterar registro): %v", len(abi.Methods), len(selectors), abi.Methods)
+	}
+	for name, want := range selectors {
+		m, ok := abi.Methods[name]
+		if !ok {
+			t.Errorf("função %s ausente no binding", name)
+			continue
+		}
+		if got := common.Bytes2Hex(m.ID); got != want {
+			t.Errorf("seletor de %s = %s, quero %s", name, got, want)
+		}
+	}
+	ev, ok := abi.Events["ProofRegistered"]
+	if !ok || len(abi.Events) != 1 {
+		t.Fatalf("eventos do binding = %v, quero só ProofRegistered", abi.Events)
+	}
+	const topic0 = "0x6979dae16feac53541a63b91de904f762731ce0f18bdbc8d6a6b7b1a506bed14"
+	if ev.ID.Hex() != topic0 {
+		t.Errorf("topic0 = %s, quero %s", ev.ID.Hex(), topic0)
+	}
+	if ev.Sig != "ProofRegistered(bytes32,address,uint256)" {
+		t.Errorf("assinatura = %s", ev.Sig)
+	}
+	for i, wantIndexed := range []bool{true, true, false} { // hash e registrar indexados; timestamp nos dados
+		if ev.Inputs[i].Indexed != wantIndexed {
+			t.Errorf("entrada %d (%s): indexed = %v, quero %v", i, ev.Inputs[i].Name, ev.Inputs[i].Indexed, wantIndexed)
+		}
+	}
+	for _, name := range []string{"AlreadyRegistered", "EmptyHash", "NotOwner", "ZeroOwner"} {
+		if _, ok := abi.Errors[name]; !ok {
+			t.Errorf("erro %s ausente no binding", name)
+		}
+	}
+}
