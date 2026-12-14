@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Simula entradas do PreToolUse no hook pre-edicao.sh e confere que ele nunca bloqueia
-# e que o checklist (JSON additionalContext) aparece só quando o comando altera arquivos.
+# e que o checklist (JSON additionalContext) aparece só em Edit, Write e git commit.
 # Também confere que o protocolo de sessão roda sem falhar e o comportamento do preparo da nuvem.
 # Rode da raiz do projeto: bash scripts/testa-hooks.sh (sai com 1 se algum caso falhar).
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,24 +25,24 @@ bash_json() { CMD="$1" node -e 'console.log(JSON.stringify({tool_name:"Bash",too
 # Edit/Write sempre recebem o checklist
 t "Edit"                  com '{"tool_name":"Edit","tool_input":{"file_path":"x.go"}}'
 t "Write"                 com '{"tool_name":"Write","tool_input":{"file_path":"x.go"}}'
-# Comandos que alteram arquivos ou o repositório: checklist, sem bloqueio
-t "redirecionamento"      com "$(bash_json 'echo oi > arquivo.txt')"
-t "cat > arquivo"         com "$(bash_json 'cat > x <<EOF')"
-t "find -delete"          com "$(bash_json 'find . -name "*.tmp" -delete')"
-t "sed -i"                com "$(bash_json 'sed -i s/a/b/ x.go')"
-t "rm"                    com "$(bash_json 'rm -r pasta')"
-t "python"                com "$(bash_json 'python3 script.py')"
+# No Bash, só o commit recebe o checklist
 t "git commit"            com "$(bash_json 'git commit -m "feat: x"')"
-t "git push"              com "$(bash_json 'git push origin hml')"
-# Leitura e testes: nada
+t "git add && commit"     com "$(bash_json 'git add x.go && git commit -m "feat: x"')"
+t "git -C dir commit"     com "$(bash_json 'git -C backend commit -m "feat: x"')"
+# Demais comandos, inclusive os que escrevem: nada (nunca bloqueia)
+t "redirecionamento"      sem "$(bash_json 'echo oi > arquivo.txt')"
+t "sed -i"                sem "$(bash_json 'sed -i s/a/b/ x.go')"
+t "rm"                    sem "$(bash_json 'rm -r pasta')"
+t "git push"              sem "$(bash_json 'git push origin hml')"
+t "grep commit"           sem "$(bash_json 'git log --grep commit')"
 t "git status"            sem "$(bash_json 'git status')"
 t "cat de leitura"        sem "$(bash_json 'cat README.md')"
 t "2>&1"                  sem "$(bash_json 'docker compose ps 2>&1')"
 t ">/dev/null"            sem "$(bash_json 'go env GOPATH >/dev/null')"
 t "pnpm test"             sem "$(bash_json 'pnpm test')"
-# Protocolo de sessão: imprime o protocolo e sai com 0 (sem disparar o preparo em segundo plano)
+# Protocolo de sessão: sai com 0 e só imprime avisos (sem disparar o preparo em segundo plano)
 saida=$(PREPARO_NUVEM_SEM_FUNDO=1 bash "$P" 2>/dev/null); rc=$?
-if [ "$rc" = 0 ] && printf '%s' "$saida" | grep -q 'PROTOCOLO OBRIGATORIO'; then
+if [ "$rc" = 0 ] && ! printf '%s' "$saida" | grep -q 'PROTOCOLO OBRIGATORIO'; then
   echo "ok    [protocolo de sessao] exit=0"
 else
   echo "FALHA [protocolo de sessao] exit=$rc"; falhas=$((falhas+1))

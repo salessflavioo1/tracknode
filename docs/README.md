@@ -1,14 +1,14 @@
 # Memória do projeto
 
-Tudo o que uma sessão precisa saber para trabalhar no TrackNode está **versionado aqui**, para valer também em sessões na nuvem (ADR 0005). O grafo local (`.claude/knowledge-graph.jsonl`, fora do Git) é só um cache de conveniência: se divergir destes arquivos ou do código, corrija-o.
+Tudo o que uma sessão precisa saber para trabalhar no TrackNode está **versionado aqui**, para valer também em sessões na nuvem (ADR 0005).
 
-Ordem de verdade: **código > ADR aprovado > estes documentos > grafo**.
+Ordem de verdade: **código > ADR aprovado > estes documentos**.
 
 | Onde | O que guarda |
 |---|---|
 | `AGENTS.md` | Stack, fronteiras, invariantes de código e domínio, fluxo de branches |
 | `docs/arquitetura.md` | Módulos, portas, contratos, app Android, lições de aparelho |
-| `docs/regras-operacionais.md` | Coolify só leitura, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness, incidente de segredo |
+| `docs/regras-operacionais.md` | Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness, incidente de segredo |
 | `docs/adr/` | Decisões numeradas, com contexto, opções e consequências |
 | `docs/api.md` | Contrato HTTP, limites de abuso, CORS |
 | `docs/achados-teste-contrato.md` | Defeitos achados pelos testes de contrato, como tarefas para a sessão de desenvolvimento |
