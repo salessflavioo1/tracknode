@@ -3,7 +3,7 @@
 Kotlin · Jetpack Compose (Material 3) · Room · WorkManager · CameraX + ML Kit · Android Keystore. Protótipo de referência: `docs/prototipo/tracknode-prototipo-app.html`. Contrato da API: `docs/api.md`.
 
 ## Ambiente
-`mise install` (na raiz) instala Java 21, Gradle e o SDK (`mise.toml`). Plataforma e build-tools: `platforms/android-37.2`, `build-tools/36.0.0`.
+`mise install` (na raiz) instala Java 21 e o SDK (`mise.toml`); o Gradle vem do wrapper (`./gradlew`). Plataforma e build-tools: `platforms/android-37.2`, `build-tools/36.0.0`.
 
 ## Comandos
 ```

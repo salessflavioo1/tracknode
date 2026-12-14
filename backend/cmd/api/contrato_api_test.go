@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -30,16 +29,6 @@ import (
 
 // ---------------------------------------------------------------------------------------------------------------
 // Infra do teste de contrato
-
-// bugConhecido pula um teste que descreve um defeito JÁ REPORTADO em docs/achados-teste-contrato.md, para o CI
-// ficar verde até a correção. Com CONTRATO_BUGS=1 o teste roda e falha, mostrando o defeito. Quem corrige o bug
-// remove a chamada deste helper na mesma mudança (o teste passa a valer sempre).
-func bugConhecido(t *testing.T, tarefa string) {
-	t.Helper()
-	if os.Getenv("CONTRATO_BUGS") == "" {
-		t.Skipf("defeito conhecido %s (docs/achados-teste-contrato.md); rode com CONTRATO_BUGS=1 para ver a falha", tarefa)
-	}
-}
 
 var (
 	// "2026-12-05T14:32:10.123456Z": UTC, SEMPRE com 6 casas (mesmo quando os microssegundos são zero).
@@ -979,10 +968,8 @@ func TestContrato429TemRetryAfterECodigo(t *testing.T) {
 		}
 		check("verificação pública acima de 60/min", c.call("GET", "/api/v1/public/verifications/00000000-0000-4000-a000-000000000000", "", nil))
 
-		// rotas autenticadas e logout não têm limite documentado
-		if r := c.call("POST", "/api/v1/auth/logout", "", map[string]any{"refreshToken": "x"}); r.Status != 204 {
-			t.Errorf("logout = %d: não tem limite documentado", r.Status)
-		}
+		// logout é público e consulta o banco: divide o limite do refresh (já esgotado acima)
+		check("logout acima de 30/min (limite do refresh)", c.call("POST", "/api/v1/auth/logout", "", map[string]any{"refreshToken": "x"}))
 	})
 }
 

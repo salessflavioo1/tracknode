@@ -40,6 +40,13 @@ t "cat de leitura"        sem "$(bash_json 'cat README.md')"
 t "2>&1"                  sem "$(bash_json 'docker compose ps 2>&1')"
 t ">/dev/null"            sem "$(bash_json 'go env GOPATH >/dev/null')"
 t "pnpm test"             sem "$(bash_json 'pnpm test')"
+# O protocolo não manda consultar o knowledge-graph, que está congelado (ADR 0005): só o AGENTS.md o cita, para dizer isso.
+if ! grep -rliE 'grafo|knowledge.graph' "$RAIZ/CLAUDE.md" "$RAIZ/.claude/skills" "$RAIZ/.claude/agents" "$H" >/dev/null 2>&1 &&
+  [ "$(grep -ciE 'grafo|knowledge.graph' "$RAIZ/AGENTS.md")" = 1 ] && grep -qi 'knowledge-graph está congelado' "$RAIZ/AGENTS.md"; then
+  echo "ok    [protocolo sem passo de consulta ao knowledge-graph]"
+else
+  echo "FALHA [protocolo sem passo de consulta ao knowledge-graph]"; falhas=$((falhas+1))
+fi
 # Protocolo de sessão: sai com 0 e só imprime avisos (sem disparar o preparo em segundo plano)
 saida=$(PREPARO_NUVEM_SEM_FUNDO=1 bash "$P" 2>/dev/null); rc=$?
 if [ "$rc" = 0 ] && ! printf '%s' "$saida" | grep -q 'PROTOCOLO OBRIGATORIO'; then
@@ -92,6 +99,10 @@ quebrado="$tmp/home/dados/tracknode-preparo/node-v24.0.0-linux-x64/bin"
 mkdir -p "$quebrado" && printf '#!/bin/sh\necho "libatomic.so.1: cannot open shared object file" >&2; exit 127\n' > "$quebrado/node" && chmod +x "$quebrado/node"
 saida=$(fn_pn 'node_certo'); rc=$?
 pn "node que nao executa nao passa" '[ "$rc" != 0 ] && printf "%s" "$saida" | grep -q "não executa" && [ ! -e "$tmp/home/.local/bin/node" ]'
+# Download direto do Foundry com sha256 diferente do conhecido é recusado e não é ligado no $BIN.
+printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && { echo adulterado > "$2"; exit 0; }; shift; done; exit 7\n' > "$tmp/stub/curl"
+saida=$(fn_pn 'PATH="$BIN:$tmp/stub:/usr/bin:/bin"; forge_certo'); rc=$?
+pn "foundry com checksum errado nao passa" '[ "$rc" != 0 ] && printf "%s" "$saida" | grep -q "checksum de foundry_v.* não confere" && [ ! -e "$tmp/home/.local/bin/forge" ] && ! ls "$tmp/home/dados/tracknode-preparo/"*.tar.gz* >/dev/null 2>&1'
 rm -rf "$tmp"
 # Permissões (ADR 0005): o settings.json é JSON válido, sem regras ask nem deny e com defaultMode acceptEdits
 if RAIZ="$RAIZ" node -e '

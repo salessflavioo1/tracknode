@@ -2,6 +2,7 @@ server {
     listen 80;
     root /usr/share/nginx/html;
     index index.html;
+    server_tokens off;
 
     # API, health e App Links do Android vão para o back-end (mesma origem: sem CORS).
     location /api/ {
@@ -23,12 +24,14 @@ server {
     location /assets/ {
         expires 1y;
         add_header Cache-Control "public, immutable";
+        include /etc/nginx/snippets/seguranca.conf;
         try_files $uri =404;
     }
 
     # SPA: /v/{id} e demais rotas caem no index.html.
     location / {
         add_header Cache-Control "no-cache";
+        include /etc/nginx/snippets/seguranca.conf;
         try_files $uri /index.html;
     }
 }

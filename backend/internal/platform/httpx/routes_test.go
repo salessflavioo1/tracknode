@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TC-01 (docs/achados-teste-contrato.md): 404 e 405 do ServeMux vinham em text/plain.
+// TC-01 (achado dos testes de contrato, corrigido em 2026-12-14): 404 e 405 do ServeMux vinham em text/plain.
 func TestRouteErrorsAsJSON(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/products/{id}", func(w http.ResponseWriter, _ *http.Request) {

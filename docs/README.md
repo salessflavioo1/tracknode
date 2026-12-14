@@ -11,7 +11,6 @@ Ordem de verdade: **código > ADR aprovado > estes documentos**.
 | `docs/regras-operacionais.md` | Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness, incidente de segredo |
 | `docs/adr/` | Decisões numeradas, com contexto, opções e consequências |
 | `docs/api.md` | Contrato HTTP, limites de abuso, CORS |
-| `docs/achados-teste-contrato.md` | Defeitos achados pelos testes de contrato, como tarefas para a sessão de desenvolvimento |
 | `docs/runbook.md` | Deploy, rollback, backup, blockchain, segredos, smoke |
 | `docs/prototipo/` | Protótipo de referência do app |
 
@@ -35,6 +34,6 @@ Ordem de verdade: **código > ADR aprovado > estes documentos**.
 
 ## Como manter
 
-- Decisão nova ou mudada → ADR (skill `registrar-adr`), atualizando na mesma mudança AGENTS.md e as skills que a citam.
+- Decisão nova ou mudada → ADR novo em `docs/adr/` (próximo número, mesmas seções dos existentes) e linha na tabela acima, atualizando na mesma mudança AGENTS.md e as skills que a citam.
 - Armadilha ou regra de operação descoberta → `docs/regras-operacionais.md` (ou `docs/arquitetura.md`, se for de módulo), com a origem.
 - Nunca registrar segredo, token, chave, IP de servidor ou URL de infraestrutura.
