@@ -43,8 +43,8 @@ fi
 node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
 [CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
 1. Skill correspondente carregada (.claude/skills/*)?
-2. MCP knowledge-graph consultado (search_nodes) para o contexto/modulo afetado?
+2. docs/arquitetura.md, docs/regras-operacionais.md e as ADRs (docs/adr/) consultados para o modulo afetado? (grafo local so se existir, como pista)
 3. Se mexer em contratos, migrations, repositorios multi-SGBD ou decisao critica: acionou o subagente arquiteto-revisor e avaliou o Plan Mode?
-4. Ao concluir mudanca estrutural: atualizar o knowledge-graph, respeitar as permissoes do settings.json e do settings.local.json e nao versionar segredos/IPs nem usar --no-verify.
+4. Ao concluir mudanca estrutural: atualizar o documento em docs/ (e ADR se for decisao), respeitar as permissoes do settings.json e do settings.local.json e nao versionar segredos/IPs nem usar --no-verify.
 5. Esta mudanca esta no escopo do pedido? (nada de remover testes/CI/hooks, criar deploy ou mexer no harness sem pedido; push direto na hml/main e merge so quando pedirem)
 EOF
