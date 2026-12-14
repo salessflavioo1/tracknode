@@ -1,12 +1,12 @@
 name: CI
 
-# Só em PR e no push para a hml (limite de minutos do plano gratuito; ADR 0009).
-# O Coolify publica a cada push na hml: a proteção de branch exige o check "CI ok" no PR.
+# Só em PR para a hml ou a main (limite de minutos do plano gratuito; ADR 0009). O push na hml não
+# roda o CI: o PR já validou, e o Coolify publica a cada push sem esperar por ele. Não há proteção de
+# branch no plano gratuito: "CI ok" é o check a conferir antes do merge, por regra de conduta.
+# Os caches que os PRs leem são gravados na hml por cache.yml.
 on:
   pull_request:
     branches: [hml, main]
-  push:
-    branches: [hml]
 
 permissions:
   contents: read
@@ -17,9 +17,12 @@ concurrency:
 
 jobs:
   changes:
-    name: Detectar pastas alteradas
+    name: Segredos (Gitleaks) e pastas alteradas
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # o Gitleaks comenta no PR o que achar
     outputs:
       backend: ${{ steps.diff.outputs.backend }}
       frontend: ${{ steps.diff.outputs.frontend }}
@@ -29,20 +32,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Roda em todo PR, inclusive só de documentação (segredo também vaza em .md).
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           all=false
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
-             || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             all=true # sem base confiável: roda tudo
             files=""
           else
             files=$(git diff --name-only "$BASE" "$GITHUB_SHA")
           fi
-          # Mudou o próprio CI: confere tudo.
+          # Mudou o próprio CI: confere tudo. Mudança só em docs/ ou *.md não liga nenhuma parte.
           if printf '%s\n' "$files" | grep -qE '^\.github/workflows/ci\.yml$'; then all=true; fi
           check() { # $1 = nome da saída, $2 = regex dos caminhos
             if [ "$all" = true ] || printf '%s\n' "$files" | grep -qE "$2"; then
@@ -64,11 +71,22 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # Os bancos sobem em segundo plano enquanto o Go é preparado; a espera vem depois.
+      - name: Subir PostgreSQL 18, MySQL 8.0/8.4 e MariaDB 11.8 (sem esperar)
+        run: docker compose -f docker-compose.test.yml up -d
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-      - name: Subir PostgreSQL 18, MySQL 8.0/8.4 e MariaDB 11.8
+          cache: false # cache próprio abaixo, com chave de reserva
+      # Mudou o go.sum: restaura o cache mais recente da hml em vez de compilar tudo do zero.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('backend/go.mod', 'backend/go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+      - name: Esperar os bancos ficarem saudáveis
         run: docker compose -f docker-compose.test.yml up -d --wait
       - name: go vet e go test -race (igual ao make backend-test)
         run: make backend-test
@@ -128,11 +146,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Em PR só lê o cache; quem grava é o cache.yml, na hml (a main não roda CI).
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/hml' }}
       - name: Testes unitários JVM e build debug
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
-  # Único check a exigir na proteção da branch: jobs pulados (pasta sem mudança) contam como ok.
+  # Check único a conferir antes do merge: jobs pulados (pasta sem mudança) contam como ok.
   ci-ok:
     name: CI ok
     needs: [changes, backend, frontend, contracts, mobile]

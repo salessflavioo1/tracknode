@@ -11,7 +11,7 @@ Segredos e endereços de infraestrutura nunca entram no repositório. Tudo abaix
 
 ## 1. Deploy
 
-1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, ADR 0009) roda no PR e no push para a `hml`, só nas partes cuja pasta mudou (backend, frontend, contratos, app Android), e o check `CI ok` deve estar verde antes do merge na `hml`. Testes de emulador (Maestro) e E2E ficam fora do Actions.
+1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, ADR 0009) roda no PR para a `hml` ou a `main` (o Gitleaks sempre; os testes só nas partes cuja pasta mudou: backend, frontend, contratos, app Android), e o check `CI ok` deve estar verde antes do merge na `hml`. Testes de emulador (Maestro) e E2E ficam fora do Actions.
 2. O push na `hml` publica em hml; o fluxo de branches e merge está no `AGENTS.md` e no ADR 0009. O hook `pre-push` (`mise run hooks`) vale só onde foi instalado, e um merge com CI vermelho ou em andamento publica sem checagem.
 3. Abra o PR `hml` → `main` só quando o responsável pedir. O merge publica em prod.
 

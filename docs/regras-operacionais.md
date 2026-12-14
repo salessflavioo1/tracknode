@@ -25,7 +25,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 
 ## 2b. CI (ADR 0009)
 
-- `.github/workflows/ci.yml` roda só em PR (para `hml` ou `main`) e em push na `hml`; um job por parte, cada um só quando sua pasta muda; `CI ok` é o check a exigir. Não crie gatilhos em outras branches: o plano gratuito tem limite de minutos.
+- `.github/workflows/ci.yml` roda só em PR (para `hml` ou `main`); o Gitleaks roda em todo PR e cada parte só quando sua pasta muda; `CI ok` é o check a conferir. `.github/workflows/cache.yml` roda no push da `hml` só quando mudam as dependências, para gravar os caches que os PRs leem. Não crie gatilhos em outras branches: o plano gratuito tem limite de minutos.
 - Teste falhando se corrige ou se reporta; não se desliga job, check ou teste para liberar merge.
 - Fora do Actions: E2E Playwright e Maestro no emulador (máquina do responsável).
 - Branches, PR e merge: `AGENTS.md` ("Fluxo de Branches") e ADR 0009.

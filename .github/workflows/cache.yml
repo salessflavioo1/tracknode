@@ -1,0 +1,101 @@
+name: Cache da hml
+
+# Grava na hml os caches que os PRs para a hml leem (o GitHub só deixa um PR restaurar cache da
+# própria branch-base ou da padrão). Não testa nada: só compila. Roda quando mudam as dependências
+# de uma parte, ou este arquivo; workflow_dispatch aquece tudo à mão. ADR 0009.
+on:
+  push:
+    branches: [hml]
+    paths:
+      - backend/go.mod
+      - backend/go.sum
+      - mobile/**/*.gradle.kts
+      - mobile/gradle/**
+      - mobile/gradle.properties
+      - .github/workflows/cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Cache do Go (build e testes com -race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: precisa
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+             || git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE '^(backend/go\.(mod|sum)|\.github/workflows/cache\.yml)$'; then
+            echo "sim=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sim=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.precisa.outputs.sim == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      # Mesma chave do ci.yml: o PR restaura exatamente este cache.
+      - if: steps.precisa.outputs.sim == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('backend/go.mod', 'backend/go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+      - if: steps.precisa.outputs.sim == 'true'
+        name: go vet e compilar os testes com -race (sem rodar, sem bancos)
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test -race -count=1 -run '^$' ./...
+
+  gradle:
+    name: Cache do Gradle (testes JVM e build debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: precisa
+        working-directory: .
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+             || git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE '^(mobile/.*\.gradle\.kts|mobile/gradle/.*|mobile/gradle\.properties|\.github/workflows/cache\.yml)$'; then
+            echo "sim=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sim=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.precisa.outputs.sim == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # Aqui o ref é a hml: o cache é gravado (no ci.yml, em PR, só é lido).
+      - if: steps.precisa.outputs.sim == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - if: steps.precisa.outputs.sim == 'true'
+        name: Mesmas tarefas do ci.yml
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
