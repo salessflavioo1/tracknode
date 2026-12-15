@@ -11,19 +11,16 @@ cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || true
 # As regras ficam no CLAUDE.md e no AGENTS.md, que a sessão já carrega; aqui só os avisos.
 avisos=()
 
-# 1) .mcp.json local: só confere o que existir; a ausência dele não é aviso.
-if [ -f .mcp.json ]; then
-  if ! node -e 'JSON.parse(require("fs").readFileSync(".mcp.json", "utf8"))' 2>/dev/null; then
-    avisos+=(".mcp.json invalido (JSON nao parseia).")
-  fi
-  if grep -Eq '"(Authorization|authorization)"[^$]*"Bearer [A-Za-z0-9|]{20,}' .mcp.json 2>/dev/null; then
-    avisos+=(".mcp.json tem token literal: use \${VARIAVEL} de ambiente.")
+# 1) .mcp.json versionado (ADR 0015): sem segredo nem endereço literal.
+if [ -f .mcp.json ] && command -v node >/dev/null 2>&1; then
+  if ! problemas=$(node scripts/hooks/confere-mcp-json.js < .mcp.json 2>&1); then
+    while IFS= read -r p; do avisos+=(".mcp.json: $p"); done <<< "$problemas"
   fi
 fi
 
-# 2) .mcp.json e estado local fora do Git.
+# 2) Estado local fora do Git.
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  for f in .mcp.json .claude/settings.local.json .claude/knowledge-graph.jsonl; do
+  for f in .claude/settings.local.json .claude/knowledge-graph.jsonl; do
     if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
       avisos+=("$f esta VERSIONADO: remova do indice (git rm --cached) e confira o .gitignore.")
     fi

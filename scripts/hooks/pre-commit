@@ -7,12 +7,25 @@ if ! command -v gitleaks >/dev/null 2>&1; then
 fi
 
 # Arquivos locais que nunca podem ir para o Git (URLs/IPs de infraestrutura, estado de agentes).
-for f in .mcp.json .claude/settings.local.json .claude/knowledge-graph.jsonl; do
+for f in .claude/settings.local.json .claude/knowledge-graph.jsonl; do
   if git diff --cached --name-only | grep -qx "$f"; then
     echo "[ERRO] $f esta no commit. Remova com: git rm --cached $f" >&2
     exit 1
   fi
 done
+
+# .mcp.json versionado (ADR 0015): só https com nome de host e segredos em ${VARIAVEL}.
+if git diff --cached --name-only --diff-filter=ACMR | grep -qx .mcp.json; then
+  if ! command -v node >/dev/null 2>&1; then
+    echo "[ERRO] .mcp.json esta no commit e o node nao esta no PATH para conferi-lo." >&2
+    exit 1
+  fi
+  if ! problemas=$(git show :.mcp.json | node scripts/hooks/confere-mcp-json.js); then
+    echo "[ERRO] .mcp.json com segredo ou endereco literal:" >&2
+    echo "$problemas" >&2
+    exit 1
+  fi
+fi
 
 echo "[gitleaks] Verificando alteracoes staged..."
 # Usa o .gitleaks.toml da raiz (regras padrao + token do Coolify + IPv4 publico em config).
