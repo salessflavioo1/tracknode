@@ -18,7 +18,7 @@ Para o `testa-hooks.sh`:
 - Separar os casos em grupos (`scripts/testa-hooks.d/NN-assunto.sh`) que o `testa-hooks.sh` roda e soma. Um assunto novo é um arquivo novo, que não conflita com nada.
 
 ## Decisão
-- **Índice de ADRs:** opção 3. É a mais simples (uma linha no `.gitattributes`) e a mais segura (o union só alcança a tabela). O `docs/README.md` aponta para `docs/adr/indice.md`. A regra é só acrescentar linhas no fim; corrigir uma linha existente vai num PR à parte. Numa junção, a ordem das linhas novas pode ficar trocada, o que é só cosmético.
+- **Índice de ADRs:** opção 3. É a mais simples (uma linha no `.gitattributes`) e a mais segura (o union só alcança a tabela). O `AGENTS.md` aponta para `docs/adr/indice.md`. Até 2026-12-15, quem apontava era o `docs/README.md`, que saiu a pedido do responsável porque o GitHub o exibia na página inicial; o que só existia nele foi para o `AGENTS.md`. A regra é só acrescentar linhas no fim; corrigir uma linha existente vai num PR à parte. Numa junção, a ordem das linhas novas pode ficar trocada, o que é só cosmético.
 - **`testa-hooks.sh`:** vira um executor que roda cada `scripts/testa-hooks.d/*.sh`, em ordem de nome e num bash próprio, e soma as falhas. Cada grupo:
   - recebe `RAIZ`, `H` e `P`;
   - imprime `ok    [...]` ou `FALHA [...]` por caso;
