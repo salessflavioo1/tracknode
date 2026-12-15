@@ -171,7 +171,7 @@ fi
 # entao as regras de permissao continuam valendo.
 node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
 ${AVISO_REVISAO}${AVISO_SKILL}${AVISO_DESIGN}${AVISO_TELA}${AVISO_DOCS}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
-1. Skill da tarefa carregada e docs/ + ADRs do modulo consultados?
+1. Skill da tarefa carregada, docs/ do modulo lido e, pelo indice docs/adr/indice.md, a ADR do assunto consultada?
 2. Codigo de produto em contrato entre modulos, proof, migration ou repositorio multi-SGBD: passou pelo arquiteto-revisor? (CI, docs e harness: nao se aplica)
 3. No escopo do pedido, editado so com Edit/Write, com docs/ atualizado se a mudanca for estrutural?
 EOF

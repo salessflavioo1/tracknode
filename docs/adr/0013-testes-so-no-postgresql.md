@@ -2,6 +2,7 @@
 
 - Status: aprovada (pedido do responsável em 2026-12-14)
 - Data: 2026-12-14
+- Substitui: ADR 0009, só os bancos do job `backend` do CI.
 
 ## Contexto
 O AGENTS.md lista quatro SGBDs suportados (PostgreSQL, MySQL 8.0, MySQL LTS e MariaDB LTS), e até aqui todo teste de integração rodava nos quatro:
