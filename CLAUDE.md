@@ -9,6 +9,7 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - `frontend-fsd`: Ao criar ou modificar fatias FSD, componentes React, hooks TanStack Query ou tipos TypeScript.
 - `testes-pragmaticos`: Ao escrever ou revisar testes unitários, de integração (multi-SGBD / HTTP) ou E2E.
 - Sem skill dedicada (seguir o AGENTS.md e o ADR `docs/adr/0001-stack-mobile-blockchain-e-prova.md`): `contracts/` (Solidity/Foundry) e `mobile/` (Kotlin/Compose). Em `proof` ou no contrato, use também `arquitetura-modular`.
+- O hook de edição recusa uma vez, com `[SKILL DO DOMINIO]`, a primeira edição de um arquivo cuja skill ainda não foi chamada na sessão, e diz qual skill é (ADR 0012). Chame-a com a ferramenta `Skill` e repita a edição. A recusa não se repete; o aviso some depois que a skill é carregada. `TRACKNODE_SKILL_MODO=aviso` deixa só o aviso.
 
 ## Fatos, Evidências e Escopo (anti-alucinação)
 

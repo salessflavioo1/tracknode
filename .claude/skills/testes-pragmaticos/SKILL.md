@@ -1,6 +1,6 @@
 ---
 name: testes-pragmaticos
-description: Estratégia de pirâmide de testes pragmática (70% unitários, 25% integração multi-SGBD e HTTP, 5% E2E com Playwright). Use ao escrever, revisar ou executar testes no back-end ou front-end.
+description: Pirâmide de testes pragmática (70% unitários, 25% integração multi-SGBD e HTTP, 5% E2E com Playwright). Use antes de criar ou editar um teste — *_test.go em backend/, *.test.ts(x) em frontend/src, frontend/e2e ou contracts/test — e ao planejar ou revisar testes de uma mudança.
 ---
 
 # Pirâmide de Testes Pragmática
