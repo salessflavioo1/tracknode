@@ -51,6 +51,10 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skills-dominio.sh limpa"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/design-mcp.sh limpa"
           }
         ]
       }
@@ -83,6 +87,15 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skills-dominio.sh marca"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__stitch__.*|mcp__open-pencil__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/design-mcp.sh marca"
           }
         ]
       }
