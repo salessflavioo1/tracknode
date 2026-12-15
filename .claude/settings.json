@@ -34,6 +34,10 @@
     ]
   },
   "enabledMcpjsonServers": ["stitch"],
+  "enabledPlugins": {
+    "engineering@synced": false,
+    "productivity@synced": false
+  },
   "hooks": {
     "SessionStart": [
       {
