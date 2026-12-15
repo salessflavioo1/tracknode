@@ -45,7 +45,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 - Tokens só no Android Keystore (AES-GCM); nunca em `SharedPreferences` em texto puro. `LocalDataGuard` guarda apenas o id do dono dos dados locais.
 - Testes automáticos: unitários JVM (`make mobile-test`, que roda `./gradlew :app:testDebugUnitTest`, sem aparelho nem emulador) e build (`make mobile-build`). Instrumentados só para Room e WorkManager e só em aparelho/emulador.
 - Validação em emulador/aparelho (fluxos offline, câmera, App Link, Maestro) acontece na máquina do responsável (omarchy), **não no GitHub Actions**, por enquanto.
-- Mudar o desenho de telas: alinhar no Stitch (ou no Open-Pencil) primeiro, depois codificar, depois conferir no aparelho. Capturas de tela só com dados fictícios, em `artifacts/screenshots/`.
+- Mudar o desenho de telas: alinhar primeiro no Stitch, a ferramenta padrão (no Open-Pencil só quando o Stitch não estiver disponível ou for preciso um arquivo de design local; ver `AGENTS.md`, ADR 0015), depois codificar, depois conferir no aparelho. Capturas de tela só com dados fictícios, em `artifacts/screenshots/`.
 - Mais regras e lições do app: `docs/arquitetura.md`, seção "App Android".
 
 ## 5. Harness do Claude Code

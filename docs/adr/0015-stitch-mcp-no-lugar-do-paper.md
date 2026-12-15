@@ -33,6 +33,11 @@ Opção 3, escolhida pelo responsável:
   O Gitleaks continua rodando por cima.
 - `.claude/settings.json` traz `enabledMcpjsonServers: ["stitch"]`, porque a nuvem não tem como aprovar o servidor de forma interativa. A lista `allow` libera só as ferramentas de leitura: `list_projects`, `get_project`, `list_screens`, `get_screen` e `list_design_systems`. As que geram, editam ou apagam continuam pedindo confirmação.
 - O Paper sai de toda a configuração: `.mcp.json.example`, `settings.local.json.example`, `AGENTS.md` e as regras de design. Ficam as menções históricas, como "protótipo aprovado no Paper" nos ADRs 0001 e 0007, no `frontend/README.md` e em comentários de código. Elas registram onde o desenho foi aprovado, não mandam usar o Paper.
+- **Prioridade (acrescentada em 2026-12-15, a pedido do responsável):** o Stitch é a ferramenta de design padrão. O open-pencil continua no `.mcp.json.example` e liberado no `settings.json` (`mcp__open-pencil__*`), mas só como alternativa, quando:
+  - o Stitch não está disponível: sem `STITCH_API_KEY` ou com o serviço fora do ar;
+  - o trabalho pede um arquivo de design local.
+
+  Por ser `stdio` local, o open-pencil não existe nas sessões na nuvem. Quem usar a alternativa avisa o responsável. O `testa-hooks` confere essa ordem no `AGENTS.md` (grupo `60-mcp-json.sh`).
 - Os MCPs locais (memory, playwright, open-pencil e coolify) ficam no `.mcp.json.example`. Cada pessoa os adiciona com `claude mcp add-json -s local <nome> '<json>'`, e eles nunca entram no `.mcp.json`.
 
 ## Consequências
