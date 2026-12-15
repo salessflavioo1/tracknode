@@ -14,18 +14,20 @@ INFO=$(printf '%s' "$INPUT" | node -e '
       const cmd = ti.command || "";
       const sessao = j.session_id || "";
       const base = String(ti.base || "");
-      console.log(JSON.stringify({ tool, filePath, cmd, sessao, base }));
+      const head = String(ti.head || "");
+      console.log(JSON.stringify({ tool, filePath, cmd, sessao, base, head }));
     } catch {
-      console.log(JSON.stringify({ tool: "", filePath: "", cmd: "", sessao: "", base: "" }));
+      console.log(JSON.stringify({ tool: "", filePath: "", cmd: "", sessao: "", base: "", head: "" }));
     }
   });
-' 2>/dev/null || echo '{"tool":"","filePath":"","cmd":"","sessao":"","base":""}')
+' 2>/dev/null || echo '{"tool":"","filePath":"","cmd":"","sessao":"","base":"","head":""}')
 
 TOOL=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.tool)')
 FILE_PATH=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.filePath)')
 CMD=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.cmd)')
 SESSAO=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.sessao)')
 PR_BASE=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.base)')
+PR_HEAD=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.head)')
 
 # Commit e abertura de PR (gh pr create, gh api .../pulls com campos, ferramenta MCP *create_pull_request).
 COMMIT=""; PR=""
@@ -36,7 +38,10 @@ if [ "$TOOL" = "Bash" ]; then
       printf '%s' "$CMD" | grep -Eq "repos/[^ ]+/pulls([ '\"?]|$)" &&
       printf '%s' "$CMD" | grep -Eq '(^| )(-f|-F|--field|--raw-field|--input|-X POST|--method POST)( |=|$)'; }; then
     PR=1
-    PR_BASE=$(printf '%s' "$CMD" | grep -oE "(base=|--base[ =])[^ '\"]+" | head -1 | sed -E 's/^(base=|--base[ =])//' || true)
+    # base= / head= (gh api -f) e --base / --head (gh pr create). Os atalhos -B/-H ficam de fora: no gh api, -H
+    # é cabeçalho HTTP. Só vale o argumento solto (início, espaço ou aspas antes), para não ler `head=` citado no corpo do PR.
+    PR_BASE=$(printf '%s' "$CMD" | grep -oE "(^|[ '\"])(base=|--base[ =])[^ '\"\`]+" | head -1 | sed -E "s/^[ '\"]?(base=|--base[ =])//" || true)
+    PR_HEAD=$(printf '%s' "$CMD" | grep -oE "(^|[ '\"])(head=|--head[ =])[^ '\"\`]+" | head -1 | sed -E "s/^[ '\"]?(head=|--head[ =])//" || true)
   fi
   # No Bash o checklist só aparece no commit e na abertura de PR; Edit e Write sempre o recebem.
   if [ -z "$COMMIT" ] && [ -z "$PR" ]; then
@@ -52,24 +57,29 @@ if [ -z "$LABEL" ] && [ -n "$CMD" ]; then
 fi
 [ -z "$LABEL" ] && LABEL="$TOOL"
 
-# Trava de revisão (ADR 0018): commit ou PR que leva migration ou contrato entre módulos é recusado até a
-# sessão rodar o subagente arquiteto-revisor. TRACKNODE_REVISAO_MODO=aviso ou sem session_id: só avisa.
+# Trava de revisão (ADR 0018, corrigida no ADR 0019): commit ou PR que leva migration ou contrato entre
+# módulos é recusado se o conteúdo exato de algum desses arquivos não foi revisado pelo arquiteto-revisor
+# nesta sessão. No PR, os arquivos vêm da diferença base...head do próprio PR, não do HEAD local.
+# TRACKNODE_REVISAO_MODO=aviso ou sem session_id: só avisa.
 RV="$(dirname "${BASH_SOURCE[0]}")/revisao.sh"
 AVISO_REVISAO=""
-if [ -n "$COMMIT$PR" ] && [ -n "$(bash "$RV" falta "$SESSAO" 2>/dev/null || true)" ]; then
+if [ -n "$COMMIT$PR" ]; then
   if [ -n "$PR" ]; then
-    ARQS=$(bash "$RV" do-pr "${PR_BASE:-hml}" 2>/dev/null) || ARQS=""
+    PEND=$(bash "$RV" pendentes "$SESSAO" pr "${PR_BASE:-hml}" "$PR_HEAD" 2>/dev/null || true)
   else
-    ARQS=$(bash "$RV" do-commit "$CMD" 2>/dev/null || true)
+    PEND=$(bash "$RV" pendentes "$SESSAO" commit "$CMD" 2>/dev/null || true)
   fi
-  SENS=$(printf '%s\n' "$ARQS" | bash "$RV" sensiveis 2>/dev/null | head -5 | paste -sd, - | sed 's/,/, /g' || true)
-  if [ -n "$SENS" ]; then
+  if [ "${PEND:0:1}" = "?" ]; then
+    AVISO_REVISAO="[REVISAO DE ARQUITETURA] Nao deu para listar os arquivos do PR (${PEND#? }): rode git fetch e confira se ele leva migration ou contrato entre modulos sem revisao.
+"
+  elif [ -n "$PEND" ]; then
+    SENS=$(printf '%s\n' "$PEND" | head -5 | paste -sd, - | sed 's/,/, /g')
     if [ "${TRACKNODE_REVISAO_MODO:-}" != "aviso" ] && [ -n "$SESSAO" ]; then
-      MOTIVO="[REVISAO DE ARQUITETURA] Recusado: este commit ou PR leva migration ou contrato entre modulos ($SENS) e a sessao ainda nao rodou o subagente arquiteto-revisor. Rode-o (ferramenta Agent, subagent_type arquiteto-revisor) sobre a mudanca, trate os achados e repita. A recusa se repete ate a revisao. Escape do responsavel: TRACKNODE_REVISAO_MODO=aviso (ADR 0018)."
+      MOTIVO="[REVISAO DE ARQUITETURA] Recusado: este commit ou PR leva migration ou contrato entre modulos ($SENS) com conteudo que o subagente arquiteto-revisor nao revisou nesta sessao (nunca revisado, ou mudou depois da revisao). A revisao vale so para o conteudo exato revisado. Rode-o (ferramenta Agent, subagent_type arquiteto-revisor) sobre a versao final; para PR de outra branch, faca checkout dela antes. Escape do responsavel: TRACKNODE_REVISAO_MODO=aviso (ADR 0018 e 0019)."
       MOTIVO="$MOTIVO" node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: process.env.MOTIVO } }))'
       exit 0
     fi
-    AVISO_REVISAO="[REVISAO DE ARQUITETURA] Este commit ou PR leva migration ou contrato entre modulos ($SENS) e a sessao ainda nao rodou o arquiteto-revisor (CLAUDE.md).
+    AVISO_REVISAO="[REVISAO DE ARQUITETURA] Este commit ou PR leva migration ou contrato entre modulos ($SENS) com conteudo nao revisado pelo arquiteto-revisor nesta sessao (CLAUDE.md).
 "
   fi
 fi

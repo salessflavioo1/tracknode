@@ -11,9 +11,12 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Blockchain:** Solidity · Foundry (`forge` testes/deploy, `anvil` Ethereum local) · bindings Go via `abigen` (go-ethereum). Contrato `ProofRegistry` em `contracts/`.
 - **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
 - **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
-- **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` e `docs/runbook.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. O knowledge-graph está congelado: não se consulta nem se atualiza (ADR 0005).
+- **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` (contrato HTTP, limites de abuso, CORS), `docs/runbook.md` (deploy, rollback, backup, segredos, smoke) e o índice de decisões `docs/adr/indice.md`. Ordem de verdade: código > ADR aprovado > documentos. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. Armadilha ou regra de operação descoberta vai para `docs/regras-operacionais.md` (ou `docs/arquitetura.md`, se for de módulo), com a origem. Nenhum documento registra segredo, token, chave, IP de servidor ou URL de infraestrutura. O knowledge-graph está congelado: não se consulta nem se atualiza (ADR 0005).
 - **Trava de docs (ADR 0018):** edição num módulo (`backend/internal/<mod>`, `backend/cmd/api`, `backend/db`, `contracts/`, `frontend/src`, `mobile/app/src`) é recusada pelo hook, com `[DOCS DO MODULO]`, até a sessão ler com a ferramenta `Read` o documento dele: `docs/arquitetura.md` (migration: `docs/regras-operacionais.md`). Módulo do backend sem seção em `docs/arquitetura.md` só recebe aviso, e a seção se cria na mesma mudança. Depois da compactação, a recusa volta até nova leitura. Escape do responsável: `TRACKNODE_DOCS_MODO=aviso`.
 - **Decisões:** ADRs numerados em `docs/adr/`. Um ADR aprovado prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
+  - ADR novo: próximo número, as mesmas seções dos existentes.
+  - No índice, acrescenta-se uma linha no fim de `docs/adr/indice.md`. Ele tem `merge=union` no `.gitattributes`, então dois PRs que acrescentam uma linha cada se juntam sem conflito. Corrigir uma linha existente vai num PR à parte (ADR 0014).
+  - Status "retroativa": a decisão já estava implementada quando o ADR foi escrito. Os ADRs 0006 a 0008 entraram assim, com o merge do PR #12.
 
 ## Arquitetura e Fronteiras
 
@@ -26,12 +29,12 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Isolamento entre módulos:** Os módulos de domínio não podem importar pacotes internos uns dos outros livremente. Integrações entre domínios ocorrem via contratos explícitos (interfaces/DTOs) compostos na camada de composição/entrada (ex.: `cmd/api`).
 - **Isolamento Multi-SGBD:** Detalhes de driver e dialeto SQL (PostgreSQL, MySQL 8.0/LTS, MariaDB LTS) ficam restritos à camada `repository` e `db/`. O `service` nunca depende de sintaxe ou comportamento específico de um banco.
 - **Serviços externos nunca bloqueiam nem mentem:** chamadas externas têm prazo; a falha de um serviço externo não derruba a operação principal nem vira veredito falso para o usuário (use estado "pendente/indisponível").
-- **Trava de revisão (ADR 0018):** commit ou abertura de PR que leve migration (`backend/db/migrations/**`) ou contrato entre módulos (`.go` de `backend/cmd/api`, fora testes) é recusado pelo hook, com `[REVISAO DE ARQUITETURA]`, até a sessão rodar o subagente `arquiteto-revisor` sobre a mudança. Escape do responsável: `TRACKNODE_REVISAO_MODO=aviso`. Quando o `arquiteto-revisor` é obrigatório (inclusive `proof` e repositórios, sem trava) está no `CLAUDE.md`.
+- **Trava de revisão (ADR 0018 e 0019):** commit ou abertura de PR que leve migration (`backend/db/migrations/**`) ou contrato entre módulos (`.go` de `backend/cmd/api`, fora testes) é recusado pelo hook, com `[REVISAO DE ARQUITETURA]`, se o conteúdo exato desses arquivos não foi revisado pelo subagente `arquiteto-revisor` na sessão. Mudou depois da revisão, revise de novo. No PR, contam os arquivos da diferença `base...head` do próprio PR; para PR de outra branch, faça checkout dela antes de revisar. Escape do responsável: `TRACKNODE_REVISAO_MODO=aviso`. Quando o `arquiteto-revisor` é obrigatório (inclusive `proof` e repositórios, sem trava) está no `CLAUDE.md`.
 
 #### Módulos de domínio e prova on-chain
 
-- **Módulos:** `auth` (usuários e perfis `ADMIN`/`OPERATOR`/`AUDITOR`), `product` (produtos e lotes), `event` (eventos logísticos da cadeia) e `proof` (prova SHA-256 e registro on-chain).
-- **Porta `proof` → blockchain:** o `service` de `proof` declara uma interface pequena (ex.: `ChainRegistry` com registrar e consultar hash). O adaptador `go-ethereum`/`abigen` fica em `backend/internal/proof/chain_eth.go` (ou `backend/internal/platform/ethereum/`) e é injetado em `cmd/api`. Nenhum `service` importa go-ethereum nem conhece detalhes de Ethereum.
+- **Módulos:** `auth` (usuários e perfis `ADMIN`/`OPERATOR`/`AUDITOR`), `product` (produtos e lotes), `event` (eventos logísticos da cadeia), `proof` (prova SHA-256 e registro on-chain) e `verification` (relatório público de integridade por produto, com portas ligadas em `cmd/api`; detalhes em `docs/arquitetura.md`).
+- **Porta `proof` → blockchain:** o `service` de `proof` declara uma interface pequena (ex.: `ChainRegistry` com registrar e consultar hash). O adaptador `go-ethereum` fica em `backend/internal/proof/chain_eth.go`, usa o binding gerado pelo `abigen` em `backend/internal/platform/ethereum/proofregistry` e é injetado em `cmd/api`. Nenhum `service` importa go-ethereum nem conhece detalhes de Ethereum.
 - **Porta `event` → `proof`:** `event` define a porta de que precisa (calcular e registrar prova de um evento); `cmd/api` conecta os módulos. `event` nunca importa `proof` diretamente.
 - **Blockchain nunca bloqueia o evento:** o evento e a prova SHA-256 local são gravados no banco na mesma transação. O registro on-chain é assíncrono; se falhar, o evento permanece com `onChainTxHash` nulo (prova pendente) e um reenviador tenta de novo quando a rede voltar. Falha de blockchain nunca retorna erro ao criador do evento.
 - **Selo de integridade (verificação):** `Íntegro` só com prova local conferida **e** registro on-chain conferido; `Prova pendente` quando a prova local confere mas o on-chain não foi confirmado; `Adulterado` quando os dados atuais não batem com a prova ou com o registro on-chain.
@@ -76,8 +79,8 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Fluxo de Branches
 
-- **`hml` (homologação):** branch de integração; o Coolify publica a cada push nela. O código entra na `hml` só por PR, com o `CI ok` verde (ADR 0009).
-- **`main` (produção):** branch padrão do repositório. Só recebe o que já foi validado em `hml`, por PR `hml` → `main`, e somente quando o responsável pedir.
+- **`hml` (homologação):** branch padrão do repositório no GitHub e branch de integração; o Coolify publica a cada push nela. O código entra na `hml` só por PR, com o `CI ok` verde (ADR 0009).
+- **`main` (produção):** só recebe o que já foi validado em `hml`, por PR `hml` → `main`, e somente quando o responsável pedir.
 - **Branches de trabalho** (sessões `claude/<tema>`, PRs de dependências) nascem da `hml` e voltam para ela por PR. Commit e push nelas são livres; abrir o PR para a `hml` é o fim normal do trabalho.
 - **Aprovação no merge:** o responsável aprova e mescla o PR. Push direto na `hml`/`main`, merge de PR, mudar a branch padrão ou criar, apagar ou forçar (`--force`) branches remotas só com pedido explícito. Não há proteção de branch no GitHub (plano gratuito): a única trava técnica é o hook `pre-push` local; o resto é regra de conduta.
 
@@ -87,7 +90,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **~25% Integração:** Camada `repository` contra instâncias reais dos SGBDs suportados e `handler` com `net/http/httptest`.
 - **Contrato:** `forge test` cobre registro, imutabilidade e consulta do `ProofRegistry`. O adaptador Go roda em teste de integração contra o EVM simulado em processo do go-ethereum (`ethclient/simulated`, sem rede); o `anvil` serve ao ambiente local de desenvolvimento; `service` usa fake da porta da blockchain, incluindo o cenário "blockchain fora do ar".
 - **Mobile:** unitários JVM para ViewModels e regras puras; instrumentados só para Room e WorkManager.
-- **~5% E2E:** Apenas fluxos críticos ponta a ponta com Playwright (`npx playwright test`).
+- **~5% E2E:** Apenas fluxos críticos ponta a ponta com Playwright (`pnpm e2e` na pasta `frontend/`).
 - **Testes e CI não se removem para "destravar" uma tarefa.** Teste falhando se corrige ou se reporta; remover/desativar teste, CI ou checagem exige pedido explícito.
 
 ## Uso de MCPs (Design e Navegador)
