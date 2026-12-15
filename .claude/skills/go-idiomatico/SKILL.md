@@ -1,6 +1,6 @@
 ---
 name: go-idiomatico
-description: Padrões de implementação para back-end em Go imperativo com net/http e persistência multi-SGBD (PostgreSQL LTS com sqlc/pgx, MySQL 8.0, MySQL LTS e MariaDB LTS), incluindo tratamento de erros, datas UTC e transações. Use ao escrever ou editar código Go ou SQL.
+description: Go imperativo com net/http e persistência multi-SGBD (PostgreSQL com sqlc/pgx, MySQL 8.0/LTS e MariaDB LTS), com tratamento de erros, datas UTC e transações. Use antes de criar ou editar qualquer .go, .sql ou configuração do sqlc em backend/ (handler, service, repository, migration, query, modelo e os testes deles), mesmo numa mudança pequena.
 ---
 
 # Go Idiomático & Persistência Multi-SGBD

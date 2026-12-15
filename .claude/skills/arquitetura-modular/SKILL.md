@@ -1,6 +1,6 @@
 ---
 name: arquitetura-modular
-description: Define fronteiras entre domínios, fluxo unidirecional em camadas no back-end, isolamento multi-SGBD, hierarquia FSD no front-end e uso pragmático de S e ID do SOLID. Use ao criar novos módulos, portas, contratos entre domínios ou reorganizar diretórios.
+description: Fronteiras entre módulos, portas e contratos, camadas handler → service → repository, isolamento multi-SGBD, hierarquia FSD e S/ID do SOLID. Use antes de editar backend/cmd/api (composição dos módulos), backend/internal/proof ou contracts/src, ao criar um módulo novo em backend/internal, ao criar ou mudar uma porta ou DTO entre módulos e ao mover pastas. Não se aplica a CI, docs ou harness.
 ---
 
 # Arquitetura Modular & Fronteiras
