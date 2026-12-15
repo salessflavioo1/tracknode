@@ -1,6 +1,6 @@
 # 0016. MCP de design consultado antes de editar tela
 
-- Status: aprovada (pedido do responsável em 2026-12-15); a recusa única foi substituída pelo ADR 0017, que recusa toda edição de tela até a sessão consultar o MCP de design. O resto deste ADR continua valendo.
+- Status: aprovada (pedido do responsável em 2026-12-15)
 - Data: 2026-12-15
 
 ## Contexto

@@ -2,8 +2,7 @@
 
 - Status: aprovada (pedido do responsável em 2026-12-15)
 - Data: 2026-12-15
-- Corrige o ADR 0016 na regra da recusa; o resto do ADR 0016 (o que é tela, marcadores, válvulas) continua valendo.
-- Desde o ADR 0020, a recusa só vale com `TRACKNODE_DESIGN_MODO=trava`; por padrão o hook só avisa. A aprovação de design continua valendo.
+- Substitui: ADR 0016, só a regra da recusa.
 
 ## Contexto
 O ADR 0016 recusava só a primeira edição de tela de cada sessão que ainda não tinha chamado o Stitch ou o Open-Pencil. Num teste na nuvem em 2026-12-15, a sessão foi recusada na tela do frontend e, logo depois, editou uma tela do app Android só com um aviso, sem ter consultado nenhum MCP de design. A trava valia uma vez e depois virava texto, que era o problema que o ADR 0016 queria resolver.

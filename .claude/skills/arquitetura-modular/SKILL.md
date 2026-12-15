@@ -61,4 +61,4 @@ projeto/
 - [ ] Nenhum módulo de domínio importa pacote interno de outro domínio diretamente?
 - [ ] Todas as novas interfaces estão pequenas e declaradas no consumidor (`service`)?
 - [ ] Nenhum detalhe de dialeto SQL vazou para fora da camada `repository`?
-- [ ] Os documentos em `docs/` e a ADR foram atualizados com os novos módulos, portas ou dependências?
+- [ ] Os documentos em `docs/` foram atualizados com os novos módulos, portas ou dependências? Se a mudança é uma decisão de verdade (arquitetura, contrato entre módulos, ferramenta, política), há ADR nova, e a que ela substitui está marcada em `docs/adr/indice.md` (ADR 0021)?

@@ -2,7 +2,7 @@
 
 - Status: aprovada (pedido do responsável em 2026-12-15)
 - Data: 2026-12-15
-- Muda a regra da recusa dos ADRs 0016 e 0017: a trava de design passa a só avisar por padrão. Continuam valendo o que é tela, os marcadores e a aprovação de design (ADR 0017), que é regra de conduta.
+- Substitui: ADR 0017, só a regra da recusa (a trava de design passa a só avisar por padrão).
 
 ## Contexto
 Um retorno sobre o harness de outro projeto do responsável apontou três ajustes, que ele aprovou para o tracknode também. Antes de aplicar, conferimos se cada problema existia aqui:

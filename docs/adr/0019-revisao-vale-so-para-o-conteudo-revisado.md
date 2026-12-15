@@ -2,7 +2,7 @@
 
 - Status: aprovada (pedido do responsável em 2026-12-15)
 - Data: 2026-12-15
-- Corrige a trava de revisão do ADR 0018 (marca e lista de arquivos do PR). O resto do ADR 0018 continua valendo: arquivos sensíveis, gatilhos, escape e a trava de docs.
+- Substitui: ADR 0018, só a marca da revisão e a lista de arquivos do PR.
 
 ## Contexto
 Ao abrir o PR #33 (`hml` → `main`), a trava de revisão do ADR 0018 deixou passar um PR que leva migrations e `backend/cmd/api`, por duas falhas:
