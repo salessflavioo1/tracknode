@@ -15,3 +15,4 @@
 | 0013 | Testes de integração só no PostgreSQL por padrão | aprovada |
 | 0014 | PRs paralelos do harness sem conflito de merge | aprovada |
 | 0015 | Stitch MCP no lugar do Paper, com `.mcp.json` versionado | aprovada |
+| 0016 | MCP de design consultado antes de editar tela | aprovada |

@@ -97,5 +97,6 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
   - o trabalho pede um arquivo de design local, editável fora do Stitch.
 
   Diga ao responsável que usou a alternativa e por quê; o desenho aprovado volta para o Stitch quando ele estiver disponível.
+- **Exigência do MCP de design (ADR 0016):** a primeira edição de tela numa sessão que ainda não chamou `mcp__stitch__*` nem `mcp__open-pencil__*` é recusada uma vez pelo hook, com `[MCP DE DESIGN]`; depois, só aviso. Tela é `frontend/src/pages`, `frontend/src/widgets` e `mobile/.../ui` (fora ViewModels e testes). Sem `STITCH_API_KEY`, só avisa. Para ajuste pequeno de estilo, use `TRACKNODE_DESIGN_MODO=aviso`.
 - **Playwright MCP:** prefira *accessibility snapshots* (árvore textual); *screenshots* só para conferir layout.
 - **Restrição de Contexto:** acione MCPs só quando a tarefa exigir contexto visual ou de navegador; para arquivos e logs, use ferramentas nativas.
