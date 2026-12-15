@@ -13,28 +13,65 @@ INFO=$(printf '%s' "$INPUT" | node -e '
       const filePath = ti.file_path || ti.path || "";
       const cmd = ti.command || "";
       const sessao = j.session_id || "";
-      console.log(JSON.stringify({ tool, filePath, cmd, sessao }));
+      const base = String(ti.base || "");
+      console.log(JSON.stringify({ tool, filePath, cmd, sessao, base }));
     } catch {
-      console.log(JSON.stringify({ tool: "", filePath: "", cmd: "", sessao: "" }));
+      console.log(JSON.stringify({ tool: "", filePath: "", cmd: "", sessao: "", base: "" }));
     }
   });
-' 2>/dev/null || echo '{"tool":"","filePath":"","cmd":"","sessao":""}')
+' 2>/dev/null || echo '{"tool":"","filePath":"","cmd":"","sessao":"","base":""}')
 
 TOOL=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.tool)')
 FILE_PATH=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.filePath)')
 CMD=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.cmd)')
 SESSAO=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.sessao)')
+PR_BASE=$(printf '%s' "$INFO" | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(j.base)')
 
+# Commit e abertura de PR (gh pr create, gh api .../pulls com campos, ferramenta MCP *create_pull_request).
+COMMIT=""; PR=""
 if [ "$TOOL" = "Bash" ]; then
-  # No Bash o checklist só aparece no commit; Edit e Write sempre o recebem.
-  if ! printf '%s' "$CMD" | grep -Eq '(^|[;&|[:space:]])git( -C [^ ]+)? commit'; then
+  printf '%s' "$CMD" | grep -Eq '(^|[;&|[:space:]])git( -C [^ ]+)? commit' && COMMIT=1
+  if printf '%s' "$CMD" | grep -Eq '(^|[;&|[:space:]])gh pr create' ||
+    { printf '%s' "$CMD" | grep -Eq '(^|[;&|[:space:]])gh api ' &&
+      printf '%s' "$CMD" | grep -Eq "repos/[^ ]+/pulls([ '\"?]|$)" &&
+      printf '%s' "$CMD" | grep -Eq '(^| )(-f|-F|--field|--raw-field|--input|-X POST|--method POST)( |=|$)'; }; then
+    PR=1
+    PR_BASE=$(printf '%s' "$CMD" | grep -oE "(base=|--base[ =])[^ '\"]+" | head -1 | sed -E 's/^(base=|--base[ =])//' || true)
+  fi
+  # No Bash o checklist só aparece no commit e na abertura de PR; Edit e Write sempre o recebem.
+  if [ -z "$COMMIT" ] && [ -z "$PR" ]; then
     exit 0
   fi
+elif printf '%s' "$TOOL" | grep -Eq 'create_pull_request$'; then
+  PR=1
 fi
 
 LABEL="$FILE_PATH"
 if [ -z "$LABEL" ] && [ -n "$CMD" ]; then
   LABEL="Bash: $CMD"
+fi
+[ -z "$LABEL" ] && LABEL="$TOOL"
+
+# Trava de revisão (ADR 0018): commit ou PR que leva migration ou contrato entre módulos é recusado até a
+# sessão rodar o subagente arquiteto-revisor. TRACKNODE_REVISAO_MODO=aviso ou sem session_id: só avisa.
+RV="$(dirname "${BASH_SOURCE[0]}")/revisao.sh"
+AVISO_REVISAO=""
+if [ -n "$COMMIT$PR" ] && [ -n "$(bash "$RV" falta "$SESSAO" 2>/dev/null || true)" ]; then
+  if [ -n "$PR" ]; then
+    ARQS=$(bash "$RV" do-pr "${PR_BASE:-hml}" 2>/dev/null) || ARQS=""
+  else
+    ARQS=$(bash "$RV" do-commit "$CMD" 2>/dev/null || true)
+  fi
+  SENS=$(printf '%s\n' "$ARQS" | bash "$RV" sensiveis 2>/dev/null | head -5 | paste -sd, - | sed 's/,/, /g' || true)
+  if [ -n "$SENS" ]; then
+    if [ "${TRACKNODE_REVISAO_MODO:-}" != "aviso" ] && [ -n "$SESSAO" ]; then
+      MOTIVO="[REVISAO DE ARQUITETURA] Recusado: este commit ou PR leva migration ou contrato entre modulos ($SENS) e a sessao ainda nao rodou o subagente arquiteto-revisor. Rode-o (ferramenta Agent, subagent_type arquiteto-revisor) sobre a mudanca, trate os achados e repita. A recusa se repete ate a revisao. Escape do responsavel: TRACKNODE_REVISAO_MODO=aviso (ADR 0018)."
+      MOTIVO="$MOTIVO" node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: process.env.MOTIVO } }))'
+      exit 0
+    fi
+    AVISO_REVISAO="[REVISAO DE ARQUITETURA] Este commit ou PR leva migration ou contrato entre modulos ($SENS) e a sessao ainda nao rodou o arquiteto-revisor (CLAUDE.md).
+"
+  fi
 fi
 
 # Skills do dominio do arquivo ainda nao carregadas nesta sessao (ADR 0012).
@@ -61,15 +98,15 @@ if [ -n "$FILE_PATH" ]; then
   fi
 fi
 
-# MCP de design antes de editar tela (ADR 0016), no mesmo modelo: a 1a edicao de tela numa sessao
-# que ainda nao chamou mcp__stitch__* nem mcp__open-pencil__* e recusada uma vez; depois, so aviso.
-# Sem STITCH_API_KEY (Stitch indisponivel) ou com TRACKNODE_DESIGN_MODO=aviso: nunca recusa, so avisa.
+# MCP de design antes de editar tela (ADR 0016, corrigido no ADR 0017): toda edicao de tela numa
+# sessao que ainda nao chamou mcp__stitch__* nem mcp__open-pencil__* e recusada, ate ela chamar um deles.
+# Sem STITCH_API_KEY (Stitch indisponivel), com TRACKNODE_DESIGN_MODO=aviso ou sem session_id (nao ha
+# como saber da consulta): nunca recusa, so avisa.
 DM="$(dirname "${BASH_SOURCE[0]}")/design-mcp.sh"
 AVISO_DESIGN=""
 if [ -n "$FILE_PATH" ] && [ -n "$(bash "$DM" falta "$SESSAO" "$FILE_PATH" 2>/dev/null || true)" ]; then
-  if [ "${TRACKNODE_DESIGN_MODO:-}" != "aviso" ] && [ -n "${STITCH_API_KEY:-}" ] &&
-    [ -n "$(bash "$DM" recusa "$SESSAO" 2>/dev/null || true)" ]; then
-    MOTIVO="[MCP DE DESIGN] Edicao recusada uma vez: $FILE_PATH e arquivo de tela, e esta sessao ainda nao consultou o MCP de design. Confira o desenho aprovado no Stitch (mcp__stitch__list_projects, list_screens, get_screen; o Open-Pencil so como alternativa, AGENTS.md) e repita a edicao. Esta recusa nao se repete nesta sessao. Ajuste pequeno de estilo: TRACKNODE_DESIGN_MODO=aviso (ADR 0016)."
+  if [ "${TRACKNODE_DESIGN_MODO:-}" != "aviso" ] && [ -n "${STITCH_API_KEY:-}" ] && [ -n "$SESSAO" ]; then
+    MOTIVO="[MCP DE DESIGN] Edicao recusada: $FILE_PATH e arquivo de tela, e esta sessao ainda nao consultou o MCP de design. Toda edicao de tela e recusada ate a sessao consultar o Stitch (mcp__stitch__list_projects, list_screens, get_screen; o Open-Pencil so como alternativa, AGENTS.md). Tela nova ou mudada precisa ainda do desenho aprovado pelo responsavel (link do projeto e imagem da tela na conversa, ADR 0017). Ajuste pequeno de estilo: o responsavel liga TRACKNODE_DESIGN_MODO=aviso (ADR 0016)."
     MOTIVO="$MOTIVO" node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: process.env.MOTIVO } }))'
     exit 0
   fi
@@ -79,11 +116,31 @@ if [ -n "$FILE_PATH" ] && [ -n "$(bash "$DM" falta "$SESSAO" "$FILE_PATH" 2>/dev
 "
 fi
 
+# Trava de docs (ADR 0018): edicao num modulo e recusada ate a sessao ler, com a ferramenta Read, o documento
+# dele em docs/. Modulo sem documento, TRACKNODE_DOCS_MODO=aviso ou sem session_id: so avisa.
+DOCS="$(dirname "${BASH_SOURCE[0]}")/docs-modulo.sh"
+AVISO_DOCS=""
+if [ -n "$FILE_PATH" ]; then
+  read -r D_TIPO D_DOC D_MOD < <(bash "$DOCS" falta "$SESSAO" "$FILE_PATH" 2>/dev/null || true) || true
+  if [ "${D_TIPO:-}" = "doc" ]; then
+    if [ "${TRACKNODE_DOCS_MODO:-}" != "aviso" ] && [ -n "$SESSAO" ]; then
+      MOTIVO="[DOCS DO MODULO] Edicao recusada: $FILE_PATH e do modulo $D_MOD, e esta sessao ainda nao leu o documento dele, $D_DOC. Leia-o com a ferramenta Read (cat no Bash nao conta) e repita. A recusa se repete ate a leitura. Escape do responsavel: TRACKNODE_DOCS_MODO=aviso (ADR 0018)."
+      MOTIVO="$MOTIVO" node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: process.env.MOTIVO } }))'
+      exit 0
+    fi
+    AVISO_DOCS="[DOCS DO MODULO] $FILE_PATH e do modulo $D_MOD: leia $D_DOC (ferramenta Read) antes de seguir.
+"
+  elif [ "${D_TIPO:-}" = "sem" ]; then
+    AVISO_DOCS="[DOCS DO MODULO] O modulo $D_DOC ainda nao tem documento em docs/ (seção em docs/arquitetura.md): crie-o na mesma mudanca (AGENTS.md, memoria do projeto).
+"
+  fi
+fi
+
 # No PreToolUse, texto puro em stdout nao chega ao agente: o checklist precisa
 # ir em JSON (hookSpecificOutput.additionalContext). Nao define permissionDecision,
 # entao as regras de permissao continuam valendo.
 node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
-${AVISO_SKILL}${AVISO_DESIGN}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
+${AVISO_REVISAO}${AVISO_SKILL}${AVISO_DESIGN}${AVISO_DOCS}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
 1. Skill da tarefa carregada e docs/ + ADRs do modulo consultados?
 2. Codigo de produto em contrato entre modulos, proof, migration ou repositorio multi-SGBD: passou pelo arquiteto-revisor? (CI, docs e harness: nao se aplica)
 3. No escopo do pedido, editado so com Edit/Write, com docs/ atualizado se a mudanca for estrutural?

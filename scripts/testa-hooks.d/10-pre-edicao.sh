@@ -1,6 +1,8 @@
 # Grupo do testa-hooks.sh: o pre-edicao.sh nunca bloqueia, e o checklist (JSON additionalContext)
 # aparece só em Edit, Write e git commit. Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
 falhas=0
+# As travas de revisão e de docs (ADR 0018) têm grupo próprio (80 e 90); aqui ficam em modo aviso.
+export TRACKNODE_REVISAO_MODO=aviso TRACKNODE_DOCS_MODO=aviso
 # t <nome> <com|sem checklist> <json de entrada>
 t() {
   local nome=$1 esperado=$2 json=$3 saida rc tem

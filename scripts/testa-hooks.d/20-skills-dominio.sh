@@ -4,6 +4,8 @@
 # recusa nem aviso. TRACKNODE_SKILL_MODO=aviso: só avisa no contexto, nunca recusa.
 # Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
 falhas=0
+# A trava de docs (ADR 0018) tem grupo próprio (90); aqui fica em modo aviso, para isolar a regra das skills.
+export TRACKNODE_DOCS_MODO=aviso
 S="$RAIZ/.claude/hooks/skills-dominio.sh"
 export TRACKNODE_SKILLS_DIR; TRACKNODE_SKILLS_DIR=$(mktemp -d)
 sk() {  # sk <nome> <condição> : registra ok/FALHA

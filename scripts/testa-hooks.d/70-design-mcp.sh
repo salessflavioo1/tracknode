@@ -1,17 +1,20 @@
-# Grupo do testa-hooks.sh: MCP de design antes de editar tela (ADR 0016). Com STITCH_API_KEY, a 1a edição
-# de tela numa sessão que não chamou mcp__stitch__* nem mcp__open-pencil__* é recusada uma vez; depois,
-# só aviso. Sem a chave, ou com TRACKNODE_DESIGN_MODO=aviso, nunca recusa. Backend, contratos e testes não
-# entram. Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
+# Grupo do testa-hooks.sh: MCP de design antes de editar tela (ADR 0016, trava corrigida no ADR 0017). Com
+# STITCH_API_KEY, toda edição de tela numa sessão que não chamou mcp__stitch__* nem mcp__open-pencil__* é
+# recusada, até a sessão chamar um deles. Sem a chave, com TRACKNODE_DESIGN_MODO=aviso ou sem session_id,
+# nunca recusa, só avisa. Backend, contratos e testes não entram. Recebe RAIZ, H e P do testa-hooks.sh; sai
+# com o nº de falhas.
 falhas=0
 D="$RAIZ/.claude/hooks/design-mcp.sh"
 S="$RAIZ/.claude/hooks/skills-dominio.sh"
 export TRACKNODE_DESIGN_DIR TRACKNODE_SKILLS_DIR
 TRACKNODE_DESIGN_DIR=$(mktemp -d); TRACKNODE_SKILLS_DIR=$(mktemp -d)
 unset TRACKNODE_DESIGN_MODO TRACKNODE_SKILL_MODO
+# A trava de docs (ADR 0018) tem grupo próprio (90); aqui fica em modo aviso, para isolar a regra do design.
+export TRACKNODE_DOCS_MODO=aviso
 dm() {  # dm <nome> <condição> : registra ok/FALHA
   if eval "$2"; then echo "ok    [design: $1]"; else echo "FALHA [design: $1]"; falhas=$((falhas+1)); fi
 }
-# Skills já carregadas em todas as sessões do teste, para isolar a regra do design da regra das skills.
+# Skills já carregadas nas sessões d1 a d6, para isolar a regra do design da regra das skills.
 skills() { for k in frontend-fsd go-idiomatico testes-pragmaticos arquitetura-modular; do
   printf '{"session_id":"%s","tool_name":"Skill","tool_input":{"skill":"%s"}}' "$1" "$k" | bash "$S" marca; done; }
 edita() {  # edita <sessão> <caminho relativo> [VAR=valor...] : "RECUSOU: <motivo>" ou o additionalContext
@@ -28,25 +31,41 @@ passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' && printf '%s' "$1
 aviso() { printf '%s' "$1" | grep -q '^\[MCP DE DESIGN\]'; }
 usa() { printf '{"session_id":"%s","tool_name":"%s","tool_input":{}}' "$1" "$2" | bash "$D" marca; }
 COM=STITCH_API_KEY=ficticia
+PAGE=frontend/src/pages/verify/ui/VerifyPage.tsx
+WIDGET=frontend/src/widgets/x/ui/X.tsx
+TELA_APP=mobile/app/src/main/java/com/tracknode/app/ui/home/HomeScreen.kt
 for s in d1 d2 d3 d4 d5 d6; do skills $s; done
-c=$(edita d1 frontend/src/pages/verify/ui/VerifyPage.tsx $COM)
+
+c=$(edita d1 $PAGE $COM)
 dm "1a edicao em pages com chave e recusada" 'recusou "$c"'
-c=$(edita d1 frontend/src/pages/verify/ui/VerifyPage.tsx $COM)
-dm "2a tentativa passa so com aviso" 'passou "$c" && aviso "$c"'
-c=$(edita d1 frontend/src/widgets/x/ui/X.tsx $COM)
-dm "nao recusa de novo em outro arquivo de tela da sessao" 'passou "$c" && aviso "$c"'
+c=$(edita d1 $PAGE $COM)
+dm "2a tentativa no mesmo arquivo tambem e recusada" 'recusou "$c"'
+c=$(edita d1 $WIDGET $COM)
+dm "outro arquivo de tela da sessao tambem e recusado" 'recusou "$c"'
+c=$(edita d1 $PAGE $COM)
+dm "a recusa diz que se repete ate consultar o MCP" 'recusou "$c" && printf "%s" "$c" | grep -q "ate a sessao consultar" && ! printf "%s" "$c" | grep -q "nao se repete"'
 usa d1 mcp__stitch__list_projects
-c=$(edita d1 frontend/src/pages/verify/ui/VerifyPage.tsx $COM)
+c=$(edita d1 $PAGE $COM)
 dm "depois de mcp__stitch__*, nem recusa nem aviso" 'passou "$c" && ! aviso "$c"'
-c=$(edita d2 mobile/app/src/main/java/com/tracknode/app/ui/home/HomeScreen.kt $COM)
+c=$(edita d1 $WIDGET $COM)
+dm "depois de mcp__stitch__*, outro arquivo de tela tambem passa" 'passou "$c" && ! aviso "$c"'
+
+c=$(edita d2 $TELA_APP $COM)
 dm "tela do app Android e recusada" 'recusou "$c"'
+c=$(edita d2 $PAGE $COM)
+dm "tela do frontend depois da do app tambem e recusada" 'recusou "$c"'
+c=$(edita d2 $TELA_APP $COM)
+dm "2a tentativa na tela do app tambem e recusada" 'recusou "$c"'
+
 usa d3 mcp__open-pencil__get_document
-c=$(edita d3 frontend/src/widgets/x/ui/X.tsx $COM)
+c=$(edita d3 $WIDGET $COM)
 dm "mcp__open-pencil__* tambem conta" 'passou "$c" && ! aviso "$c"'
-c=$(edita d4 frontend/src/pages/verify/ui/VerifyPage.tsx STITCH_API_KEY=)
-dm "sem STITCH_API_KEY so avisa, sem recusa nem marca" 'passou "$c" && aviso "$c" && printf "%s" "$c" | grep -q "STITCH_API_KEY ausente" && [ ! -e "$TRACKNODE_DESIGN_DIR/d4/recusou" ]'
-c=$(edita d5 frontend/src/pages/verify/ui/VerifyPage.tsx $COM TRACKNODE_DESIGN_MODO=aviso)
-dm "TRACKNODE_DESIGN_MODO=aviso nao recusa, so avisa" 'passou "$c" && aviso "$c" && [ ! -e "$TRACKNODE_DESIGN_DIR/d5/recusou" ]'
+
+c1=$(edita d4 $PAGE STITCH_API_KEY=); c2=$(edita d4 $PAGE STITCH_API_KEY=)
+dm "sem STITCH_API_KEY so avisa, em toda tentativa" 'passou "$c1" && aviso "$c1" && passou "$c2" && aviso "$c2" && printf "%s" "$c2" | grep -q "STITCH_API_KEY ausente"'
+c1=$(edita d5 $PAGE $COM TRACKNODE_DESIGN_MODO=aviso); c2=$(edita d5 $TELA_APP $COM TRACKNODE_DESIGN_MODO=aviso)
+dm "TRACKNODE_DESIGN_MODO=aviso nao recusa, so avisa, em toda tentativa" 'passou "$c1" && aviso "$c1" && passou "$c2" && aviso "$c2"'
+
 fora=1
 for p in backend/internal/auth/handler.go contracts/src/ProofRegistry.sol frontend/src/pages/verify/ui/VerifyPage.test.tsx \
   frontend/src/entities/product/api.ts frontend/src/shared/ui/Button.tsx mobile/app/src/main/java/com/tracknode/app/ui/ViewModels.kt \
@@ -54,13 +73,28 @@ for p in backend/internal/auth/handler.go contracts/src/ProofRegistry.sol fronte
   c=$(edita d6 "$p" $COM); { passou "$c" && ! aviso "$c"; } || { fora=0; echo "  (recusou ou avisou: $p)"; }
 done
 dm "backend, contratos, testes, entities, shared, ViewModels e docs nao entram" '[ "$fora" = 1 ]'
-c=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/frontend/src/pages/x/ui/X.tsx"}}' "$RAIZ" | STITCH_API_KEY=ficticia bash "$H" 2>/dev/null)
-dm "sem session_id nao recusa (nao teria onde gravar)" '! printf "%s" "$c" | grep -q "\"deny\"" && printf "%s" "$c" | grep -q "MCP DE DESIGN"'
+
+semsessao() { printf '{"tool_name":"Edit","tool_input":{"file_path":"%s/frontend/src/pages/x/ui/X.tsx"}}' "$RAIZ" | STITCH_API_KEY=ficticia bash "$H" 2>/dev/null; }
+c1=$(semsessao); c2=$(semsessao)
+dm "sem session_id nao recusa (nao teria como saber da consulta), so avisa" '! printf "%s%s" "$c1" "$c2" | grep -q "\"deny\"" && printf "%s" "$c2" | grep -q "MCP DE DESIGN"'
+
 usa d2 Bash; usa ../fora mcp__stitch__list_projects
-dm "so marca ferramentas do Stitch/Open-Pencil, dentro da pasta de marcadores" '[ ! -e "$TRACKNODE_DESIGN_DIR/d2/usou" ] && [ -z "$(find "$TRACKNODE_DESIGN_DIR" -name usou | grep -vE "/d[1-6]/|/fora/")" ] && [ ! -e "$(dirname "$TRACKNODE_DESIGN_DIR")/fora/usou" ]'
+dm "so marca ferramentas do Stitch/Open-Pencil, dentro da pasta de marcadores" '[ ! -e "$TRACKNODE_DESIGN_DIR/d2/usou" ] && [ -z "$(find "$TRACKNODE_DESIGN_DIR" -name usou | grep -vE "/d[1-7]/|/fora/")" ] && [ ! -e "$(dirname "$TRACKNODE_DESIGN_DIR")/fora/usou" ]'
+dm "nenhum marcador de recusa e gravado (a recusa nao depende de estado)" '[ -z "$(find "$TRACKNODE_DESIGN_DIR" -name "recusou*")" ]'
+
 printf '{"session_id":"d1","source":"compact"}' | bash "$D" limpa
-c=$(edita d1 frontend/src/pages/verify/ui/VerifyPage.tsx $COM)
-dm "depois de compactar, avisa de novo mas nao recusa outra vez" 'passou "$c" && aviso "$c"'
+c=$(edita d1 $PAGE $COM)
+dm "depois de compactar, recusa de novo ate consultar o MCP outra vez" 'recusou "$c"'
+usa d1 mcp__stitch__get_screen
+c=$(edita d1 $PAGE $COM)
+dm "depois de compactar e consultar o MCP, passa" 'passou "$c" && ! aviso "$c"'
+
+# Sessão sem a skill carregada: a skill recusa uma vez; depois, o design recusa até o MCP; depois, passa.
+c1=$(edita d7 $PAGE $COM); c2=$(edita d7 $PAGE $COM); c3=$(edita d7 $PAGE $COM)
+usa d7 mcp__stitch__list_screens
+c4=$(edita d7 $PAGE $COM)
+dm "sem a skill: recusa pela skill, depois pelo design ate o MCP, depois passa" 'printf "%s" "$c1" | grep -q "^RECUSOU: \[SKILL DO DOMINIO\]" && recusou "$c2" && recusou "$c3" && passou "$c4" && ! aviso "$c4"'
+
 dm "settings.json liga PostToolUse dos MCPs de design e SessionStart compact" 'RAIZ="$RAIZ" node -e "
   const h = JSON.parse(require(\"fs\").readFileSync(process.env.RAIZ + \"/.claude/settings.json\", \"utf8\")).hooks;
   const usa = (ev, ok) => (h[ev] || []).some(e => ok(e.matcher || \"\") && e.hooks.some(k => k.command.includes(\"design-mcp.sh\")));

@@ -12,6 +12,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
 - **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
 - **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` e `docs/runbook.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. O knowledge-graph está congelado: não se consulta nem se atualiza (ADR 0005).
+- **Trava de docs (ADR 0018):** edição num módulo (`backend/internal/<mod>`, `backend/cmd/api`, `backend/db`, `contracts/`, `frontend/src`, `mobile/app/src`) é recusada pelo hook, com `[DOCS DO MODULO]`, até a sessão ler com a ferramenta `Read` o documento dele: `docs/arquitetura.md` (migration: `docs/regras-operacionais.md`). Módulo do backend sem seção em `docs/arquitetura.md` só recebe aviso, e a seção se cria na mesma mudança. Depois da compactação, a recusa volta até nova leitura. Escape do responsável: `TRACKNODE_DOCS_MODO=aviso`.
 - **Decisões:** ADRs numerados em `docs/adr/`. Um ADR aprovado prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
 
 ## Arquitetura e Fronteiras
@@ -25,6 +26,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Isolamento entre módulos:** Os módulos de domínio não podem importar pacotes internos uns dos outros livremente. Integrações entre domínios ocorrem via contratos explícitos (interfaces/DTOs) compostos na camada de composição/entrada (ex.: `cmd/api`).
 - **Isolamento Multi-SGBD:** Detalhes de driver e dialeto SQL (PostgreSQL, MySQL 8.0/LTS, MariaDB LTS) ficam restritos à camada `repository` e `db/`. O `service` nunca depende de sintaxe ou comportamento específico de um banco.
 - **Serviços externos nunca bloqueiam nem mentem:** chamadas externas têm prazo; a falha de um serviço externo não derruba a operação principal nem vira veredito falso para o usuário (use estado "pendente/indisponível").
+- **Trava de revisão (ADR 0018):** commit ou abertura de PR que leve migration (`backend/db/migrations/**`) ou contrato entre módulos (`.go` de `backend/cmd/api`, fora testes) é recusado pelo hook, com `[REVISAO DE ARQUITETURA]`, até a sessão rodar o subagente `arquiteto-revisor` sobre a mudança. Escape do responsável: `TRACKNODE_REVISAO_MODO=aviso`. Quando o `arquiteto-revisor` é obrigatório (inclusive `proof` e repositórios, sem trava) está no `CLAUDE.md`.
 
 #### Módulos de domínio e prova on-chain
 
@@ -90,13 +92,19 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Uso de MCPs (Design e Navegador)
 
-- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Stitch MCP, a ferramenta de design padrão, e obter aprovação (o Open-Pencil MCP é só a alternativa, nos casos listados abaixo); 2) implementar em FSD; 3) validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
-- **Stitch MCP (ADR 0015):** servidor remoto do Google (`https://stitch.googleapis.com/mcp`), com a chave em `STITCH_API_KEY`, que funciona também na nuvem. Leitura (`list_projects`, `get_project`, `list_screens`, `get_screen`, `list_design_systems`) roda sem confirmação. Gerar, editar ou apagar (`generate_screen_from_text`, `edit_screens`, `delete_project`…) pede confirmação e só se faz a pedido do responsável. Telas geradas no Stitch são referência de desenho: o código segue FSD e os tokens do projeto. Nada de dado real ou pessoal nos prompts.
+- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Stitch MCP, a ferramenta de design padrão, e obter aprovação como em "Aprovação de design" abaixo (o Open-Pencil MCP é só a alternativa, nos casos listados abaixo); 2) implementar em FSD; 3) validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
+- **Stitch MCP (ADR 0015):** servidor remoto do Google (`https://stitch.googleapis.com/mcp`), com a chave em `STITCH_API_KEY`, que funciona também na nuvem. Leitura (`list_projects`, `get_project`, `list_screens`, `get_screen`, `list_design_systems`) roda sem confirmação. Gerar, editar ou apagar (`generate_screen_from_text`, `edit_screens`, `delete_project`…) pede confirmação. Gerar e editar se fazem para a aprovação de design de uma tela nova ou mudada (abaixo) ou a pedido do responsável; apagar, só a pedido dele. Telas geradas no Stitch são referência de desenho: o código segue FSD e os tokens do projeto. Nada de dado real ou pessoal nos prompts.
 - **Open-Pencil MCP (alternativa ao Stitch, ADR 0015):** MCP local (`stdio`), que só existe na máquina de quem o adicionou com `claude mcp add-json -s local`. Use só quando:
   - o Stitch não está disponível: sem `STITCH_API_KEY` ou com o serviço fora do ar;
   - o trabalho pede um arquivo de design local, editável fora do Stitch.
 
   Diga ao responsável que usou a alternativa e por quê; o desenho aprovado volta para o Stitch quando ele estiver disponível.
-- **Exigência do MCP de design (ADR 0016):** a primeira edição de tela numa sessão que ainda não chamou `mcp__stitch__*` nem `mcp__open-pencil__*` é recusada uma vez pelo hook, com `[MCP DE DESIGN]`; depois, só aviso. Tela é `frontend/src/pages`, `frontend/src/widgets` e `mobile/.../ui` (fora ViewModels e testes). Sem `STITCH_API_KEY`, só avisa. Para ajuste pequeno de estilo, use `TRACKNODE_DESIGN_MODO=aviso`.
+- **Aprovação de design (ADR 0017):** antes de implementar uma tela nova ou mudada (layout, estrutura, estados ou fluxo que o usuário vê), a sessão:
+  1. gera ou edita o desenho no Stitch, sem dado real ou pessoal no prompt;
+  2. manda na conversa o link do projeto no Stitch (`stitch.withgoogle.com`) e uma imagem da tela (o `screenshot.name` do `get_screen`, baixado com `download_file` e enviado como arquivo);
+  3. só codifica depois do "aprovado" do responsável; pedido de ajuste volta ao passo 1.
+
+  Mudança que não altera o que se vê (lógica, teste) não precisa de aprovação. Com o Open-Pencil, vale o mesmo, com o arquivo local e uma imagem dele. O hook não confere a aprovação: é regra de conduta.
+- **Exigência do MCP de design (ADR 0016 e 0017):** toda edição de tela numa sessão que ainda não chamou `mcp__stitch__*` nem `mcp__open-pencil__*` é recusada pelo hook, com `[MCP DE DESIGN]`, até a sessão chamar um deles; depois da compactação, a recusa volta até uma nova consulta. Tela é `frontend/src/pages`, `frontend/src/widgets` e `mobile/.../ui` (fora ViewModels e testes). Sem `STITCH_API_KEY` ou sem `session_id`, só avisa. Para ajuste pequeno de estilo, o responsável liga `TRACKNODE_DESIGN_MODO=aviso`.
 - **Playwright MCP:** prefira *accessibility snapshots* (árvore textual); *screenshots* só para conferir layout.
 - **Restrição de Contexto:** acione MCPs só quando a tarefa exigir contexto visual ou de navegador; para arquivos e logs, use ferramentas nativas.

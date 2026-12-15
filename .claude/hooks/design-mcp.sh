@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# MCP de design antes de editar tela (ADR 0016), no modelo das skills por domínio (ADR 0012).
-# Este script nunca falha a sessão nem pede confirmação: só lê o JSON do hook e grava ou apaga marcadores
-# por session_id, fora do repositório. Quem recusa a edição é o pre-edicao.sh (uma vez por sessão).
+# MCP de design antes de editar tela (ADR 0016, corrigido no ADR 0017).
+# Este script nunca falha a sessão nem pede confirmação: só lê o JSON do hook e grava ou apaga a marca de
+# consulta por session_id, fora do repositório. Quem recusa a edição é o pre-edicao.sh: toda edição de tela,
+# até a sessão consultar o MCP de design.
 #
 #   marca            PostToolUse de mcp__stitch__* ou mcp__open-pencil__*: grava que a sessão consultou o
 #                    MCP de design. Não imprime nada.
 #   limpa            SessionStart "compact": a compactação tira do contexto o que o MCP mostrou; apaga a marca
-#                    de uso (a de recusa fica: a recusa é uma só por sessão).
+#                    de consulta, e as edições de tela voltam a ser recusadas até uma nova consulta.
 #   falta <sessão> <arquivo>   usado pelo pre-edicao.sh: imprime "tela" se o arquivo é de tela e a sessão
 #                    ainda não consultou o MCP de design.
-#   recusa <sessão>  usado pelo pre-edicao.sh: imprime "recusa" se ainda não houve recusa nesta sessão e grava
-#                    que agora houve. Sem sessão, não imprime nada (sem marcador, não recusa).
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -56,12 +55,6 @@ case "${1:-}" in
     IFS=$'\t' read -r sessao _ < <(le_hook) || exit 0
     dir=$(pasta_sessao "${sessao:-}") || exit 0
     rm -f "$dir/usou" 2>/dev/null
-    exit 0 ;;
-  recusa)
-    dir=$(pasta_sessao "${2:-}") || exit 0
-    mkdir -p "$dir" 2>/dev/null || exit 0
-    [ -e "$dir/recusou" ] && exit 0
-    : > "$dir/recusou" 2>/dev/null && echo recusa
     exit 0 ;;
   falta)
     sessao=${2:-}; arq=${3:-}
