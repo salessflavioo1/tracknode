@@ -1,6 +1,6 @@
 # 0018. Travas de revisão de arquitetura e de leitura dos docs do módulo
 
-- Status: aprovada (pedido do responsável em 2026-12-15)
+- Status: aprovada (pedido do responsável em 2026-12-15). A marca da revisão e a lista de arquivos do PR foram corrigidas pelo ADR 0019: a revisão vale só para o conteúdo revisado, e o PR é conferido por `base...head`. O resto deste ADR continua valendo.
 - Data: 2026-12-15
 
 ## Contexto
@@ -28,7 +28,7 @@ Opção 2 nos dois casos. As duas recusas se repetem até a sessão cumprir a re
 - **Quando confere:**
   - `git commit`: os arquivos do índice e, se o mesmo comando faz `git add` ou `commit -a`/`--all`, os alterados e os novos da árvore;
   - abertura de PR (`gh pr create`, `gh api …/pulls` com campos, ferramenta MCP `*create_pull_request`): a diferença de `origin/<base>` (ou `<base>`) até `HEAD`, com base `hml` quando o comando não diz outra.
-- **Marca:** o `PostToolUse` de `Agent`/`Task` com `subagent_type: arquiteto-revisor` grava `~/.cache/tracknode-revisao/<sessão>/revisou`. A compactação não apaga a marca: a revisão já aconteceu.
+- **Marca:** o `PostToolUse` de `Agent`/`Task` com `subagent_type: arquiteto-revisor` grava `~/.cache/tracknode-revisao/<sessão>/revisou` (trocada no ADR 0019 por `revisado`, com caminho e hash de cada arquivo revisado). A compactação não apaga a marca: a revisão já aconteceu.
 - **Recusa:** `[REVISAO DE ARQUITETURA]`, citando até 5 arquivos sensíveis.
 - **Escapes:** `TRACKNODE_REVISAO_MODO=aviso`, falta de `session_id` ou base de PR desconhecida (não há como listar os arquivos): só avisa, ou passa.
 
