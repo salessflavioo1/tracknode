@@ -39,7 +39,7 @@ Opção 4, junto com as opções 1 e 3 (aviso depois da recusa). Foi a mesma esc
 - O hook vale no terminal e na nuvem: não depende de `CLAUDE_CODE_REMOTE`. Usa `node`, como os outros hooks.
 
 ## Consequências
-- `scripts/testa-hooks.sh` cobre:
+- `scripts/testa-hooks.sh` (grupo `scripts/testa-hooks.d/20-skills-dominio.sh`, ADR 0014) cobre:
   - a recusa da 1ª edição por domínio, com o nome da skill;
   - a 2ª tentativa passando sem a skill, só com aviso;
   - uma recusa por skill, e não por arquivo;
@@ -51,5 +51,5 @@ Opção 4, junto com as opções 1 e 3 (aviso depois da recusa). Foi a mesma esc
   - a ausência de `ask` no hook;
   - a recusa de nomes que não são skills do projeto;
   - a ligação dos hooks no `settings.json`.
-- Skill nova ou domínio novo: atualizar a tabela em `skills-dominio.sh`, este ADR, o roteamento do `CLAUDE.md` e um caso no `testa-hooks.sh`.
+- Skill nova ou domínio novo: atualizar a tabela em `skills-dominio.sh`, este ADR, o roteamento do `CLAUDE.md` e um caso em `scripts/testa-hooks.d/20-skills-dominio.sh`.
 - O PostToolUse da `Skill` e o `/skill` no prompt são as duas formas de carregar uma skill que o hook enxerga. Se o Claude Code passar a carregar skills de outro jeito, a recusa (uma) e o aviso continuam até alguém chamar a `Skill`, o que é inofensivo.

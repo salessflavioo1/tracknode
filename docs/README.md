@@ -16,26 +16,12 @@ Ordem de verdade: **código > ADR aprovado > estes documentos**.
 
 ## ADRs
 
-| Nº | Tema | Status |
-|---|---|---|
-| 0001 | Stack mobile, blockchain e prova | aprovada |
-| 0002 | `database/sql` + `sqlc` por dialeto | aprovada |
-| 0003 | Sessão: JWT curto + refresh opaco | aprovada |
-| 0004 | Redes Ethereum por ambiente | proposta |
-| 0005 | Memória do projeto versionada no repositório | aprovada |
-| 0006 | Verificação pública resiliente à rede | aprovada (retroativa) |
-| 0007 | Mobile: sessão, fila e dono dos dados | aprovada (retroativa) |
-| 0008 | Repositories MySQL derivados e colação binária | aprovada (retroativa) |
-| 0009 | CI no GitHub Actions por parte | aprovada; sem trava de branch (opção 4) |
-| 0010 | Permissões do Claude Code sem ask e deny, com acceptEdits | aprovada |
-| 0011 | Preparo automático de sessões na nuvem pelo `SessionStart` | aprovada |
-| 0012 | Skills chamadas pelo domínio do arquivo editado | aprovada |
-| 0013 | Testes de integração só no PostgreSQL por padrão | aprovada |
+O índice (número, tema e status) fica em [`docs/adr/indice.md`](adr/indice.md). Esse arquivo tem `merge=union` no `.gitattributes`: quando dois PRs acrescentam uma linha cada, o git junta as duas sem conflito (ADR 0014).
 
 "Retroativa" registra decisão que já estava implementada quando o ADR foi escrito; os ADRs 0006 a 0008 foram aprovados com o merge do PR #12.
 
 ## Como manter
 
-- Decisão nova ou mudada → ADR novo em `docs/adr/` (próximo número, mesmas seções dos existentes) e linha na tabela acima, atualizando na mesma mudança AGENTS.md e as skills que a citam.
+- Decisão nova ou mudada → ADR novo em `docs/adr/` (próximo número, mesmas seções dos existentes) e uma linha no fim de `docs/adr/indice.md` (só acrescentar; corrigir uma linha existente vai num PR à parte), atualizando na mesma mudança AGENTS.md e as skills que a citam.
 - Armadilha ou regra de operação descoberta → `docs/regras-operacionais.md` (ou `docs/arquitetura.md`, se for de módulo), com a origem.
 - Nunca registrar segredo, token, chave, IP de servidor ou URL de infraestrutura.
