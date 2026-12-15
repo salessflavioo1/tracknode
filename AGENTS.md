@@ -67,7 +67,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 ## Segurança e Proteção de Segredos
 
 - **Proibição de segredos e endereços sensíveis:** Nunca versione chaves privadas, tokens, senhas, arquivos `.env` reais, dumps de banco ou endereços/IPs de infraestrutura (como servidores Coolify) no repositório. No Git devem constar apenas arquivos `.env.example` e `.mcp.json.example` com valores vazios, `${VARIAVEL}` ou placeholders fictícios.
-- **`.mcp.json` é local:** fica no `.gitignore`; URLs e tokens de MCP vêm de variáveis de ambiente (`${COOLIFY_MCP_URL}`, `${COOLIFY_TOKEN}`).
+- **`.mcp.json` versionado só sem segredo (ADR 0015):** hoje tem só o Stitch, com a chave em `${STITCH_API_KEY}`. URL só `https` com nome de host; todo cabeçalho e `env` é `${VARIAVEL}`. O pre-commit barra o resto. MCPs locais (memory, playwright, open-pencil, coolify) entram com `claude mcp add-json -s local`, a partir do `.mcp.json.example`, e nunca no `.mcp.json`.
 - **Integridade do Git e Hooks:** É estritamente proibido aos agentes usar `git add -f` para forçar a inclusão de arquivos ignorados ou pular hooks de segurança (`--no-verify`). Sempre revise `git status` e `git diff --staged` antes de commitar. O pre-commit roda o Gitleaks com o `.gitleaks.toml` do projeto.
 - **Produção:** MCPs e APIs de infraestrutura (ex.: Coolify) são usados só para leitura (listar, status, logs, backups), salvo pedido explícito do responsável para deploy, variável de ambiente, restart, rollback ou ação no servidor; detalhes em `docs/regras-operacionais.md`, seção 1. Testes E2E/smoke contra ambiente remoto são somente leitura por padrão (`E2E_ALLOW_WRITES=1` libera a escrita).
 - **Evidências visuais seguras:** Capturas de tela em `artifacts/screenshots/<fluxo>.png` devem conter exclusivamente dados de demonstração/fictícios (o Gitleaks não inspeciona texto dentro de imagens).
@@ -90,6 +90,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Uso de MCPs (Design e Navegador)
 
-- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Paper MCP ou no Open-Pencil MCP e obter aprovação; 2) implementar em FSD; 3) validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
+- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Stitch MCP (ou no Open-Pencil MCP, local) e obter aprovação; 2) implementar em FSD; 3) validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
+- **Stitch MCP (ADR 0015):** servidor remoto do Google (`https://stitch.googleapis.com/mcp`), com a chave em `STITCH_API_KEY`, que funciona também na nuvem. Leitura (`list_projects`, `get_project`, `list_screens`, `get_screen`, `list_design_systems`) roda sem confirmação. Gerar, editar ou apagar (`generate_screen_from_text`, `edit_screens`, `delete_project`…) pede confirmação e só se faz a pedido do responsável. Telas geradas no Stitch são referência de desenho: o código segue FSD e os tokens do projeto. Nada de dado real ou pessoal nos prompts.
 - **Playwright MCP:** prefira *accessibility snapshots* (árvore textual); *screenshots* só para conferir layout.
 - **Restrição de Contexto:** acione MCPs só quando a tarefa exigir contexto visual ou de navegador; para arquivos e logs, use ferramentas nativas.

@@ -6,7 +6,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 
 - O Coolify publica sozinho a cada push: na branch `hml` para o ambiente hml e na `main` para prod (`docs/runbook.md`). Portanto **entrar na `hml` já é publicar**.
 - A regra de uso do MCP `coolify` e de outras APIs de infraestrutura está no `AGENTS.md` ("Produção").
-- Nunca copiar URL, IP ou token do Coolify para arquivos versionados, documentação, mensagem de commit ou descrição de PR. `.mcp.json` é local e fica no `.gitignore`; URL e token vêm de `${COOLIFY_MCP_URL}` e `${COOLIFY_TOKEN}`.
+- Nunca copiar URL, IP ou token do Coolify para arquivos versionados, documentação, mensagem de commit ou descrição de PR. O MCP do Coolify é local (`claude mcp add-json -s local`, a partir do `.mcp.json.example`) e nunca entra no `.mcp.json` versionado (ADR 0015); URL e token vêm de `${COOLIFY_MCP_URL}` e `${COOLIFY_TOKEN}`.
 - Histórico: o commit `23465ad` (2026-12-09) versionou o IP do servidor no `.mcp.json`. O token nunca esteve no histórico e foi revogado por precaução; o IP continua no histórico do Git. Por isso o `.gitleaks.toml` tem regra para IPv4 público e para o token do Coolify, e o `.gitleaksignore` lista só achados revisados.
 - Cadeia de proxies em produção: Traefik do Coolify → nginx (web) → api. O nginx repassa `X-Forwarded-For` com `$proxy_add_x_forwarded_for` e `TRUSTED_PROXIES` deve cobrir as redes internas; senão todo cliente cai no mesmo balde do limite de taxa.
 - E2E e smoke contra ambiente remoto são só leitura; `E2E_ALLOW_WRITES=1` libera escrita, só em hml, nunca em prod.
@@ -45,12 +45,19 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 - Tokens só no Android Keystore (AES-GCM); nunca em `SharedPreferences` em texto puro. `LocalDataGuard` guarda apenas o id do dono dos dados locais.
 - Testes automáticos: unitários JVM (`make mobile-test`, que roda `./gradlew :app:testDebugUnitTest`, sem aparelho nem emulador) e build (`make mobile-build`). Instrumentados só para Room e WorkManager e só em aparelho/emulador.
 - Validação em emulador/aparelho (fluxos offline, câmera, App Link, Maestro) acontece na máquina do responsável (omarchy), **não no GitHub Actions**, por enquanto.
-- Mudar o desenho de telas: alinhar no Paper/Open-Pencil primeiro, depois codificar, depois conferir no aparelho. Capturas de tela só com dados fictícios, em `artifacts/screenshots/`.
+- Mudar o desenho de telas: alinhar no Stitch (ou no Open-Pencil) primeiro, depois codificar, depois conferir no aparelho. Capturas de tela só com dados fictícios, em `artifacts/screenshots/`.
 - Mais regras e lições do app: `docs/arquitetura.md`, seção "App Android".
 
 ## 5. Harness do Claude Code
 
-- `.claude/settings.json` é versionado: uma lista `allow` de comandos de leitura e teste e os hooks. Não há regras `ask` nem `deny`, e `defaultMode` é `acceptEdits` (ADR 0010): nenhum comando ou edição pede confirmação por permissão. As proibições valem como regra de conduta no `CLAUDE.md`/`AGENTS.md`; as únicas travas técnicas são o `pre-push` local e o pre-commit com Gitleaks. `settings.local.json`, `.mcp.json` e o grafo são locais e fora do Git; o pre-commit barra os três.
+- `.claude/settings.json` é versionado: uma lista `allow` de comandos de leitura e teste e os hooks. Não há regras `ask` nem `deny`, e `defaultMode` é `acceptEdits` (ADR 0010): nenhum comando ou edição pede confirmação por permissão. As proibições valem como regra de conduta no `CLAUDE.md`/`AGENTS.md`; as únicas travas técnicas são o `pre-push` local e o pre-commit com Gitleaks. `settings.local.json` e o grafo são locais e fora do Git; o pre-commit barra os dois. O `.mcp.json` é versionado só com servidores sem segredo literal (hoje, só o Stitch). O pre-commit o confere com `scripts/hooks/confere-mcp-json.js`, e o `SessionStart` avisa se ele tiver chave ou endereço literal (ADR 0015).
+- **Stitch MCP (ADR 0015):** `.mcp.json` aponta para `https://stitch.googleapis.com/mcp` com `X-Goog-Api-Key: ${STITCH_API_KEY}`, e o `settings.json` o habilita (`enabledMcpjsonServers`) e libera só as ferramentas de leitura. A chave é do responsável e nunca vai para o Git:
+  - na máquina local, fica em `STITCH_API_KEY` no ambiente do shell;
+  - na nuvem, fica no ambiente da sessão, em variável de ambiente `STITCH_API_KEY`;
+  - sem a chave, o servidor aparece com erro na sessão, e o resto funciona.
+
+  Para ler o desenho aprovado: `list_projects` → `list_screens` → `get_screen`.
+  Mudou o hook `pre-commit`: rode `mise run hooks` de novo para copiar a versão nova para `.git/hooks`.
 - Hook `SessionStart` (`protocolo-sessao.sh`) só avisa (as regras já vêm do `CLAUDE.md`/`AGENTS.md`): pre-commit/pre-push/gitleaks ausentes, harness com mudança não commitada e branch `main`. Nunca corrige; a exceção é o preparo da nuvem (abaixo), que instala ferramentas só quando `CLAUDE_CODE_REMOTE=true`. Hook `PreToolUse` (`pre-edicao.sh`) devolve um checklist curto em `Edit`, `Write` e `git commit`. Em `Edit`/`Write` de um arquivo de domínio cuja skill ainda não foi carregada na sessão, recusa a primeira edição uma vez por skill (`deny`, sem pergunta), dizendo qual skill chamar. Nas edições seguintes, só acrescenta o aviso `[SKILL DO DOMINIO]` (ADR 0012). Com `TRACKNODE_SKILL_MODO=aviso`, nunca recusa. Os marcadores ficam em `~/.cache/tracknode-skills/`; quem os grava é `skills-dominio.sh`, chamado no PostToolUse da `Skill`, no `UserPromptSubmit` (`/skill`) e no `SessionStart` de compactação.
 - Subagentes `explorador-rapido` e `arquiteto-revisor`: quando cada um é obrigatório está no `CLAUDE.md` (o explorador nunca é); achados são hipóteses até conferidos em `caminho:linha`.
 - Para instalar os hooks Git locais: `mise run hooks` (pre-commit com Gitleaks e pre-push contra push direto em `hml`/`main`). Gitleaks usa o `.gitleaks.toml` do projeto.

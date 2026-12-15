@@ -20,7 +20,8 @@ mobile/.kotlin/
 *.jks
 *.keystore
 .claude/settings.local.json
-.mcp.json
+# .mcp.json é versionado só com servidores sem segredo literal (ADR 0015); MCPs locais vão por
+# "claude mcp add-json -s local" (modelo em .mcp.json.example).
 
 # Chaves, certificados e propriedades sensíveis
 *.pem

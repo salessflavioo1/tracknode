@@ -1,5 +1,4 @@
 {
   "model": "opusplan",
-  "effortLevel": "medium",
-  "enabledMcpjsonServers": ["memory", "playwright", "paper", "open-pencil", "coolify"]
+  "effortLevel": "medium"
 }

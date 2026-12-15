@@ -25,9 +25,15 @@
       "Bash(make db-up:*)",
       "Bash(make db-down:*)",
       "mcp__memory__*",
-      "mcp__open-pencil__*"
+      "mcp__open-pencil__*",
+      "mcp__stitch__list_projects",
+      "mcp__stitch__get_project",
+      "mcp__stitch__list_screens",
+      "mcp__stitch__get_screen",
+      "mcp__stitch__list_design_systems"
     ]
   },
+  "enabledMcpjsonServers": ["stitch"],
   "hooks": {
     "SessionStart": [
       {
