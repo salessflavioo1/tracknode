@@ -39,9 +39,9 @@ if [ "$TOOL" = "Bash" ]; then
       printf '%s' "$CMD" | grep -Eq '(^| )(-f|-F|--field|--raw-field|--input|-X POST|--method POST)( |=|$)'; }; then
     PR=1
     # base= / head= (gh api -f) e --base / --head (gh pr create). Os atalhos -B/-H ficam de fora: no gh api, -H
-    # é cabeçalho HTTP.
-    PR_BASE=$(printf '%s' "$CMD" | grep -oE "(base=|--base[ =])[^ '\"]+" | head -1 | sed -E 's/^(base=|--base[ =])//' || true)
-    PR_HEAD=$(printf '%s' "$CMD" | grep -oE "(head=|--head[ =])[^ '\"]+" | head -1 | sed -E 's/^(head=|--head[ =])//' || true)
+    # é cabeçalho HTTP. Só vale o argumento solto (início, espaço ou aspas antes), para não ler `head=` citado no corpo do PR.
+    PR_BASE=$(printf '%s' "$CMD" | grep -oE "(^|[ '\"])(base=|--base[ =])[^ '\"\`]+" | head -1 | sed -E "s/^[ '\"]?(base=|--base[ =])//" || true)
+    PR_HEAD=$(printf '%s' "$CMD" | grep -oE "(^|[ '\"])(head=|--head[ =])[^ '\"\`]+" | head -1 | sed -E "s/^[ '\"]?(head=|--head[ =])//" || true)
   fi
   # No Bash o checklist só aparece no commit e na abertura de PR; Edit e Write sempre o recebem.
   if [ -z "$COMMIT" ] && [ -z "$PR" ]; then

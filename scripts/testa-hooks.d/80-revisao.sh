@@ -119,6 +119,8 @@ c=$(roda "$(bashj r2 'gh pr create --base hml --head trabalho')")
 rv "gh pr create --head le a branch indicada" 'recusou "$c"'
 c=$(roda "$(bashj r2 'gh api repos/o/r/pulls -f head=o:trabalho -f base=hml')")
 rv "head no formato dono:ramo vira ramo" 'recusou "$c"'
+c=$(roda "$(bashj r2 "printf 'cita \`head=\`/\`--head\` e \`base=x\`' > c.md && gh api repos/o/r/pulls -F body=@c.md -f head=trabalho -f base=hml")")
+rv "head= e base= citados no corpo do PR nao valem como argumento" 'recusou "$c"'
 g update-ref refs/remotes/origin/espelho "$(git -C "$T" rev-parse trabalho)"; g branch espelho hml
 c=$(roda "$(bashj r2 'gh api repos/o/r/pulls -f head=espelho -f base=hml')")
 rv "origin/<ramo> vale mais que o ramo local" 'recusou "$c"'
