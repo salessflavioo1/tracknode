@@ -64,17 +64,22 @@ jobs:
           check mobile    '^mobile/'
 
   backend:
-    name: Backend Go (4 SGBDs)
+    name: Backend Go (PostgreSQL)
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Só PostgreSQL, o banco da hml e da produção (ADR 0013). A variável do repositório
+    # TEST_DB_TODOS=1 (Settings → Variables) volta a testar também MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
+    env:
+      TEST_DB_TODOS: ${{ vars.TEST_DB_TODOS }}
+      COMPOSE_PROFILES: ${{ vars.TEST_DB_TODOS == '1' && 'todos' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # O pull das 4 imagens (~50 s) corre em segundo plano enquanto o Go é preparado; a espera vem só
-      # antes dos testes. Sem pré-compilar os testes aqui: disputava disco e CPU com a extração das
-      # imagens e repetia o link com -race que o make backend-test já faz (147 s contra 117 s).
-      - name: Subir PostgreSQL 18, MySQL 8.0/8.4 e MariaDB 11.8 (em segundo plano)
+      # O pull da imagem corre em segundo plano enquanto o Go é preparado; a espera vem só antes dos
+      # testes. Sem pré-compilar os testes aqui: disputava disco e CPU com a extração das imagens e
+      # repetia o link com -race que o make backend-test já faz.
+      - name: Subir o banco de teste (em segundo plano)
         run: |
           ( docker compose -f docker-compose.test.yml up -d > "$RUNNER_TEMP/compose.log" 2>&1
             echo $? > "$RUNNER_TEMP/compose.rc" ) &

@@ -3,6 +3,8 @@
 # TEST_DB_IMAGE_PREFIX (opcional): prefixo de registro das imagens. Vazio (padrão, omarchy e CI) usa o
 # Docker Hub. Em sessões na nuvem, onde o Docker Hub costuma responder 429, use o espelho do Google:
 #   TEST_DB_IMAGE_PREFIX=mirror.gcr.io/library/ make db-up
+# Por padrão só sobe o PostgreSQL, o banco da hml e da produção (ADR 0013). Os outros três ficam no
+# perfil "todos": TEST_DB_TODOS=1 make db-up (ou docker compose --profile todos ...).
 name: tracknode-test
 
 services:
@@ -14,6 +16,7 @@ services:
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U tracknode"], interval: 2s, retries: 30 }
 
   mysql80:
+    profiles: [todos]
     image: ${TEST_DB_IMAGE_PREFIX:-}mysql:8.0
     environment: { MYSQL_ROOT_PASSWORD: tracknode, MYSQL_DATABASE: tracknode }
     ports: ["127.0.0.1:13380:3306"]
@@ -21,6 +24,7 @@ services:
     healthcheck: { test: ["CMD-SHELL", "mysqladmin ping -ptracknode --silent"], interval: 2s, retries: 60 }
 
   mysql84:
+    profiles: [todos]
     image: ${TEST_DB_IMAGE_PREFIX:-}mysql:8.4
     environment: { MYSQL_ROOT_PASSWORD: tracknode, MYSQL_DATABASE: tracknode }
     ports: ["127.0.0.1:13384:3306"]
@@ -28,6 +32,7 @@ services:
     healthcheck: { test: ["CMD-SHELL", "mysqladmin ping -ptracknode --silent"], interval: 2s, retries: 60 }
 
   mariadb118:
+    profiles: [todos]
     image: ${TEST_DB_IMAGE_PREFIX:-}mariadb:11.8
     environment: { MARIADB_ROOT_PASSWORD: tracknode, MARIADB_DATABASE: tracknode }
     ports: ["127.0.0.1:13318:3306"]

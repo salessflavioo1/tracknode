@@ -15,7 +15,7 @@ O Actions só rodava o Gitleaks. Em 2026-12-12 o responsável decidiu manter sem
 Opção 3, em `.github/workflows/ci.yml`:
 
 - **Gatilhos:** `pull_request` para `hml` ou `main`. Nada em outras branches. Execuções repetidas do mesmo ref cancelam a anterior. (Até 2026-12-14 também rodava no `push` na `hml`; ver "Revisão de 2026-12-14".)
-- **Jobs e pastas:** `backend` (`backend/**` e `docker-compose.test.yml`): `make backend-test` contra PostgreSQL 18, MySQL 8.0, MySQL 8.4 e MariaDB 11.8. `frontend` (`frontend/**`): `pnpm typecheck`, `pnpm test`, `pnpm build`. `contracts` (`contracts/**`): `forge test`. `mobile` (`mobile/**`): `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Mudou o próprio `ci.yml`, tudo roda; sem base de comparação confiável, tudo roda.
+- **Jobs e pastas:** `backend` (`backend/**` e `docker-compose.test.yml`): `make backend-test` contra PostgreSQL 18. Desde o ADR 0013, só ele por padrão; a variável do repositório `TEST_DB_TODOS=1` inclui MySQL 8.0, MySQL 8.4 e MariaDB 11.8. `frontend` (`frontend/**`): `pnpm typecheck`, `pnpm test`, `pnpm build`. `contracts` (`contracts/**`): `forge test`. `mobile` (`mobile/**`): `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Mudou o próprio `ci.yml`, tudo roda; sem base de comparação confiável, tudo roda.
 - **`CI ok`** falha se algum job falhou ou foi cancelado e é o único check a exigir.
 - **Fora do Actions:** E2E Playwright (precisa de API e bancos no ar) e os testes em emulador com Maestro, que ficam na máquina do responsável (omarchy) por enquanto.
 - O Gitleaks roda no job `changes` do `ci.yml`, em todo PR, inclusive só de documentação (até 2026-12-14 ficava em `gitleaks.yml`).

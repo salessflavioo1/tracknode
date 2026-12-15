@@ -41,7 +41,7 @@ description: Go imperativo com net/http e persistência multi-SGBD (PostgreSQL c
   - Tabelas novas declaram `DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin` (comparação binária, igual ao PostgreSQL; migration mysql/0004). Normalize no `service` o que precisa ser igual em todo banco (UUID canônico em minúsculas, e-mail em minúsculas, texto aparado).
   - Migrations MySQL: o DDL confirma sozinho, então prefira um `ALTER TABLE` por tabela (vários ADD/MODIFY no mesmo comando) e repita a definição completa da coluna no `MODIFY` (inclusive `NOT NULL`).
   - O migrador (`platform/db.Migrate`) separa os comandos por `;` + quebra de linha: nenhuma linha de comentário pode terminar em `;`.
-  - Toda migration nova tem `.down.sql` e é testada nos quatro bancos (`make db-up`), inclusive o caminho de upgrade sobre um schema já existente.
+  - Toda migration nova tem `.down.sql` e é testada (`make db-up`), inclusive o caminho de upgrade sobre um schema já existente. O padrão é só o PostgreSQL; se a mudança toca o dialeto MySQL, teste nos quatro bancos com `TEST_DB_TODOS=1 make db-up backend-test` (ADR 0013).
   - Evite sintaxes divergentes entre MySQL 8.0 e MariaDB LTS (ex.: prefira SQL padrão compatível com ambos em vez de recursos exclusivos de uma única versão).
 - **Fronteira de tipos:** Converta qualquer struct gerada pelo `sqlc` para os tipos puros de `model.go` dentro do `repository` — nunca vaze tipos gerados pelo `sqlc` para `service` ou `handler`.
 - **Transações:** Uma única implementação para os quatro bancos (ADR 0002): `platform/db.Manager.WithinTx(ctx, fn)` guarda a `*sql.Tx` no `context.Context` e os repositories pegam o executor com `Manager.Executor(ctx)`. O `service` só conhece a porta `WithinTx`; nunca `*sql.Tx` nem `pgx.Tx`.
