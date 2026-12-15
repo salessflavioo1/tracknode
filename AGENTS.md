@@ -12,6 +12,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
 - **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
 - **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` e `docs/runbook.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. O knowledge-graph está congelado: não se consulta nem se atualiza (ADR 0005).
+- **Trava de docs (ADR 0018):** edição num módulo (`backend/internal/<mod>`, `backend/cmd/api`, `backend/db`, `contracts/`, `frontend/src`, `mobile/app/src`) é recusada pelo hook, com `[DOCS DO MODULO]`, até a sessão ler com a ferramenta `Read` o documento dele: `docs/arquitetura.md` (migration: `docs/regras-operacionais.md`). Módulo do backend sem seção em `docs/arquitetura.md` só recebe aviso, e a seção se cria na mesma mudança. Depois da compactação, a recusa volta até nova leitura. Escape do responsável: `TRACKNODE_DOCS_MODO=aviso`.
 - **Decisões:** ADRs numerados em `docs/adr/`. Um ADR aprovado prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
 
 ## Arquitetura e Fronteiras
@@ -25,6 +26,7 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Isolamento entre módulos:** Os módulos de domínio não podem importar pacotes internos uns dos outros livremente. Integrações entre domínios ocorrem via contratos explícitos (interfaces/DTOs) compostos na camada de composição/entrada (ex.: `cmd/api`).
 - **Isolamento Multi-SGBD:** Detalhes de driver e dialeto SQL (PostgreSQL, MySQL 8.0/LTS, MariaDB LTS) ficam restritos à camada `repository` e `db/`. O `service` nunca depende de sintaxe ou comportamento específico de um banco.
 - **Serviços externos nunca bloqueiam nem mentem:** chamadas externas têm prazo; a falha de um serviço externo não derruba a operação principal nem vira veredito falso para o usuário (use estado "pendente/indisponível").
+- **Trava de revisão (ADR 0018):** commit ou abertura de PR que leve migration (`backend/db/migrations/**`) ou contrato entre módulos (`.go` de `backend/cmd/api`, fora testes) é recusado pelo hook, com `[REVISAO DE ARQUITETURA]`, até a sessão rodar o subagente `arquiteto-revisor` sobre a mudança. Escape do responsável: `TRACKNODE_REVISAO_MODO=aviso`. Quando o `arquiteto-revisor` é obrigatório (inclusive `proof` e repositórios, sem trava) está no `CLAUDE.md`.
 
 #### Módulos de domínio e prova on-chain
 

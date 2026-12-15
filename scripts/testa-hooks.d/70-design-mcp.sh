@@ -9,6 +9,8 @@ S="$RAIZ/.claude/hooks/skills-dominio.sh"
 export TRACKNODE_DESIGN_DIR TRACKNODE_SKILLS_DIR
 TRACKNODE_DESIGN_DIR=$(mktemp -d); TRACKNODE_SKILLS_DIR=$(mktemp -d)
 unset TRACKNODE_DESIGN_MODO TRACKNODE_SKILL_MODO
+# A trava de docs (ADR 0018) tem grupo próprio (90); aqui fica em modo aviso, para isolar a regra do design.
+export TRACKNODE_DOCS_MODO=aviso
 dm() {  # dm <nome> <condição> : registra ok/FALHA
   if eval "$2"; then echo "ok    [design: $1]"; else echo "FALHA [design: $1]"; falhas=$((falhas+1)); fi
 }
