@@ -16,6 +16,10 @@ mj "settings.json habilita o stitch e libera so ferramentas de leitura" 'RAIZ="$
   const st = s.permissions.allow.filter(a => a.startsWith(\"mcp__stitch\"));
   process.exit(s.enabledMcpjsonServers.includes(\"stitch\") && st.length > 0 && st.every(a => /__(list|get)_/.test(a)) ? 0 : 1)"'
 mj "nenhuma configuracao cita o Paper" '! grep -qi paper "$RAIZ/.mcp.json" "$RAIZ/.mcp.json.example" "$RAIZ/.claude/settings.json" "$RAIZ/.claude/settings.local.json.example"'
+mj "Stitch e o padrao de design e o open-pencil fica como alternativa local" 'linha=$(grep "Telas e fluxos novos" "$RAIZ/AGENTS.md") &&
+  printf "%s" "$linha" | grep -q "Stitch MCP, a ferramenta de design padrão" && printf "%s" "${linha%%Open-Pencil*}" | grep -q Stitch &&
+  grep -q "Open-Pencil MCP (alternativa ao Stitch" "$RAIZ/AGENTS.md" && grep -q "\"open-pencil\"" "$RAIZ/.mcp.json.example" &&
+  grep -q "\"mcp__open-pencil__\*\"" "$RAIZ/.claude/settings.json" && ! grep -qi pencil "$RAIZ/.mcp.json"'
 mj "chave literal no header e recusada" '! confere "{\"mcpServers\":{\"s\":{\"type\":\"http\",\"url\":\"https://stitch.googleapis.com/mcp\",\"headers\":{\"X-Goog-Api-Key\":\"AIzaFicticia000000000000000000000000000\"}}}}"'
 mj "Bearer literal e recusado, Bearer \${VAR} passa" '! confere "{\"mcpServers\":{\"c\":{\"type\":\"http\",\"url\":\"https://x.example\",\"headers\":{\"Authorization\":\"Bearer abc123\"}}}}" && confere "{\"mcpServers\":{\"c\":{\"type\":\"http\",\"url\":\"https://x.example\",\"headers\":{\"Authorization\":\"Bearer \${TOKEN}\"}}}}"'
 mj "url com IP ou sem https e recusada; \${VAR} passa" '! confere "{\"mcpServers\":{\"c\":{\"type\":\"http\",\"url\":\"https://203.0.113.7:8000/mcp\"}}}" && ! confere "{\"mcpServers\":{\"p\":{\"type\":\"http\",\"url\":\"http://127.0.0.1:29979/mcp\"}}}" && confere "{\"mcpServers\":{\"c\":{\"type\":\"http\",\"url\":\"\${COOLIFY_MCP_URL}\"}}}"'

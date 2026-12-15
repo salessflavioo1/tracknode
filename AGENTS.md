@@ -90,7 +90,12 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Uso de MCPs (Design e Navegador)
 
-- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Stitch MCP (ou no Open-Pencil MCP, local) e obter aprovação; 2) implementar em FSD; 3) validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
+- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Stitch MCP, a ferramenta de design padrão, e obter aprovação (o Open-Pencil MCP é só a alternativa, nos casos listados abaixo); 2) implementar em FSD; 3) validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
 - **Stitch MCP (ADR 0015):** servidor remoto do Google (`https://stitch.googleapis.com/mcp`), com a chave em `STITCH_API_KEY`, que funciona também na nuvem. Leitura (`list_projects`, `get_project`, `list_screens`, `get_screen`, `list_design_systems`) roda sem confirmação. Gerar, editar ou apagar (`generate_screen_from_text`, `edit_screens`, `delete_project`…) pede confirmação e só se faz a pedido do responsável. Telas geradas no Stitch são referência de desenho: o código segue FSD e os tokens do projeto. Nada de dado real ou pessoal nos prompts.
+- **Open-Pencil MCP (alternativa ao Stitch, ADR 0015):** MCP local (`stdio`), que só existe na máquina de quem o adicionou com `claude mcp add-json -s local`. Use só quando:
+  - o Stitch não está disponível: sem `STITCH_API_KEY` ou com o serviço fora do ar;
+  - o trabalho pede um arquivo de design local, editável fora do Stitch.
+
+  Diga ao responsável que usou a alternativa e por quê; o desenho aprovado volta para o Stitch quando ele estiver disponível.
 - **Playwright MCP:** prefira *accessibility snapshots* (árvore textual); *screenshots* só para conferir layout.
 - **Restrição de Contexto:** acione MCPs só quando a tarefa exigir contexto visual ou de navegador; para arquivos e logs, use ferramentas nativas.
