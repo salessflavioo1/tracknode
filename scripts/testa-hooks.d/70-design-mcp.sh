@@ -1,8 +1,8 @@
-# Grupo do testa-hooks.sh: MCP de design antes de editar tela (ADR 0016, trava corrigida no ADR 0017). Com
-# STITCH_API_KEY, toda edição de tela numa sessão que não chamou mcp__stitch__* nem mcp__open-pencil__* é
-# recusada, até a sessão chamar um deles. Sem a chave, com TRACKNODE_DESIGN_MODO=aviso ou sem session_id,
-# nunca recusa, só avisa. Backend, contratos e testes não entram. Recebe RAIZ, H e P do testa-hooks.sh; sai
-# com o nº de falhas.
+# Grupo do testa-hooks.sh: MCP de design antes de editar tela (ADR 0016 e 0017; só aviso por padrão desde o
+# ADR 0020). Por padrão, edição de tela numa sessão que não chamou mcp__stitch__* nem mcp__open-pencil__* só
+# recebe o aviso. Com TRACKNODE_DESIGN_MODO=trava e STITCH_API_KEY, ela é recusada até a sessão chamar um
+# deles; sem a chave ou sem session_id, nunca recusa. Backend, contratos e testes não entram. Recebe RAIZ, H
+# e P do testa-hooks.sh; sai com o nº de falhas.
 falhas=0
 D="$RAIZ/.claude/hooks/design-mcp.sh"
 S="$RAIZ/.claude/hooks/skills-dominio.sh"
@@ -30,11 +30,20 @@ recusou() { printf '%s' "$1" | grep -q '^RECUSOU: \[MCP DE DESIGN\]'; }
 passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' && printf '%s' "$1" | grep -q 'CHECKLIST PRE-EDICAO'; }
 aviso() { printf '%s' "$1" | grep -q '^\[MCP DE DESIGN\]'; }
 usa() { printf '{"session_id":"%s","tool_name":"%s","tool_input":{}}' "$1" "$2" | bash "$D" marca; }
-COM=STITCH_API_KEY=ficticia
+# Os casos de recusa ligam a trava (opt-in desde o ADR 0020); o padrão sem a variável está nos casos d8.
+COM="STITCH_API_KEY=ficticia TRACKNODE_DESIGN_MODO=trava"
 PAGE=frontend/src/pages/verify/ui/VerifyPage.tsx
 WIDGET=frontend/src/widgets/x/ui/X.tsx
 TELA_APP=mobile/app/src/main/java/com/tracknode/app/ui/home/HomeScreen.kt
-for s in d1 d2 d3 d4 d5 d6; do skills $s; done
+for s in d1 d2 d3 d4 d5 d6 d8; do skills $s; done
+
+# shellcheck disable=SC2086
+c1=$(edita d8 $PAGE STITCH_API_KEY=ficticia); c2=$(edita d8 $TELA_APP STITCH_API_KEY=ficticia)
+dm "padrao (sem TRACKNODE_DESIGN_MODO), mesmo com a chave: so avisa, em toda tentativa" 'passou "$c1" && aviso "$c1" && passou "$c2" && aviso "$c2"'
+dm "o aviso lembra a aprovacao do desenho" 'printf "%s" "$c1" | grep -q "aprovado"'
+usa d8 mcp__stitch__get_screen
+c=$(edita d8 $PAGE STITCH_API_KEY=ficticia)
+dm "padrao: depois de consultar o MCP, o aviso some" 'passou "$c" && ! aviso "$c"'
 
 c=$(edita d1 $PAGE $COM)
 dm "1a edicao em pages com chave e recusada" 'recusou "$c"'
@@ -79,7 +88,7 @@ c1=$(semsessao); c2=$(semsessao)
 dm "sem session_id nao recusa (nao teria como saber da consulta), so avisa" '! printf "%s%s" "$c1" "$c2" | grep -q "\"deny\"" && printf "%s" "$c2" | grep -q "MCP DE DESIGN"'
 
 usa d2 Bash; usa ../fora mcp__stitch__list_projects
-dm "so marca ferramentas do Stitch/Open-Pencil, dentro da pasta de marcadores" '[ ! -e "$TRACKNODE_DESIGN_DIR/d2/usou" ] && [ -z "$(find "$TRACKNODE_DESIGN_DIR" -name usou | grep -vE "/d[1-7]/|/fora/")" ] && [ ! -e "$(dirname "$TRACKNODE_DESIGN_DIR")/fora/usou" ]'
+dm "so marca ferramentas do Stitch/Open-Pencil, dentro da pasta de marcadores" '[ ! -e "$TRACKNODE_DESIGN_DIR/d2/usou" ] && [ -z "$(find "$TRACKNODE_DESIGN_DIR" -name usou | grep -vE "/d[1-8]/|/fora/")" ] && [ ! -e "$(dirname "$TRACKNODE_DESIGN_DIR")/fora/usou" ]'
 dm "nenhum marcador de recusa e gravado (a recusa nao depende de estado)" '[ -z "$(find "$TRACKNODE_DESIGN_DIR" -name "recusou*")" ]'
 
 printf '{"session_id":"d1","source":"compact"}' | bash "$D" limpa

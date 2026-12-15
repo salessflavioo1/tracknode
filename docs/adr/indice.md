@@ -19,3 +19,4 @@
 | 0017 | Trava de design até consultar o MCP, e tela só com desenho aprovado | aprovada |
 | 0018 | Travas de revisão de arquitetura e de leitura dos docs do módulo | aprovada |
 | 0019 | Revisão de arquitetura vale só para o conteúdo revisado | aprovada |
+| 0020 | Checklist só onde decide, trava de design só avisando e teste de tela leve | aprovada |

@@ -115,5 +115,13 @@ case "${1:-}" in
     [ -n "$dir" ] && [ -f "$dir/revisado" ] && revisado="$dir/revisado"
     printf '%s\n' "$itens" | grep -vFxf "$revisado" | cut -f1 | sort -u
     exit 0 ;;
+  arquivos-pr)
+    # Todos os arquivos da diferença base...head do PR, com a mesma resolução de refs da trava; usado pelo
+    # aviso do teste de tela (ADR 0020). Base ou head desconhecidos: nada.
+    head=${3:-}; head=${head##*:}
+    bref=$(ref_de "${2:-hml}") || exit 0
+    if [ -z "$head" ]; then href=HEAD; else href=$(ref_de "$head") || exit 0; fi
+    g diff --name-only --no-renames "$bref...$href" || true
+    exit 0 ;;
 esac
 exit 0

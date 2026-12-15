@@ -49,6 +49,15 @@ if [ "$TOOL" = "Bash" ]; then
   fi
 elif printf '%s' "$TOOL" | grep -Eq 'create_pull_request$'; then
   PR=1
+elif [ -n "$FILE_PATH" ] && [ "${FILE_PATH:0:1}" = "/" ]; then
+  # Edit/Write fora do projeto (pasta temporária, scratchpad, outro repositório): nada a decidir, sem
+  # checklist nem travas (ADR 0020). Caminho relativo conta como do projeto.
+  RAIZ_PROJ=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+  RAIZ_FIS=$(cd "$RAIZ_PROJ" && pwd -P)
+  case "$FILE_PATH" in
+    "$RAIZ_PROJ"/* | "$RAIZ_FIS"/*) ;;
+    *) exit 0 ;;
+  esac
 fi
 
 LABEL="$FILE_PATH"
@@ -108,22 +117,33 @@ if [ -n "$FILE_PATH" ]; then
   fi
 fi
 
-# MCP de design antes de editar tela (ADR 0016, corrigido no ADR 0017): toda edicao de tela numa
-# sessao que ainda nao chamou mcp__stitch__* nem mcp__open-pencil__* e recusada, ate ela chamar um deles.
-# Sem STITCH_API_KEY (Stitch indisponivel), com TRACKNODE_DESIGN_MODO=aviso ou sem session_id (nao ha
-# como saber da consulta): nunca recusa, so avisa.
+# MCP de design antes de editar tela (ADR 0016 e 0017; so aviso por padrao desde o ADR 0020): edicao de
+# tela numa sessao que ainda nao chamou mcp__stitch__* nem mcp__open-pencil__* recebe o aviso. So com
+# TRACKNODE_DESIGN_MODO=trava (e STITCH_API_KEY e session_id) a edicao e recusada ate a consulta.
 DM="$(dirname "${BASH_SOURCE[0]}")/design-mcp.sh"
 AVISO_DESIGN=""
 if [ -n "$FILE_PATH" ] && [ -n "$(bash "$DM" falta "$SESSAO" "$FILE_PATH" 2>/dev/null || true)" ]; then
-  if [ "${TRACKNODE_DESIGN_MODO:-}" != "aviso" ] && [ -n "${STITCH_API_KEY:-}" ] && [ -n "$SESSAO" ]; then
-    MOTIVO="[MCP DE DESIGN] Edicao recusada: $FILE_PATH e arquivo de tela, e esta sessao ainda nao consultou o MCP de design. Toda edicao de tela e recusada ate a sessao consultar o Stitch (mcp__stitch__list_projects, list_screens, get_screen; o Open-Pencil so como alternativa, AGENTS.md). Tela nova ou mudada precisa ainda do desenho aprovado pelo responsavel (link do projeto e imagem da tela na conversa, ADR 0017). Ajuste pequeno de estilo: o responsavel liga TRACKNODE_DESIGN_MODO=aviso (ADR 0016)."
+  if [ "${TRACKNODE_DESIGN_MODO:-}" = "trava" ] && [ -n "${STITCH_API_KEY:-}" ] && [ -n "$SESSAO" ]; then
+    MOTIVO="[MCP DE DESIGN] Edicao recusada (TRACKNODE_DESIGN_MODO=trava): $FILE_PATH e arquivo de tela, e esta sessao ainda nao consultou o MCP de design. A edicao e recusada ate a sessao consultar o Stitch (mcp__stitch__list_projects, list_screens, get_screen; o Open-Pencil so como alternativa, AGENTS.md). Tela nova ou mudada precisa ainda do desenho aprovado pelo responsavel (link do projeto e imagem da tela na conversa, ADR 0017). Sem a variavel, so avisa (ADR 0020)."
     MOTIVO="$MOTIVO" node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: process.env.MOTIVO } }))'
     exit 0
   fi
   SEM_CHAVE=""
   [ -z "${STITCH_API_KEY:-}" ] && SEM_CHAVE=" STITCH_API_KEY ausente: so aviso, sem recusa."
-  AVISO_DESIGN="[MCP DE DESIGN] Arquivo de tela: confira o desenho aprovado no Stitch (ou, se ele estiver indisponivel, no Open-Pencil) antes de seguir; esta sessao ainda nao consultou o MCP de design.${SEM_CHAVE} O aviso some depois da primeira chamada ao MCP.
+  AVISO_DESIGN="[MCP DE DESIGN] Arquivo de tela: confira o desenho aprovado no Stitch (ou, se ele estiver indisponivel, no Open-Pencil) antes de seguir; esta sessao ainda nao consultou o MCP de design. Tela nova ou mudada so se codifica depois do \"aprovado\" do responsavel (ADR 0017).${SEM_CHAVE} O aviso some depois da primeira chamada ao MCP.
 "
+fi
+
+# Teste de tela leve antes do PR (ADR 0020): PR que leva codigo do frontend (frontend/src, fora testes
+# unitarios) recebe o pedido de rodar `pnpm tela` em frontend/. Nunca recusa.
+AVISO_TELA=""
+if [ -n "$PR" ]; then
+  # Sem pipe até o grep -q: com pipefail, o SIGPIPE de quem escreve faria o if falhar mesmo com o arquivo.
+  ARQS_PR=$(bash "$RV" arquivos-pr "${PR_BASE:-hml}" "$PR_HEAD" 2>/dev/null || true)
+  if printf '%s\n' "$ARQS_PR" | awk '/^frontend\/src\// && !/\.test\.tsx?$/ { achou = 1 } END { exit !achou }'; then
+    AVISO_TELA="[TESTE DE TELA] Este PR mexe no frontend: antes de abri-lo, rode o teste de tela leve (pasta frontend/: pnpm tela; API simulada, celular emulado, fora do CI) e diga o resultado ao responsavel (ADR 0020).
+"
+  fi
 fi
 
 # Trava de docs (ADR 0018): edicao num modulo e recusada ate a sessao ler, com a ferramenta Read, o documento
@@ -150,7 +170,7 @@ fi
 # ir em JSON (hookSpecificOutput.additionalContext). Nao define permissionDecision,
 # entao as regras de permissao continuam valendo.
 node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
-${AVISO_REVISAO}${AVISO_SKILL}${AVISO_DESIGN}${AVISO_DOCS}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
+${AVISO_REVISAO}${AVISO_SKILL}${AVISO_DESIGN}${AVISO_TELA}${AVISO_DOCS}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
 1. Skill da tarefa carregada e docs/ + ADRs do modulo consultados?
 2. Codigo de produto em contrato entre modulos, proof, migration ou repositorio multi-SGBD: passou pelo arquiteto-revisor? (CI, docs e harness: nao se aplica)
 3. No escopo do pedido, editado so com Edit/Write, com docs/ atualizado se a mudanca for estrutural?
