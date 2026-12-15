@@ -21,28 +21,31 @@ type Event struct {
 	LatitudeE5    sql.NullInt64
 	LongitudeE5   sql.NullInt64
 	AccuracyCm    sql.NullInt64
-	ClientEventID string
 	CreatedAt     time.Time
+	ClientEventID string
 }
 
 type Product struct {
 	ID            string
 	Name          string
-	Sku           string
 	Origin        sql.NullString
-	LotCode       sql.NullString
 	Description   sql.NullString
 	CurrentStatus string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Sku           string
+	LotCode       sql.NullString
 }
 
 type Proof struct {
-	EventID       string
-	Hash          string
-	CreatedAt     time.Time
-	OnChainTxHash sql.NullString
-	OnChainAt     sql.NullTime
+	EventID         string
+	Hash            string
+	CreatedAt       time.Time
+	OnChainTxHash   sql.NullString
+	OnChainAt       sql.NullTime
+	OnChainContract sql.NullString
+	OnChainAttempts int32
+	OnChainNextAt   sql.NullTime
 }
 
 type RefreshToken struct {

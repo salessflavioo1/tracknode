@@ -172,6 +172,54 @@ func TestCreateEhIdempotentePorClientEventID(t *testing.T) {
 	}
 }
 
+// TC-02 (achado dos testes de contrato, corrigido em 2026-12-14): a chave de idempotência repetida em outro produto não pode
+// devolver o evento alheio como sucesso nem gravar nada no produto pedido.
+func TestCreateClientEventIDDeOutroProdutoEhConflito(t *testing.T) {
+	f := newFixture()
+	if _, err := f.svc.Create(context.Background(), input()); err != nil {
+		t.Fatal(err)
+	}
+	other := input()
+	other.ProductID = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"
+	got, err := f.svc.Create(context.Background(), other)
+	if !errors.Is(err, ErrClientEventConflict) {
+		t.Fatalf("got=%+v err=%v, quero ErrClientEventConflict", got, err)
+	}
+	if f.repo.inserts != 1 || len(f.proofs.recorded) != 1 || len(f.products.called) != 1 {
+		t.Fatalf("o conflito não pode gravar nada: inserts=%d provas=%d produtos=%d", f.repo.inserts, len(f.proofs.recorded), len(f.products.called))
+	}
+}
+
+func TestCreateCorridaDeClientEventIDEmOutroProdutoEhConflito(t *testing.T) {
+	f := newFixture()
+	f.repo.beforeInsert = func(r *fakeRepo, _ Event) error {
+		r.byClient[cid] = Event{ID: "vencedor", ProductID: "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb", ClientEventID: cid}
+		return ErrDuplicateClientEvent
+	}
+	got, err := f.svc.Create(context.Background(), input())
+	if !errors.Is(err, ErrClientEventConflict) {
+		t.Fatalf("got=%+v err=%v, quero ErrClientEventConflict", got, err)
+	}
+}
+
+func TestCreateNormalizaUUIDsParaQueOMesmoIdValhaIgualEmTodoBanco(t *testing.T) {
+	f := newFixture()
+	first, err := f.svc.Create(context.Background(), input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	upper := input()
+	upper.ClientEventID = strings.ToUpper(cid)
+	upper.ProductID = strings.ToUpper(pid)
+	second, err := f.svc.Create(context.Background(), upper)
+	if err != nil || second.ID != first.ID || f.repo.inserts != 1 {
+		t.Fatalf("o mesmo clientEventId em maiúsculas não pode duplicar: %+v err=%v inserts=%d", second, err, f.repo.inserts)
+	}
+	if first.ProductID != pid || first.ClientEventID != cid {
+		t.Fatalf("ids gravados na forma canônica: %+v", first)
+	}
+}
+
 func TestCreateCorridaDeClientEventIDDevolveOVencedor(t *testing.T) {
 	f := newFixture()
 	winner := Event{ID: "vencedor", ProductID: pid, ClientEventID: cid}

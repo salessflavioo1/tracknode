@@ -1,0 +1,15 @@
+-- Volta ao padrão do servidor (sem COLLATE explícito, como na 0001).
+ALTER TABLE products
+    MODIFY sku      VARCHAR(64) CHARACTER SET utf8mb4 NOT NULL,
+    MODIFY lot_code VARCHAR(64) CHARACTER SET utf8mb4 NULL,
+    DEFAULT CHARACTER SET utf8mb4;
+
+ALTER TABLE events
+    MODIFY client_event_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL,
+    DEFAULT CHARACTER SET utf8mb4;
+
+ALTER TABLE users DEFAULT CHARACTER SET utf8mb4;
+
+ALTER TABLE proofs DEFAULT CHARACTER SET utf8mb4;
+
+ALTER TABLE refresh_tokens DEFAULT CHARACTER SET utf8mb4;

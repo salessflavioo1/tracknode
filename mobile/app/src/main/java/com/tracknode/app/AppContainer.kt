@@ -11,6 +11,8 @@ import com.tracknode.app.data.repo.OutboxProcessor
 import com.tracknode.app.data.repo.OutboxScheduler
 import com.tracknode.app.data.repo.ProductRepository
 import com.tracknode.app.data.session.KeystoreSessionStore
+import com.tracknode.app.data.session.LocalDataGuard
+import com.tracknode.app.data.session.SharedPrefsLocalDataOwnerStore
 import com.tracknode.app.data.session.SessionManager
 import com.tracknode.app.data.session.SessionStore
 import com.tracknode.app.data.work.WorkManagerOutboxScheduler
@@ -34,14 +36,18 @@ class AppContainer(context: Context) {
 
     private val http = HttpExecutor(httpClient, BuildConfig.API_BASE_URL.toHttpUrl())
 
-    val sessionStore: SessionStore = KeystoreSessionStore(appContext)
-    val sessions = SessionManager(AuthApi(http, json), sessionStore)
-    val api = TrackNodeApi(http, sessions, json)
-
     private val database = Room.databaseBuilder(appContext, AppDatabase::class.java, "tracknode.db").build()
+
+    // A lambda só roda no login, quando o container já está montado (products existe).
+    private val localData: LocalDataGuard = LocalDataGuard(SharedPrefsLocalDataOwnerStore(appContext)) { products.wipeLocalData() }
+
+    val sessionStore: SessionStore = KeystoreSessionStore(appContext)
+    val sessions: SessionManager = SessionManager(AuthApi(http, json), sessionStore, beforeSessionStart = localData::claim)
+    val api: TrackNodeApi = TrackNodeApi(http, sessions, json)
+
     val outboxScheduler: OutboxScheduler = WorkManagerOutboxScheduler(appContext)
 
-    val products = ProductRepository(api, database.products(), database.events(), database.outbox())
+    val products: ProductRepository = ProductRepository(api, database.products(), database.events(), database.outbox())
     val events = EventRepository(api, database.outbox(), outboxScheduler)
     val outboxProcessor = OutboxProcessor(api, database.outbox())
     val outboxDao = database.outbox()
@@ -52,5 +58,6 @@ class AppContainer(context: Context) {
     suspend fun logout() {
         sessions.logout()
         products.wipeLocalData()
+        localData.release()
     }
 }

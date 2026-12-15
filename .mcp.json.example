@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "memory": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "env": {
+        "MEMORY_FILE_PATH": "<CAMINHO_ABSOLUTO_DO_PROJETO>/.claude/knowledge-graph.jsonl"
+      }
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"],
+      "env": {}
+    },
+    "open-pencil": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "-p", "zod@^4", "-p", "@open-pencil/mcp", "openpencil-mcp"],
+      "env": {}
+    },
+    "coolify": {
+      "type": "http",
+      "url": "${COOLIFY_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${COOLIFY_TOKEN}"
+      }
+    }
+  }
+}

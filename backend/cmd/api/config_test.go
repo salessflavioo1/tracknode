@@ -47,6 +47,7 @@ func TestLoadConfig(t *testing.T) {
 		{"admin sem senha", with("ADMIN_EMAIL", "a@b.example"), "juntos"},
 		{"blockchain sem chave", with("ETH_RPC_URL", "http://x", "ETH_CONTRACT_ADDRESS", "0x1"), "ETH_PRIVATE_KEY"},
 		{"blockchain completa", with("ETH_RPC_URL", "http://x", "ETH_CONTRACT_ADDRESS", "0x1", "ETH_PRIVATE_KEY", "ab", "ETH_CHAIN_ID", "11155111"), ""},
+		{"blockchain sem chain id não assume a mainnet", with("ETH_RPC_URL", "http://x", "ETH_CONTRACT_ADDRESS", "0x1", "ETH_PRIVATE_KEY", "ab"), "ETH_CHAIN_ID"},
 		{"chain id ruim", with("ETH_RPC_URL", "http://x", "ETH_CONTRACT_ADDRESS", "0x1", "ETH_PRIVATE_KEY", "ab", "ETH_CHAIN_ID", "-1"), "ETH_CHAIN_ID"},
 	}
 	for _, tc := range tests {

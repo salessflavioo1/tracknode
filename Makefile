@@ -10,15 +10,21 @@ bindings:
 	python3 -c "import json;j=json.load(open('contracts/out/ProofRegistry.sol/ProofRegistry.json'));open('contracts/out/ProofRegistry.abi.json','w').write(json.dumps(j['abi']));open('contracts/out/ProofRegistry.bin','w').write(j['bytecode']['object'])"
 	abigen --abi contracts/out/ProofRegistry.abi.json --bin contracts/out/ProofRegistry.bin --pkg proofregistry --type ProofRegistry --out backend/internal/platform/ethereum/proofregistry/proofregistry.go
 
+# Testes de integração: só PostgreSQL por padrão (ADR 0013). TEST_DB_TODOS=1 (no ambiente ou
+# "make db-up backend-test TEST_DB_TODOS=1") inclui MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
+export TEST_DB_TODOS
+PERFIL_DB = $(if $(filter 1,$(TEST_DB_TODOS)),--profile todos,)
+
 backend-test:
 	cd backend && go vet ./... && go test -race -count=1 ./...
 
 # Bancos descartáveis para os testes de integração dos repositories
 db-up:
-	docker compose -f docker-compose.test.yml up -d --wait
+	docker compose -f docker-compose.test.yml $(PERFIL_DB) up -d --wait
 
+# Derruba também os do perfil "todos", se tiverem sido ligados.
 db-down:
-	docker compose -f docker-compose.test.yml down -v
+	docker compose -f docker-compose.test.yml --profile todos down -v
 
 sqlc:
 	cd backend && sqlc generate
@@ -33,5 +39,6 @@ mobile-test:
 mobile-build:
 	cd mobile && ./gradlew :app:assembleDebug
 
-# Tudo o que roda sem aparelho. Exige "make db-up" para os repositories nos quatro bancos.
+# Tudo o que roda sem aparelho. Exige "make db-up" para os repositories (PostgreSQL; com
+# TEST_DB_TODOS=1, os quatro bancos).
 test: contracts-test backend-test frontend-test mobile-test

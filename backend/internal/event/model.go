@@ -11,6 +11,9 @@ var (
 	ErrInvalid         = errors.New("dados do evento inválidos")
 	// ErrDuplicateClientEvent é devolvido pelo Repository quando o clientEventId já existe.
 	ErrDuplicateClientEvent = errors.New("clientEventId já registrado")
+	// ErrClientEventConflict: o clientEventId já identifica um evento de OUTRO produto. Repetir a chave
+	// só é idempotente para o mesmo produto; devolver o evento alheio faria o cliente achar que gravou.
+	ErrClientEventConflict = errors.New("clientEventId já usado em outro produto")
 )
 
 type Status string

@@ -37,6 +37,8 @@ type ChainConfig struct {
 	ContractAddress string
 	PrivateKeyHex   string
 	ChainID         int64
+	// LegacyContracts: contratos anteriores (mesma rede), só leitura, para provas antigas seguirem verificáveis.
+	LegacyContracts []string
 }
 
 func loadConfig(getenv func(string) string) (Config, error) {
@@ -88,13 +90,24 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	}
 
 	if rpc := getenv("ETH_RPC_URL"); rpc != "" {
-		id, err := strconv.ParseInt(def("ETH_CHAIN_ID", "1"), 10, 64)
-		if err != nil || id <= 0 {
-			return Config{}, fmt.Errorf("ETH_CHAIN_ID inválido: %q", getenv("ETH_CHAIN_ID"))
-		}
-		c := &ChainConfig{RPCURL: rpc, ContractAddress: getenv("ETH_CONTRACT_ADDRESS"), PrivateKeyHex: getenv("ETH_PRIVATE_KEY"), ChainID: id}
+		c := &ChainConfig{RPCURL: rpc, ContractAddress: getenv("ETH_CONTRACT_ADDRESS"), PrivateKeyHex: getenv("ETH_PRIVATE_KEY")}
 		if c.ContractAddress == "" || c.PrivateKeyHex == "" {
 			return Config{}, errors.New("ETH_RPC_URL exige ETH_CONTRACT_ADDRESS e ETH_PRIVATE_KEY")
+		}
+		// Sem padrão de propósito: a rede decide onde a carteira gasta gás (ADR 0004: 11155111 Sepolia, 1 mainnet).
+		raw := getenv("ETH_CHAIN_ID")
+		if raw == "" {
+			return Config{}, errors.New("ETH_RPC_URL exige ETH_CHAIN_ID explícito (ex.: 11155111 para Sepolia, 1 para mainnet)")
+		}
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			return Config{}, fmt.Errorf("ETH_CHAIN_ID inválido: %q", raw)
+		}
+		c.ChainID = id
+		for _, part := range strings.Split(getenv("ETH_LEGACY_CONTRACTS"), ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				c.LegacyContracts = append(c.LegacyContracts, part)
+			}
 		}
 		cfg.Chain = c
 	}

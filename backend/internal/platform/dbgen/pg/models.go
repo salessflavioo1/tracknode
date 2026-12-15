@@ -38,11 +38,14 @@ type Product struct {
 }
 
 type Proof struct {
-	EventID       string
-	Hash          string
-	CreatedAt     time.Time
-	OnChainTxHash sql.NullString
-	OnChainAt     sql.NullTime
+	EventID         string
+	Hash            string
+	CreatedAt       time.Time
+	OnChainTxHash   sql.NullString
+	OnChainAt       sql.NullTime
+	OnChainContract sql.NullString
+	OnChainAttempts int32
+	OnChainNextAt   sql.NullTime
 }
 
 type RefreshToken struct {

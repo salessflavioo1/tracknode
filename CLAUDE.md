@@ -8,33 +8,26 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 - `go-idiomatico`: Ao criar ou modificar handlers, services, repositories, migrations, queries `sqlc`/SQL ou modelos em Go.
 - `frontend-fsd`: Ao criar ou modificar fatias FSD, componentes React, hooks TanStack Query ou tipos TypeScript.
 - `testes-pragmaticos`: Ao escrever ou revisar testes unitários, de integração (multi-SGBD / HTTP) ou E2E.
-- Sem skill dedicada (seguir o AGENTS.md e o ADR `docs/adr/0001-stack-mobile-blockchain-e-prova.md`): `contracts/` (Solidity/Foundry) e `mobile/` (Kotlin/Compose). Ao mexer em `proof` ou no contrato, consulte também `arquitetura-modular` e acione `arquiteto-revisor`.
+- Sem skill dedicada (seguir o AGENTS.md e o ADR `docs/adr/0001-stack-mobile-blockchain-e-prova.md`): `contracts/` (Solidity/Foundry) e `mobile/` (Kotlin/Compose). Em `proof` ou no contrato, use também `arquitetura-modular`.
+- O hook de edição recusa uma vez, com `[SKILL DO DOMINIO]`, a primeira edição de um arquivo cuja skill ainda não foi chamada na sessão, e diz qual skill é (ADR 0012). Chame-a com a ferramenta `Skill` e repita a edição. A recusa não se repete; o aviso some depois que a skill é carregada. `TRACKNODE_SKILL_MODO=aviso` deixa só o aviso.
+- Em arquivo de tela (`frontend/src/pages`, `frontend/src/widgets`, `mobile/.../ui`), o hook recusa, com `[MCP DE DESIGN]`, toda edição até a sessão consultar o Stitch (ou o Open-Pencil). Consulte o desenho e repita (ADR 0016 e 0017). Tela nova ou mudada só se codifica depois do "aprovado" do responsável ao link do projeto no Stitch e à imagem da tela mandados na conversa (AGENTS.md, "Aprovação de design"). Sem `STITCH_API_KEY` ou com `TRACKNODE_DESIGN_MODO=aviso`, só avisa.
+- Em arquivo de módulo (`backend/internal/<mod>`, `backend/cmd/api`, `backend/db`, `contracts/`, `frontend/src`, `mobile/app/src`), o hook recusa, com `[DOCS DO MODULO]`, toda edição até a sessão ler com a ferramenta `Read` o documento do módulo (`docs/arquitetura.md`; migration: `docs/regras-operacionais.md`). Módulo sem seção em `docs/arquitetura.md` só avisa. Depois da compactação, leia de novo (ADR 0018). `TRACKNODE_DOCS_MODO=aviso` deixa só o aviso.
 
-## Protocolo MCP — `knowledge-graph` (`@modelcontextprotocol/server-memory`)
+## Fatos, Evidências e Escopo (anti-alucinação)
 
-- **Antes de agir:** Consulte `search_nodes` para verificar regras de negócio, fronteiras e contratos existentes do módulo alvo antes de explorar arquivos de código.
-- **Ao concluir mudanças estruturais:** Atualize o grafo (`create_entities`, `create_relations`, `add_observations`, `delete_observations`) sempre que criar ou alterar módulos, portas/interfaces, dependências entre domínios ou decisões arquiteturais. Não registre detalhes triviais de implementação.
+- **Conferir antes de afirmar:** nomes de arquivos, funções, flags, variáveis, versões e comandos só entram numa resposta ou num código depois de conferidos (Read, Grep ou execução). O que não foi conferido é dito como "não verificado".
+- **Código é a verdade:** se uma skill ou um documento divergir do código ou de um ADR, confira no código, siga o ADR e corrija a fonte desatualizada na mesma mudança.
+- **Depois de compactar o contexto:** releia os arquivos antes de editá-los e confira `git status`/`git log`; o resumo não substitui o código.
+- **Escopo:** faça só o que foi pedido. Problemas fora do escopo são relatados e perguntados, não corrigidos por conta própria. Nunca remova ou desative testes, CI, hooks ou checagens, nem crie workflows de deploy ou integrações com produção, sem pedido explícito.
+- **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` não trava essas edições: a regra é de conduta.
+- **Concluir é provar:** antes de dizer que terminou, rode os testes/lint relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem a correção.
+- **Avisos do hook de sessão** (`[HARNESS — AVISOS]`): relate ao responsável no início da conversa.
 
-## Protocolo MCP — `playwright` (`@playwright/mcp`)
+## Roteamento por Complexidade e Subagentes
 
-- Utilize o MCP `playwright` sob demanda para validar fluxos críticos da interface local e inspecionar erros de console ou rede após alterações relevantes no front-end.
-- **Economia de tokens:** Priorize sempre *accessibility snapshots* (árvore textual) para navegar e validar elementos; use *screenshots* apenas quando precisar verificar layout visual específico.
-
-## Roteamento por Complexidade e Economia de Cota
-
-- **Planejamento vs. Execução:** Operar com `opusplan` — usar raciocínio profundo apenas no *Plan Mode* para definir contratos, bordas e impacto antes de editar arquivos; executar a implementação em `sonnet`.
-- **Exploração e Logs (`explorador-rapido`):** Delegar buscas amplas no repositório, leitura de logs de erro e mapeamento de arquivos antes de qualquer alteração.
-- **Revisão Crítica (`arquiteto-revisor`):** Acionar apenas ao desenhar contratos entre módulos, migrations/repositórios multi-SGBD ou depurar falhas não triviais.
-- **Artefatos Visuais:** Ao validar fluxos de interface via Playwright MCP, salvar capturas em `artifacts/screenshots/<fluxo>.png` na branch de trabalho (sempre com dados fictícios).
-
-## Fluxo Operacional de UI (Paper MCP ou Open-Pencil MCP)
-
-- **Ordem em Novas Telas/Fluxos:** 1) Alinhar estrutura e estados visuais no **Paper MCP** ou no **Open-Pencil MCP** e obter aprovação; 2) Planejar/implementar na estrutura FSD (`pages`, `widgets`, `features`, `entities`, `shared`); 3) Validar no navegador via **Playwright MCP** com capturas em `artifacts/screenshots/<fluxo>.png` na branch atual.
-- **Não Criar Skill para MCP:** Trate o Paper e o Open-Pencil como ferramentas MCP guiadas por estas regras, sem criar skills dedicadas apenas para invocar o MCP.
-
-## Autorização de Subagentes e Transparência
-
-- **Autorização prévia de subagentes:** Os subagentes `explorador-rapido` e `arquiteto-revisor` estão previamente autorizados a atuar nos cenários descritos neste arquivo sem necessidade de nova confirmação para invocá-los.
-- **Edição preferencial por ferramentas dedicadas:** Prefira `Edit` e `Write` para criar ou alterar arquivos de código; evite modificar arquivos do projeto por scripts ou comandos `Bash` apenas para acelerar edições em massa ou contornar checagens.
-- **Guardrails de Git e Segredos:** Nunca execute `git add -f`, `--no-verify` ou versione segredos/IPs de servidores.
-- **Registro de desvios:** Ao concluir uma tarefa, inclua um item curto indicando se alguma etapa do protocolo foi pulada e o motivo objetivo.
+- **Planejamento vs. Execução:** Operar com `opusplan` — raciocínio profundo só no *Plan Mode*, para definir contratos, bordas e impacto antes de editar; implementação em `sonnet`.
+- **`arquiteto-revisor` (obrigatório só aqui):** mudança em código de produto que toque contrato entre módulos (portas/DTOs ligados em `cmd/api`), `proof` (canonização, `ChainRegistry`) ou o `ProofRegistry`, ou migrations/repositórios multi-SGBD. Também pode ser usado em falha não trivial. O hook recusa, com `[REVISAO DE ARQUITETURA]`, commit ou abertura de PR que leve migration (`backend/db/migrations`) ou contrato entre módulos (`backend/cmd/api`, fora testes) até a sessão rodar o `arquiteto-revisor` (ADR 0018); `TRACKNODE_REVISAO_MODO=aviso` deixa só o aviso. `proof`, `ProofRegistry` e repositórios seguem obrigatórios pela regra, sem trava.
+- **`explorador-rapido` (nunca obrigatório):** só para buscas amplas (vários módulos ou diretórios, logs longos) em que basta o resumo. Busca pontual se faz com Grep/Read.
+- CI, docs, harness, scripts, configuração, leitura e correção dentro de um só módulo não precisam de subagente. Achados de subagente são hipóteses: confirme em `caminho:linha` antes de agir ou de relatar.
+- **Edição:** arquivos só se editam com `Edit` e `Write`, inclusive em mudança pequena ou em lote. Editar com script (Python, `sed -i`, `awk`, `perl`, `echo`/heredoc com `>`) não é permitido. Exceções: arquivos gerados pelas ferramentas do projeto (`sqlc generate`, `make bindings`, `gofmt`) e `git rm`/`git mv`.
+- **Registro de desvios:** ao concluir, diga se pulou alguma etapa obrigatória acima e por quê. Etapa que não se aplica à tarefa não é desvio.

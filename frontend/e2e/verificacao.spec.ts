@@ -5,6 +5,11 @@ import { expect, test, type APIRequestContext } from '@playwright/test'
 // e por isso pede E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD (sem eles ele se pula, nunca passa em falso).
 const email = process.env['E2E_ADMIN_EMAIL']
 const password = process.env['E2E_ADMIN_PASSWORD']
+// Criar dados num ambiente publicado (E2E_BASE_URL) exige opt-in explícito: as mesmas credenciais
+// servem ao smoke somente leitura, e um `pnpm e2e` sem filtro contra prod gravaria produtos e
+// gastaria gás da mainnet com o registro on-chain.
+const remote = process.env['E2E_BASE_URL'] !== undefined
+const writesAllowed = !remote || process.env['E2E_ALLOW_WRITES'] === '1'
 
 async function createProductWithEvent(request: APIRequestContext): Promise<{ id: string; name: string }> {
   const login = await request.post('/api/v1/auth/login', { data: { email, password } })
@@ -43,6 +48,7 @@ test('QR com código malformado nem consulta o servidor', async ({ page }) => {
 
 test.describe('com dados criados pela API', () => {
   test.skip(email === undefined || password === undefined, 'defina E2E_ADMIN_EMAIL e E2E_ADMIN_PASSWORD')
+  test.skip(!writesAllowed, 'ambiente remoto: cria dados só com E2E_ALLOW_WRITES=1 (nunca em prod)')
 
   test('produto novo mostra selo, linha do tempo e permite verificar de novo', async ({ page, request }) => {
     const { id, name } = await createProductWithEvent(request)

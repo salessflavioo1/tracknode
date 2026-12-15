@@ -97,5 +97,20 @@ func TestRepositoryContrato(t *testing.T) {
 				t.Fatalf("erro = %v", err)
 			}
 		})
+		// Comparação binária nos quatro bancos (migration mysql/0004): antes, no MySQL/MariaDB, "sku-1" colidia
+		// com "SKU-1" e o lote "l2" trazia o "L2", enquanto no PostgreSQL não.
+		t.Run("SKU e lote diferenciam maiúsculas igual em todo banco", func(t *testing.T) {
+			lower := sample("55555555-5555-4555-a555-555555555555", "sku-1", "l2", t0.Add(3*time.Hour))
+			if err := repo.Insert(ctx, lower); err != nil {
+				t.Fatalf("SKU que só difere na caixa não é duplicado: %v", err)
+			}
+			got, err := repo.FindBySKU(ctx, "sku-1")
+			if err != nil || got.ID != lower.ID {
+				t.Fatalf("busca por SKU exata: got=%+v err=%v", got, err)
+			}
+			if l2, err := repo.List(ctx, "l2"); err != nil || len(l2) != 1 || l2[0].ID != lower.ID {
+				t.Fatalf("lote exato: l2=%v err=%v", l2, err)
+			}
+		})
 	})
 }

@@ -3,13 +3,165 @@ package proof
 import (
 	"context"
 	"errors"
+	"sort"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
+// registeredEvent grava e registra on-chain um evento de exemplo, com a rede ainda respondendo.
+func registeredEvent(t *testing.T, svc *Service) EventData {
+	t.Helper()
+	e := sampleEvent()
+	if _, err := svc.Record(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RetryPending(context.Background(), 10); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func shortenBreaker(t *testing.T, exists, slow time.Duration) {
+	t.Helper()
+	oldE, oldS := existsTimeout, slowReadThreshold
+	existsTimeout, slowReadThreshold = exists, slow
+	t.Cleanup(func() { existsTimeout, slowReadThreshold = oldE, oldS })
+}
+
+func TestVerifyRedeLentaQueRespondeAbreODisjuntor(t *testing.T) {
+	shortenBreaker(t, time.Second, 30*time.Millisecond)
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := registeredEvent(t, svc)
+	clock := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return clock }
+	chain.delay = 60 * time.Millisecond
+
+	if v, err := svc.Verify(ctx, e); err != nil || v.Seal != SealIntact {
+		t.Fatalf("a resposta lenta ainda vale para este evento: %+v err=%v", v, err)
+	}
+	start := time.Now()
+	for i := 0; i < 5; i++ {
+		if v, _ := svc.Verify(ctx, e); v.Seal != SealPending {
+			t.Fatalf("depois de uma consulta lenta as próximas pulam a rede: %+v", v)
+		}
+	}
+	if took := time.Since(start); took > 50*time.Millisecond {
+		t.Fatalf("pulando a rede não deveria esperar: %v", took)
+	}
+	if n := chain.existsCalls.Load(); n != 1 {
+		t.Fatalf("consultas à rede = %d, quero 1", n)
+	}
+
+	chain.delay = 0
+	clock = clock.Add(readCooldown + time.Second)
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealIntact {
+		t.Fatalf("rede rápida de novo: a consulta de teste fecha o disjuntor: %+v", v)
+	}
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealIntact {
+		t.Fatalf("disjuntor fechado consulta normalmente: %+v", v)
+	}
+}
+
+func TestVerifyRajadaComARedeTravadaNaoPagaOPrazoToda(t *testing.T) {
+	shortenBreaker(t, 300*time.Millisecond, 20*time.Millisecond)
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := registeredEvent(t, svc)
+	chain.hang = true
+
+	first := make(chan struct{})
+	go func() { // a primeira requisição pega a rede travada e paga o prazo
+		defer close(first)
+		_, _ = svc.Verify(ctx, e)
+	}()
+	time.Sleep(40 * time.Millisecond) // já passou do limiar de lentidão
+
+	var wg sync.WaitGroup
+	var slow atomic.Int64
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			start := time.Now()
+			v, err := svc.Verify(ctx, e)
+			if err != nil || v.Seal != SealPending {
+				t.Errorf("rajada com a rede travada deve dar pendente: %+v err=%v", v, err)
+			}
+			if time.Since(start) > 100*time.Millisecond {
+				slow.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	<-first
+	if n := slow.Load(); n != 0 {
+		t.Fatalf("%d requisições da rajada esperaram a rede travada", n)
+	}
+	if n := chain.existsCalls.Load(); n != 1 {
+		t.Fatalf("consultas à rede = %d, quero só a primeira", n)
+	}
+}
+
+func TestVerifyFimDaEsperaUmaUnicaConsultaDeTeste(t *testing.T) {
+	shortenBreaker(t, 200*time.Millisecond, time.Second)
+	ctx := context.Background()
+	chain := newFakeChain()
+	svc := NewService(newFakeRepo(), chain)
+	e := registeredEvent(t, svc)
+	var mu sync.Mutex
+	clock := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+
+	chain.down = true
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealPending { // abre o disjuntor
+		t.Fatalf("%+v", v)
+	}
+	chain.down, chain.hang = false, true
+	mu.Lock()
+	clock = clock.Add(readCooldown + time.Second)
+	mu.Unlock()
+	before := chain.existsCalls.Load()
+
+	probe := make(chan struct{})
+	go func() {
+		defer close(probe)
+		_, _ = svc.Verify(ctx, e)
+	}()
+	for chain.existsCalls.Load() == before { // espera a consulta de teste chegar na rede
+		time.Sleep(time.Millisecond)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			start := time.Now()
+			if v, _ := svc.Verify(ctx, e); v.Seal != SealPending || time.Since(start) > 100*time.Millisecond {
+				t.Errorf("com a consulta de teste em andamento as demais pulam a rede: %+v em %v", v, time.Since(start))
+			}
+		}()
+	}
+	wg.Wait()
+	<-probe
+	if n := chain.existsCalls.Load() - before; n != 1 {
+		t.Fatalf("consultas de teste = %d, quero 1", n)
+	}
+	// a consulta de teste falhou: o disjuntor abre de novo
+	chain.hang = false
+	if v, _ := svc.Verify(ctx, e); v.Seal != SealPending {
+		t.Fatalf("falha da consulta de teste reabre o disjuntor: %+v", v)
+	}
+}
+
 type fakeRepo struct {
 	proofs     map[string]Proof
 	batchCalls int
+	nextAt     map[string]time.Time
 }
 
 func newFakeRepo() *fakeRepo { return &fakeRepo{proofs: map[string]Proof{}} }
@@ -52,20 +204,32 @@ func (r *fakeRepo) Count(context.Context) (int64, int64, error) {
 	return total, onChain, nil
 }
 
-func (r *fakeRepo) ListPendingOnChain(_ context.Context, limit int) ([]Proof, error) {
+func (r *fakeRepo) ListPendingOnChain(_ context.Context, now time.Time, limit int) ([]Proof, error) {
 	var out []Proof
 	for _, p := range r.proofs {
-		if p.OnChainTxHash == "" && len(out) < limit {
+		if p.OnChainTxHash == "" && !r.nextAt[p.EventID].After(now) {
 			out = append(out, p)
 		}
 	}
-	return out, nil
+	sort.Slice(out, func(i, j int) bool { return out[i].EventID < out[j].EventID }) // ordem estável, como no banco
+	return out[:min(limit, len(out))], nil
 }
 
-func (r *fakeRepo) MarkOnChain(_ context.Context, id, tx string, at time.Time) error {
+func (r *fakeRepo) MarkOnChain(_ context.Context, id, tx, contract string, at time.Time) error {
 	p := r.proofs[id]
-	p.OnChainTxHash, p.OnChainAt = tx, &at
+	p.OnChainTxHash, p.OnChainContract, p.OnChainAt = tx, contract, &at
 	r.proofs[id] = p
+	return nil
+}
+
+func (r *fakeRepo) DeferRetry(_ context.Context, id string, next time.Time) error {
+	p := r.proofs[id]
+	p.OnChainAttempts++
+	r.proofs[id] = p
+	if r.nextAt == nil {
+		r.nextAt = map[string]time.Time{}
+	}
+	r.nextAt[id] = next
 	return nil
 }
 
@@ -74,6 +238,21 @@ type fakeChain struct {
 	noContract bool // rede responde, mas não há contrato no endereço configurado
 	hang       bool // a rede não responde: só devolve quando o contexto expira
 	registered map[Hash]bool
+	reverts    map[Hash]bool // o registro DESTE hash falha com a rede no ar (revert, log podado...)
+	contract   string        // contrato atual; vazio = "0xatual"
+	known      map[string]bool
+	delay      time.Duration // Exists demora isto e depois responde normalmente
+
+	existsCalls atomic.Int64
+}
+
+var errReverted = errors.New("transação revertida")
+
+func (c *fakeChain) Contract() string {
+	if c.contract == "" {
+		return "0xatual"
+	}
+	return c.contract
 }
 
 func newFakeChain() *fakeChain { return &fakeChain{registered: map[Hash]bool{}} }
@@ -87,6 +266,9 @@ func (c *fakeChain) Register(ctx context.Context, h Hash) (string, error) {
 	}
 	if c.down {
 		return "", errChainDown
+	}
+	if c.reverts[h] {
+		return "", errReverted
 	}
 	c.registered[h] = true
 	return "0xtx", nil
@@ -103,13 +285,24 @@ func (c *fakeChain) Inspect(ctx context.Context) (ChainInfo, error) {
 	return ChainInfo{ContractVerified: !c.noContract, CurrentBlock: 7812450}, nil
 }
 
-func (c *fakeChain) Exists(ctx context.Context, h Hash) (bool, error) {
+func (c *fakeChain) Exists(ctx context.Context, contract string, h Hash) (bool, error) {
+	c.existsCalls.Add(1)
+	if c.delay > 0 { // rede lenta que ainda responde
+		select {
+		case <-time.After(c.delay):
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	}
 	if c.hang {
 		<-ctx.Done()
 		return false, ctx.Err()
 	}
 	if c.down {
 		return false, errChainDown
+	}
+	if contract != "" && contract != c.Contract() && !c.known[contract] {
+		return false, ErrUnknownContract
 	}
 	return c.registered[h], nil
 }
@@ -321,10 +514,101 @@ func TestVerifyDesistenciaDoClienteNaoAbreODisjuntor(t *testing.T) {
 	}
 }
 
+func TestRetryPendingAdiaAProvaProblematicaENaoTravaAFila(t *testing.T) {
+	ctx := context.Background()
+	chain := newFakeChain()
+	repo := newFakeRepo()
+	svc := NewService(repo, chain)
+	recordN(t, svc, 3) // a, b, c: "a" é a cabeça da fila
+	bad := repo.proofs["a"].Hash
+	chain.reverts = map[Hash]bool{bad: true}
+
+	n, err := svc.RetryPending(ctx, 10)
+	if n != 2 || !errors.Is(err, errReverted) {
+		t.Fatalf("n=%d err=%v: as outras provas devem passar e o erro da problemática aparecer", n, err)
+	}
+	if p := repo.proofs["a"]; p.OnChainAttempts != 1 || p.OnChainTxHash != "" {
+		t.Fatalf("a problemática fica pendente com uma tentativa: %+v", p)
+	}
+	if p := repo.proofs["b"]; p.OnChainContract != "0xatual" {
+		t.Fatalf("o registro grava o contrato atual: %+v", p)
+	}
+	if n, err := svc.RetryPending(ctx, 10); n != 0 || err != nil {
+		t.Fatalf("durante o adiamento ela não é tentada de novo: n=%d err=%v", n, err)
+	}
+}
+
+func TestRetryPendingComARedeForaNaoAdiaNinguem(t *testing.T) {
+	ctx := context.Background()
+	chain := newFakeChain()
+	repo := newFakeRepo()
+	svc := NewService(repo, chain)
+	recordN(t, svc, 2)
+	chain.down = true
+
+	if _, err := svc.RetryPending(ctx, 10); !errors.Is(err, errChainDown) {
+		t.Fatalf("err=%v", err)
+	}
+	for id, p := range repo.proofs {
+		if p.OnChainAttempts != 0 || !repo.nextAt[id].IsZero() {
+			t.Fatalf("rede fora não é culpa da prova %s: %+v", id, p)
+		}
+	}
+}
+
+func TestRetryBackoffCresceAteOTeto(t *testing.T) {
+	want := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 30 * time.Minute, 30 * time.Minute}
+	for attempts, w := range want {
+		if got := retryBackoff(attempts); got != w {
+			t.Fatalf("tentativas=%d: %v, quero %v", attempts, got, w)
+		}
+	}
+	if got := retryBackoff(1000); got != 30*time.Minute {
+		t.Fatalf("sem estouro com muitas tentativas: %v", got)
+	}
+}
+
+func TestVerifyContratoDoRegistro(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name     string
+		contract string
+		onChain  bool
+		want     Seal
+	}{
+		{"prova antiga sem contrato gravado é conferida", "", true, SealIntact},
+		{"contrato atual", "0xatual", true, SealIntact},
+		{"contrato legado configurado", "0xlegado", true, SealIntact},
+		{"contrato não configurado não é adulteração", "0xsumiu", true, SealPending},
+		{"contrato conhecido sem o hash é adulteração", "0xlegado", false, SealTampered},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			chain := newFakeChain()
+			chain.known = map[string]bool{"0xlegado": true}
+			repo := newFakeRepo()
+			svc := NewService(repo, chain)
+			p, err := svc.Record(ctx, sampleEvent())
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := time.Now()
+			p.OnChainTxHash, p.OnChainContract, p.OnChainAt = "0xtx", tc.contract, &at
+			repo.proofs[p.EventID] = p
+			chain.registered[p.Hash] = tc.onChain
+
+			v, err := svc.Verify(ctx, sampleEvent())
+			if err != nil || v.Seal != tc.want {
+				t.Fatalf("selo=%s err=%v, quero %s", v.Seal, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestRetryPendingRespeitaOPrazoDeRegistro(t *testing.T) {
-	old := registerTimeout
-	registerTimeout = 60 * time.Millisecond
-	t.Cleanup(func() { registerTimeout = old })
+	old, oldInspect := registerTimeout, inspectTimeout
+	registerTimeout, inspectTimeout = 60*time.Millisecond, 60*time.Millisecond
+	t.Cleanup(func() { registerTimeout, inspectTimeout = old, oldInspect })
 	ctx := context.Background()
 	chain := newFakeChain()
 	chain.hang = true

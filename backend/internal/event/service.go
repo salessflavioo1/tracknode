@@ -55,7 +55,8 @@ func NewService(repo Repository, tx TxRunner, products Products, proofs Proofs) 
 }
 
 // Create registra o evento, move o produto de status e grava a prova local, tudo na mesma
-// transação. É idempotente por ClientEventID: repetir devolve o evento já criado.
+// transação. É idempotente por ClientEventID: repetir no mesmo produto devolve o evento já criado;
+// a mesma chave em outro produto devolve ErrClientEventConflict e não grava nada.
 func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 	tr, err := validate(&in)
 	if err != nil {
@@ -66,6 +67,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		existing, err := s.repo.FindByClientEventID(ctx, in.ClientEventID)
 		if err == nil {
+			if existing.ProductID != in.ProductID {
+				return ErrClientEventConflict
+			}
 			created = existing
 			return nil
 		}
@@ -100,6 +104,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 		existing, findErr := s.repo.FindByClientEventID(ctx, in.ClientEventID)
 		if findErr != nil {
 			return Event{}, fmt.Errorf("reler evento duplicado: %w", findErr)
+		}
+		if existing.ProductID != in.ProductID {
+			return Event{}, ErrClientEventConflict
 		}
 		s.attachProof(ctx, &existing)
 		return existing, nil
@@ -156,8 +163,16 @@ func validate(in *CreateInput) (transition, error) {
 	if strings.TrimSpace(in.ProductID) == "" {
 		return transition{}, fmt.Errorf("%w: produto é obrigatório", ErrInvalid)
 	}
-	if _, err := uuid.Parse(in.ClientEventID); err != nil {
+	// UUIDs na forma canônica (minúsculas): o MySQL/MariaDB compara ids sem diferenciar maiúsculas e o
+	// PostgreSQL diferencia. Sem isto, o mesmo clientEventId em maiúsculas duplicaria o evento só no PG,
+	// e o productId entraria na prova com a grafia que o cliente mandou.
+	cid, err := uuid.Parse(in.ClientEventID)
+	if err != nil {
 		return transition{}, fmt.Errorf("%w: clientEventId deve ser um UUID", ErrInvalid)
+	}
+	in.ClientEventID = cid.String()
+	if pid, err := uuid.Parse(in.ProductID); err == nil {
+		in.ProductID = pid.String()
 	}
 	if in.RecordedAt.IsZero() {
 		return transition{}, fmt.Errorf("%w: recordedAt é obrigatório", ErrInvalid)

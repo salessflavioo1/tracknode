@@ -19,7 +19,7 @@ fun interface OutboxScheduler {
 sealed interface RegisterResult {
     data class Sent(val event: TimelineEvent) : RegisterResult
 
-    /** Sem rede: guardado no aparelho e agendado para envio. */
+    /** Sem rede ou servidor indisponível: guardado no aparelho e agendado para envio. */
     data object Queued : RegisterResult
 
     data class Failed(val error: ApiError) : RegisterResult
@@ -51,8 +51,10 @@ class EventRepository(
         )
         return when (val res = api.createEvent(event.productId, request)) {
             is ApiResult.Ok -> RegisterResult.Sent(res.value)
-            is ApiResult.Failure -> when (res.error) {
-                ApiError.Network -> {
+            is ApiResult.Failure -> when {
+                // Sem rede, 5xx/408/429 ou resposta ilegível: o servidor pode ter gravado. Vai para a fila com
+                // ESTE clientEventId; um novo toque em "Registrar" geraria outro id e duplicaria o evento.
+                res.error.isTransient() -> {
                     outbox.insert(
                         OutboxEntity(
                             clientEventId, event.productId, request.status, request.location, request.description,

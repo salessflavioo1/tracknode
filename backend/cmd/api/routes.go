@@ -64,5 +64,6 @@ func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
 	verification.NewHandler(a.verify).Register(mux, publicGuard)
 
 	// Recuperação de pânico e cabeçalhos de segurança são aplicados por fora, em main.go (httpserver).
-	return httpx.CORS(opts.CORSOrigins)(mux)
+	// 404/405 do mux saem no envelope JSON da API, como todo erro (docs/api.md).
+	return httpx.CORS(opts.CORSOrigins)(httpx.RouteErrorsAsJSON(mux))
 }

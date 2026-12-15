@@ -30,7 +30,7 @@ type HandlerOption func(*Handler)
 // WithLoginGuard envolve a rota de login (ex.: limite por IP).
 func WithLoginGuard(mw httpx.Middleware) HandlerOption { return func(h *Handler) { h.loginGuard = mw } }
 
-// WithRefreshGuard envolve a rota de renovação.
+// WithRefreshGuard envolve as rotas de renovação e de logout (públicas e que consultam o banco por token).
 func WithRefreshGuard(mw httpx.Middleware) HandlerOption {
 	return func(h *Handler) { h.refreshGuard = mw }
 }
@@ -62,7 +62,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	g := h.Guards()
 	mux.Handle("POST /api/v1/auth/login", h.loginGuard(http.HandlerFunc(h.login)))
 	mux.Handle("POST /api/v1/auth/refresh", h.refreshGuard(http.HandlerFunc(h.refresh)))
-	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
+	mux.Handle("POST /api/v1/auth/logout", h.refreshGuard(http.HandlerFunc(h.logout)))
 	mux.Handle("GET /api/v1/auth/me", g.Authenticated(http.HandlerFunc(h.me)))
 
 	mux.Handle("GET /api/v1/users", g.Admin(http.HandlerFunc(h.listUsers)))

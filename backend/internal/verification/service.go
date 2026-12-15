@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // Products, Events e Verifier são as portas deste módulo; cmd/api as liga aos demais.
@@ -25,6 +27,8 @@ type Verifier interface {
 const (
 	defaultCacheTTL = 10 * time.Second
 	maxCacheEntries = 2048
+	// verifyParallelism limita as verificações simultâneas de um mesmo relatório (cada uma pode consultar a blockchain).
+	verifyParallelism = 8
 )
 
 type Service struct {
@@ -68,15 +72,27 @@ func (s *Service) Verify(ctx context.Context, productID string) (Report, error) 
 	if err != nil {
 		return Report{}, fmt.Errorf("listar eventos: %w", err)
 	}
-	rep := Report{Product: p, CheckedAt: s.now(), Events: make([]EventReport, 0, len(events))}
-	checks := make([]Check, 0, len(events))
-	for _, e := range events {
-		c, err := s.verifier.Verify(ctx, e)
-		if err != nil {
-			return Report{}, fmt.Errorf("verificar evento %s: %w", e.ID, err)
-		}
-		rep.Events = append(rep.Events, EventReport{Event: e, Check: c})
-		checks = append(checks, c)
+	// Os eventos são conferidos em paralelo (com limite): com a rede lenta, o tempo é o de poucas consultas, não o
+	// de uma por evento. A ordem do relatório segue a da linha do tempo.
+	checks := make([]Check, len(events))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(verifyParallelism)
+	for i, e := range events {
+		g.Go(func() error {
+			c, err := s.verifier.Verify(gctx, e)
+			if err != nil {
+				return fmt.Errorf("verificar evento %s: %w", e.ID, err)
+			}
+			checks[i] = c
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return Report{}, err
+	}
+	rep := Report{Product: p, CheckedAt: s.now(), Events: make([]EventReport, len(events))}
+	for i, e := range events {
+		rep.Events[i] = EventReport{Event: e, Check: checks[i]}
 	}
 	rep.Seal = overall(checks)
 	s.store(productID, rep)

@@ -3,6 +3,8 @@ package verification
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -24,12 +26,64 @@ func (f fakeEvents) ListByProduct(context.Context, string) ([]EventInfo, error) 
 type fakeVerifier struct {
 	bySeal map[string]Seal
 	err    error
-	calls  int
+	delay  time.Duration
+
+	mu        sync.Mutex
+	calls     int
+	active    int
+	maxActive int
 }
 
-func (f *fakeVerifier) Verify(_ context.Context, e EventInfo) (Check, error) {
+func (f *fakeVerifier) Verify(ctx context.Context, e EventInfo) (Check, error) {
+	f.mu.Lock()
 	f.calls++
+	f.active++
+	f.maxActive = max(f.maxActive, f.active)
+	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		f.active--
+		f.mu.Unlock()
+	}()
+	if f.delay > 0 {
+		select {
+		case <-time.After(f.delay):
+		case <-ctx.Done():
+			return Check{}, ctx.Err()
+		}
+	}
 	return Check{Seal: f.bySeal[e.ID]}, f.err
+}
+
+func TestEventosVerificadosEmParaleloComLimiteEMantendoAOrdem(t *testing.T) {
+	var evs []EventInfo
+	seals := map[string]Seal{}
+	for i := 0; i < 3*verifyParallelism; i++ {
+		id := fmt.Sprintf("e%02d", i)
+		evs = append(evs, EventInfo{ID: id})
+		seals[id] = SealIntact
+	}
+	v := &fakeVerifier{bySeal: seals, delay: 30 * time.Millisecond}
+	svc := NewService(&fakeProducts{}, fakeEvents{evs}, v)
+
+	start := time.Now()
+	r, err := svc.Verify(context.Background(), "p1")
+	took := time.Since(start)
+	if err != nil || r.Seal != SealIntact {
+		t.Fatalf("seal=%s err=%v", r.Seal, err)
+	}
+	// em série seriam 24 x 30ms = 720ms; com 8 por vez, 3 rodadas
+	if took > 400*time.Millisecond {
+		t.Fatalf("verificação em série? levou %v", took)
+	}
+	if v.maxActive < 2 || v.maxActive > verifyParallelism {
+		t.Fatalf("simultâneas = %d, quero entre 2 e %d", v.maxActive, verifyParallelism)
+	}
+	for i, er := range r.Events {
+		if er.Event.ID != evs[i].ID {
+			t.Fatalf("ordem da linha do tempo perdida na posição %d: %s", i, er.Event.ID)
+		}
+	}
 }
 
 func newSvc(seals map[string]Seal) (*Service, *fakeProducts, *fakeVerifier) {

@@ -1,13 +1,65 @@
 #!/usr/bin/env bash
-set -euo pipefail
+# SessionStart (início, retomada e pós-compactação): o texto em stdout entra no contexto do agente.
+# Confere o próprio harness e avisa o que estiver quebrado (sem nada quebrado, não imprime nada). Nunca falha a sessão.
+set -uo pipefail
 
-cat << 'MSG'
-[PROTOCOLO OBRIGATORIO DO PROJETO]
-- Nao pule etapas por parecer "pequena correcao" ou pos-compactacao de contexto.
-- Leia/siga AGENTS.md e CLAUDE.md.
-- Carregue a skill da tarefa antes de codar: arquitetura-modular, go-idiomatico, frontend-fsd ou testes-pragmaticos.
-- Consulte o MCP knowledge-graph (search_nodes) antes de mexer em modulos/contratos; atualize o grafo ao concluir mudancas estruturais.
-- Use explorador-rapido para mapear/logs e arquiteto-revisor antes de alterar contratos, migrations ou repositorios multi-SGBD (PostgreSQL LTS, MySQL 8.0, MySQL LTS, MariaDB LTS).
-- UI: alinhe no Paper MCP ou Open-Pencil MCP antes de implementar em FSD e valide no navegador via Playwright MCP salvando em artifacts/screenshots/<fluxo>.png (apenas dados ficticios).
-- Seguranca: proibido versionar segredos/IPs de servidor, usar git add -f ou pular hooks (--no-verify).
-MSG
+cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || true
+
+# Sessão na nuvem: prepara hooks do git e ferramentas (ADR 0011). Fora da nuvem o script não faz nada.
+[ -f scripts/preparo-nuvem.sh ] && bash scripts/preparo-nuvem.sh 2>/dev/null || true
+
+# As regras ficam no CLAUDE.md e no AGENTS.md, que a sessão já carrega; aqui só os avisos.
+avisos=()
+
+# 1) .mcp.json versionado (ADR 0015): sem segredo nem endereço literal.
+if [ -f .mcp.json ] && command -v node >/dev/null 2>&1; then
+  if ! problemas=$(node scripts/hooks/confere-mcp-json.js < .mcp.json 2>&1); then
+    while IFS= read -r p; do avisos+=(".mcp.json: $p"); done <<< "$problemas"
+  fi
+fi
+
+# 2) Estado local fora do Git.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  for f in .claude/settings.local.json .claude/knowledge-graph.jsonl; do
+    if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+      avisos+=("$f esta VERSIONADO: remova do indice (git rm --cached) e confira o .gitignore.")
+    fi
+  done
+
+  # 3) Pre-commit do Gitleaks instalado.
+  hooks_dir=$(git config core.hooksPath 2>/dev/null || echo "$(git rev-parse --git-dir)/hooks")
+  if [ ! -x "$hooks_dir/pre-commit" ]; then
+    avisos+=("pre-commit do Gitleaks NAO instalado: rode 'mise run hooks'.")
+  fi
+  if [ ! -x "$hooks_dir/pre-push" ]; then
+    avisos+=("pre-push NAO instalado (barreira contra push direto em hml/main): rode 'mise run hooks'.")
+  fi
+  if ! command -v gitleaks >/dev/null 2>&1 && ! [ -x "$HOME/.local/bin/gitleaks" ]; then
+    if grep -qs preparando "${XDG_DATA_HOME:-$HOME/.local/share}/tracknode-preparo/estado"; then
+      avisos+=("gitleaks ainda em preparo (scripts/preparo-nuvem.sh em segundo plano): commits falham ate ele terminar.")
+    else
+      avisos+=("gitleaks fora do PATH: rode 'mise install'.")
+    fi
+  fi
+
+  # 4) Harness alterado e não commitado (guardrail desligado sem querer, ou de propósito).
+  alterados=$(git status --porcelain -- .claude/settings.json .claude/hooks .claude/agents .claude/skills CLAUDE.md AGENTS.md scripts/hooks .github/workflows .gitleaks.toml .gitignore 2>/dev/null | head -10)
+  if [ -n "$alterados" ]; then
+    avisos+=("arquivos do harness com mudancas nao commitadas (confira com git diff antes de seguir):
+$alterados")
+  fi
+
+  # 5) Branch.
+  branch=$(git branch --show-current 2>/dev/null || true)
+  [ "$branch" = "main" ] && avisos+=("voce esta na main: o trabalho acontece na hml.")
+fi
+
+[ -f .claude/settings.json ] || avisos+=("sem .claude/settings.json versionado: permissoes e hooks so existem nesta maquina.")
+
+if [ ${#avisos[@]} -gt 0 ]; then
+  echo
+  echo "[HARNESS — AVISOS]"
+  for a in "${avisos[@]}"; do echo "- $a"; done
+  echo "Relate estes avisos ao responsavel antes de comecar; nao os corrija por conta propria sem pedido."
+fi
+exit 0

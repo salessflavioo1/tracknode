@@ -2,6 +2,7 @@ package proof
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"testing"
 	"time"
@@ -82,7 +83,7 @@ func TestEthRegistryRegistraEConsulta(t *testing.T) {
 	defer cancel()
 	h, _ := ComputeHash(sampleEvent())
 
-	if ok, err := reg.Exists(ctx, h); err != nil || ok {
+	if ok, err := reg.Exists(ctx, "", h); err != nil || ok {
 		t.Fatalf("antes do registro: ok=%v err=%v", ok, err)
 	}
 	tx, err := reg.Register(ctx, h)
@@ -92,7 +93,7 @@ func TestEthRegistryRegistraEConsulta(t *testing.T) {
 	if len(tx) != 66 || tx[:2] != "0x" {
 		t.Fatalf("hash de transação inesperado: %q", tx)
 	}
-	if ok, err := reg.Exists(ctx, h); err != nil || !ok {
+	if ok, err := reg.Exists(ctx, "", h); err != nil || !ok {
 		t.Fatalf("depois do registro: ok=%v err=%v", ok, err)
 	}
 }
@@ -113,6 +114,43 @@ func TestEthRegistryRegisterRepetidoDevolveATransacaoOriginal(t *testing.T) {
 	}
 	if first != second {
 		t.Fatalf("tx diferente no retry: %s vs %s", first, second)
+	}
+}
+
+func TestEthRegistryContratoLegadoContinuaVerificavel(t *testing.T) {
+	old, sim := newSimulatedRegistry(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h, _ := ComputeHash(sampleEvent())
+	if _, err := old.Register(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+
+	// Troca de contrato (ADR 0004): o novo grava, o antigo fica só para leitura.
+	newAddr, _, _, err := proofregistry.DeployProofRegistry(old.auth, sim.Client(), old.auth.From)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // o minerador do helper inclui o deploy
+	reg, err := NewEthRegistry(sim.Client(), newAddr, old.auth, old.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reg.Contract() == old.Contract() {
+		t.Fatal("o contrato atual deveria ser o novo")
+	}
+
+	if ok, err := reg.Exists(ctx, old.Contract(), h); err != nil || !ok {
+		t.Fatalf("prova do contrato legado: ok=%v err=%v", ok, err)
+	}
+	if ok, err := reg.Exists(ctx, "", h); err != nil || !ok {
+		t.Fatalf("prova antiga sem contrato gravado procura nos legados: ok=%v err=%v", ok, err)
+	}
+	if ok, err := reg.Exists(ctx, reg.Contract(), h); err != nil || ok {
+		t.Fatalf("o contrato novo não tem o hash: ok=%v err=%v", ok, err)
+	}
+	if _, err := reg.Exists(ctx, "0x000000000000000000000000000000000000dead", h); !errors.Is(err, ErrUnknownContract) {
+		t.Fatalf("contrato não configurado: err=%v, quero ErrUnknownContract", err)
 	}
 }
 
@@ -193,7 +231,7 @@ func TestEthRegistryPrazoVencidoNaoReenviaATransacao(t *testing.T) {
 	if nonceAfter != nonceBefore+1 {
 		t.Fatalf("foram enviadas %d transações; esperava 1 (sem reenvio)", nonceAfter-nonceBefore)
 	}
-	if ok, err := reg.Exists(long, h); err != nil || !ok {
+	if ok, err := reg.Exists(long, "", h); err != nil || !ok {
 		t.Fatalf("hash deveria estar registrado: ok=%v err=%v", ok, err)
 	}
 	if len(tx) != 66 {

@@ -12,7 +12,7 @@ import (
 )
 
 const getProduct = `-- name: GetProduct :one
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products WHERE id = ?
+SELECT id, name, origin, description, current_status, created_at, updated_at, sku, lot_code FROM products WHERE id = ?
 `
 
 func (q *Queries) GetProduct(ctx context.Context, id string) (Product, error) {
@@ -21,19 +21,19 @@ func (q *Queries) GetProduct(ctx context.Context, id string) (Product, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Sku,
 		&i.Origin,
-		&i.LotCode,
 		&i.Description,
 		&i.CurrentStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Sku,
+		&i.LotCode,
 	)
 	return i, err
 }
 
 const getProductBySKU = `-- name: GetProductBySKU :one
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products WHERE sku = ?
+SELECT id, name, origin, description, current_status, created_at, updated_at, sku, lot_code FROM products WHERE sku = ?
 `
 
 func (q *Queries) GetProductBySKU(ctx context.Context, sku string) (Product, error) {
@@ -42,13 +42,13 @@ func (q *Queries) GetProductBySKU(ctx context.Context, sku string) (Product, err
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Sku,
 		&i.Origin,
-		&i.LotCode,
 		&i.Description,
 		&i.CurrentStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Sku,
+		&i.LotCode,
 	)
 	return i, err
 }
@@ -85,7 +85,7 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) er
 }
 
 const listProducts = `-- name: ListProducts :many
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products ORDER BY created_at DESC, id DESC
+SELECT id, name, origin, description, current_status, created_at, updated_at, sku, lot_code FROM products ORDER BY created_at DESC, id DESC
 `
 
 func (q *Queries) ListProducts(ctx context.Context) ([]Product, error) {
@@ -100,13 +100,13 @@ func (q *Queries) ListProducts(ctx context.Context) ([]Product, error) {
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
-			&i.Sku,
 			&i.Origin,
-			&i.LotCode,
 			&i.Description,
 			&i.CurrentStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Sku,
+			&i.LotCode,
 		); err != nil {
 			return nil, err
 		}
@@ -122,7 +122,7 @@ func (q *Queries) ListProducts(ctx context.Context) ([]Product, error) {
 }
 
 const listProductsByLot = `-- name: ListProductsByLot :many
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products WHERE lot_code = ? ORDER BY created_at DESC, id DESC
+SELECT id, name, origin, description, current_status, created_at, updated_at, sku, lot_code FROM products WHERE lot_code = ? ORDER BY created_at DESC, id DESC
 `
 
 func (q *Queries) ListProductsByLot(ctx context.Context, lotCode sql.NullString) ([]Product, error) {
@@ -137,13 +137,13 @@ func (q *Queries) ListProductsByLot(ctx context.Context, lotCode sql.NullString)
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
-			&i.Sku,
 			&i.Origin,
-			&i.LotCode,
 			&i.Description,
 			&i.CurrentStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Sku,
+			&i.LotCode,
 		); err != nil {
 			return nil, err
 		}

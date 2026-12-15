@@ -1,0 +1,35 @@
+# Regras do Gitleaks do projeto: as padrão + o que as padrão não pegam.
+# O pre-commit (scripts/hooks/pre-commit) e o CI (job changes de .github/workflows/ci.yml) leem este arquivo.
+
+[extend]
+useDefault = true
+
+# Token de API do Coolify (Laravel Sanctum: "<id>|<40+ caracteres>"). As regras padrão não reconhecem esse formato.
+[[rules]]
+id = "coolify-api-token"
+description = "Token de API do Coolify (Sanctum)"
+regex = '''\b\d{1,6}\|[A-Za-z0-9]{40,}\b'''
+
+# Endereço IPv4 público em arquivo de configuração ou documentação (servidor de infraestrutura).
+# Faixas privadas, loopback, link-local e de documentação (RFC 5737) são permitidas.
+[[rules]]
+id = "ipv4-publico-em-config"
+description = "IPv4 público versionado (endereço de servidor não pode ir para o Git)"
+regex = '''\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b'''
+path = '''(?i)(\.json|\.ya?ml|\.toml|\.env[^/]*|\.example|\.md|\.sh|\.conf|\.template|Dockerfile[^/]*|Makefile)$'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''^0\.''',
+  '''^10\.''',
+  '''^127\.''',
+  '''^169\.254\.''',
+  '''^172\.(1[6-9]|2\d|3[01])\.''',
+  '''^192\.168\.''',
+  '''^192\.0\.2\.''',
+  '''^198\.51\.100\.''',
+  '''^203\.0\.113\.''',
+  '''^255\.''',
+]
+[[rules.allowlists]]
+paths = ['''(?i)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|go\.sum|\.lock)$''']
