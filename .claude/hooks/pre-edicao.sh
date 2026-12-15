@@ -61,15 +61,15 @@ if [ -n "$FILE_PATH" ]; then
   fi
 fi
 
-# MCP de design antes de editar tela (ADR 0016), no mesmo modelo: a 1a edicao de tela numa sessao
-# que ainda nao chamou mcp__stitch__* nem mcp__open-pencil__* e recusada uma vez; depois, so aviso.
-# Sem STITCH_API_KEY (Stitch indisponivel) ou com TRACKNODE_DESIGN_MODO=aviso: nunca recusa, so avisa.
+# MCP de design antes de editar tela (ADR 0016, corrigido no ADR 0017): toda edicao de tela numa
+# sessao que ainda nao chamou mcp__stitch__* nem mcp__open-pencil__* e recusada, ate ela chamar um deles.
+# Sem STITCH_API_KEY (Stitch indisponivel), com TRACKNODE_DESIGN_MODO=aviso ou sem session_id (nao ha
+# como saber da consulta): nunca recusa, so avisa.
 DM="$(dirname "${BASH_SOURCE[0]}")/design-mcp.sh"
 AVISO_DESIGN=""
 if [ -n "$FILE_PATH" ] && [ -n "$(bash "$DM" falta "$SESSAO" "$FILE_PATH" 2>/dev/null || true)" ]; then
-  if [ "${TRACKNODE_DESIGN_MODO:-}" != "aviso" ] && [ -n "${STITCH_API_KEY:-}" ] &&
-    [ -n "$(bash "$DM" recusa "$SESSAO" 2>/dev/null || true)" ]; then
-    MOTIVO="[MCP DE DESIGN] Edicao recusada uma vez: $FILE_PATH e arquivo de tela, e esta sessao ainda nao consultou o MCP de design. Confira o desenho aprovado no Stitch (mcp__stitch__list_projects, list_screens, get_screen; o Open-Pencil so como alternativa, AGENTS.md) e repita a edicao. Esta recusa nao se repete nesta sessao. Ajuste pequeno de estilo: TRACKNODE_DESIGN_MODO=aviso (ADR 0016)."
+  if [ "${TRACKNODE_DESIGN_MODO:-}" != "aviso" ] && [ -n "${STITCH_API_KEY:-}" ] && [ -n "$SESSAO" ]; then
+    MOTIVO="[MCP DE DESIGN] Edicao recusada: $FILE_PATH e arquivo de tela, e esta sessao ainda nao consultou o MCP de design. Toda edicao de tela e recusada ate a sessao consultar o Stitch (mcp__stitch__list_projects, list_screens, get_screen; o Open-Pencil so como alternativa, AGENTS.md). Tela nova ou mudada precisa ainda do desenho aprovado pelo responsavel (link do projeto e imagem da tela na conversa, ADR 0017). Ajuste pequeno de estilo: o responsavel liga TRACKNODE_DESIGN_MODO=aviso (ADR 0016)."
     MOTIVO="$MOTIVO" node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: process.env.MOTIVO } }))'
     exit 0
   fi
