@@ -141,6 +141,26 @@ echo 'CREATE TABLE z (id INT, depois INT);' > "$T/$MIG"; g commit -qam depois
 c=$(roda "$(bashj r2 'gh pr create --base hml')")
 rv "commit novo na branch depois da revisao recusa o PR de novo" 'recusou "$c"'
 
+# --- Autorização (backend/internal/auth, fora testes): só o PR, só aviso, nunca recusa
+g checkout -q hml; g checkout -qb so-auth
+echo 'package auth // guarda' > "$T/backend/internal/auth/middleware.go"; echo 'package auth' > "$T/backend/internal/auth/middleware_test.go"; g add -A; g commit -qm auth
+avisoaut() { printf '%s' "$1" | grep -q '^\[REVISAO DE ARQUITETURA\] Este PR mexe em autorizacao (backend/internal/auth/middleware.go)'; }
+c=$(roda "$(bashj a1 'gh pr create --base hml')")
+rv "PR que mexe em autorizacao nao revisada so avisa, sem recusar" 'passou "$c" && avisoaut "$c" && ! printf "%s" "$c" | grep -q "middleware_test"'
+echo 'package auth // 2' > "$T/backend/internal/auth/middleware.go"; g add -A
+c=$(roda "$(bashj a1 'git commit -m x')")
+rv "commit com autorizacao nao e recusado nem avisado" 'passou "$c" && ! aviso "$c"'
+g commit -qm auth2
+agente a1 Agent arquiteto-revisor
+c=$(roda "$(bashj a1 'gh pr create --base hml')")
+rv "depois do arquiteto-revisor o PR de autorizacao passa sem aviso" 'passou "$c" && ! aviso "$c"'
+echo 'package auth // 3' > "$T/backend/internal/auth/middleware.go"; g commit -qam auth3
+c=$(roda "$(bashj a1 'gh pr create --base hml')")
+rv "autorizacao mudada depois da revisao volta a avisar" 'passou "$c" && avisoaut "$c"'
+c=$(roda "$(semsess 'gh pr create --base hml')")
+rv "sem session_id o PR de autorizacao tambem so avisa" 'passou "$c" && avisoaut "$c"'
+g checkout -q trabalho
+
 # --- Escapes
 c1=$(roda "$(bashj r4 'gh pr create --base hml')" TRACKNODE_REVISAO_MODO=aviso)
 c2=$(roda "$(bashj r4 'gh pr create --base hml')" TRACKNODE_REVISAO_MODO=aviso)
@@ -153,7 +173,7 @@ c=$(roda "$(bashj r4 'gh api repos/o/r/pulls -f head=nao-existe -f base=hml')")
 rv "head desconhecido nao recusa e avisa que nao deu para listar" 'passou "$c" && printf "%s" "$c" | grep -q "Nao deu para listar"'
 
 agente ../fora Agent arquiteto-revisor
-rv "so marca dentro da pasta de marcadores" '[ ! -e "$(dirname "$TRACKNODE_REVISAO_DIR")/fora/revisado" ] && [ -z "$(find "$TRACKNODE_REVISAO_DIR" -name revisado | grep -vE "/r[1-7]/|/fora/")" ]'
+rv "so marca dentro da pasta de marcadores" '[ ! -e "$(dirname "$TRACKNODE_REVISAO_DIR")/fora/revisado" ] && [ -z "$(find "$TRACKNODE_REVISAO_DIR" -name revisado | grep -vE "/(r[1-7]|a1)/|/fora/")" ]'
 rv "a marca guarda caminho e hash do conteudo revisado" 'grep -qE "^$MIG	[0-9a-f]{40}$" "$TRACKNODE_REVISAO_DIR/r2/revisado"'
 rv "a recusa nunca pede confirmacao (so deny, nunca ask)" '! grep -q "\"ask\"" "$RAIZ/.claude/hooks/pre-edicao.sh"'
 rv "settings.json liga PreToolUse em Bash e *create_pull_request e PostToolUse Agent/Task" 'RAIZ="$RAIZ" node -e "

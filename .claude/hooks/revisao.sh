@@ -41,6 +41,18 @@ e_sensivel() {
 }
 sensiveis() { while IFS= read -r p; do [ -n "$p" ] && e_sensivel "$p" && echo "$p"; done; }
 
+# Autorização (perfis, guardas, checagem de autor): código do módulo auth, fora testes. Só o PR cobra a revisão
+# e só avisa (modo auth-pr); commit nunca é recusado por isso. A marca guarda estes arquivos junto dos sensíveis.
+e_autorizacao() {
+  case "$1" in
+    backend/internal/auth/*_test.go) return 1 ;;
+    backend/internal/auth/*.go) return 0 ;;
+  esac
+  return 1
+}
+e_marcavel() { e_sensivel "$1" || e_autorizacao "$1"; }
+marcaveis() { while IFS= read -r p; do [ -n "$p" ] && e_marcavel "$p" && echo "$p"; done; }
+
 # "caminho<TAB>hash" da versão da árvore de trabalho (ou "deleted" se o arquivo não existe).
 da_arvore() {
   local p
@@ -72,12 +84,12 @@ do_commit() {
 
 # Conteúdo que o PR leva: "caminho<TAB>hash" dos sensíveis, na versão do head.
 do_pr() {
-  local base=$1 head=${2:-} bref href st p
+  local base=$1 head=${2:-} bref href st p pred=${PRED:-e_sensivel}
   head=${head##*:}
   bref=$(ref_de "$base") || { echo "? base $base desconhecida"; return 0; }
   if [ -z "$head" ]; then href=HEAD; else href=$(ref_de "$head") || { echo "? head $head desconhecido"; return 0; }; fi
   while IFS=$'\t' read -r st p; do
-    [ -n "${p:-}" ] && e_sensivel "$p" || continue
+    [ -n "${p:-}" ] && "$pred" "$p" || continue
     if [ "$st" = D ]; then printf '%s\tdeleted\n' "$p"; else printf '%s\t%s\n' "$p" "$(g rev-parse "$href:$p")"; fi
   done < <(g diff --name-status --no-renames "$bref...$href")
 }
@@ -96,8 +108,8 @@ case "${1:-}" in
     mkdir -p "$dir" 2>/dev/null || exit 0
     {
       # Árvore de trabalho; os sensíveis do HEAD que sumiram da árvore entram como "deleted".
-      { g ls-files; g ls-files --others --exclude-standard; g ls-tree -r --name-only HEAD; } | sensiveis | sort -u | da_arvore
-      g ls-files -s | while read -r _ hash _ p; do e_sensivel "$p" && printf '%s\t%s\n' "$p" "$hash"; done
+      { g ls-files; g ls-files --others --exclude-standard; g ls-tree -r --name-only HEAD; } | marcaveis | sort -u | da_arvore
+      g ls-files -s | while read -r _ hash _ p; do e_marcavel "$p" && printf '%s\t%s\n' "$p" "$hash"; done
       if [ -f "$dir/revisado" ]; then cat "$dir/revisado"; fi
     } | sort -u > "$dir/revisado.novo" 2>/dev/null && mv "$dir/revisado.novo" "$dir/revisado"
     exit 0 ;;
@@ -111,6 +123,16 @@ case "${1:-}" in
     [ -n "$itens" ] || exit 0
     if [ "${itens:0:1}" = "?" ]; then echo "$itens"; exit 0; fi
     dir=$(pasta_sessao "$sessao") || dir=""
+    revisado=/dev/null
+    [ -n "$dir" ] && [ -f "$dir/revisado" ] && revisado="$dir/revisado"
+    printf '%s\n' "$itens" | grep -vFxf "$revisado" | cut -f1 | sort -u
+    exit 0 ;;
+  auth-pr)
+    # Arquivos de autorização do PR (base...head) cujo conteúdo o arquiteto-revisor não revisou na sessão.
+    # Só lista; quem usa (pre-edicao.sh) apenas avisa, nunca recusa. Base ou head desconhecidos: nada.
+    itens=$(PRED=e_autorizacao do_pr "${3:-hml}" "${4:-}")
+    [ -n "$itens" ] && [ "${itens:0:1}" != "?" ] || exit 0
+    dir=$(pasta_sessao "${2:-}") || dir=""
     revisado=/dev/null
     [ -n "$dir" ] && [ -f "$dir/revisado" ] && revisado="$dir/revisado"
     printf '%s\n' "$itens" | grep -vFxf "$revisado" | cut -f1 | sort -u

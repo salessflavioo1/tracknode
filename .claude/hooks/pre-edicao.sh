@@ -91,6 +91,14 @@ if [ -n "$COMMIT$PR" ]; then
     AVISO_REVISAO="[REVISAO DE ARQUITETURA] Este commit ou PR leva migration ou contrato entre modulos ($SENS) com conteudo nao revisado pelo arquiteto-revisor nesta sessao (CLAUDE.md).
 "
   fi
+  # Autorizacao (backend/internal/auth, fora testes): so o PR, e so aviso, nunca recusa (CLAUDE.md).
+  if [ -n "$PR" ]; then
+    AUTH=$(bash "$RV" auth-pr "$SESSAO" "${PR_BASE:-hml}" "$PR_HEAD" 2>/dev/null | head -5 | paste -sd, - | sed 's/,/, /g' || true)
+    if [ -n "$AUTH" ]; then
+      AVISO_REVISAO="${AVISO_REVISAO}[REVISAO DE ARQUITETURA] Este PR mexe em autorizacao ($AUTH) com conteudo nao revisado pelo arquiteto-revisor nesta sessao: um erro ali abre ou fecha acesso para todos. Aviso, nao recusa (CLAUDE.md).
+"
+    fi
+  fi
 fi
 
 # Skills do dominio do arquivo ainda nao carregadas nesta sessao (ADR 0012).
@@ -172,6 +180,6 @@ fi
 node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
 ${AVISO_REVISAO}${AVISO_SKILL}${AVISO_DESIGN}${AVISO_TELA}${AVISO_DOCS}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
 1. Skill da tarefa carregada, docs/ do modulo lido e, pelo indice docs/adr/indice.md, a ADR do assunto consultada?
-2. Codigo de produto em contrato entre modulos, proof, migration ou repositorio multi-SGBD: passou pelo arquiteto-revisor? (CI, docs e harness: nao se aplica)
-3. No escopo do pedido, editado so com Edit/Write, com docs/ atualizado se a mudanca for estrutural?
+2. Codigo de produto em contrato entre modulos, proof, migration, repositorio multi-SGBD ou autorizacao (no PR): passou pelo arquiteto-revisor? (CI, docs e harness: nao se aplica)
+3. No escopo do pedido, editado so com Edit/Write, com docs/ atualizado se a mudanca for estrutural ou mudar regra de negocio do modulo?
 EOF
