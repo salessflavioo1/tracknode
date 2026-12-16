@@ -27,7 +27,7 @@ edita() {  # edita <sessão> <caminho relativo> [VAR=valor...] : "RECUSOU: <moti
       else console.log(o.additionalContext) } catch {}'
 }
 recusou() { printf '%s' "$1" | grep -q '^RECUSOU: \[MCP DE DESIGN\]'; }
-passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' && printf '%s' "$1" | grep -q 'CHECKLIST PRE-EDICAO'; }
+passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' ; }  # sem recusa; o checklist pode faltar (ja visto neste arquivo e sessao), so ficam os avisos
 aviso() { printf '%s' "$1" | grep -q '^\[MCP DE DESIGN\]'; }
 usa() { printf '{"session_id":"%s","tool_name":"%s","tool_input":{}}' "$1" "$2" | bash "$D" marca; }
 # Os casos de recusa ligam a trava (opt-in desde o ADR 0020); o padrão sem a variável está nos casos d8.

@@ -19,7 +19,7 @@ edita() {  # edita <sessão> <caminho relativo> : "RECUSOU: <motivo>" ou o addit
       else console.log(o.additionalContext) } catch {}'
 }
 recusou() { printf '%s' "$1" | grep -q "^RECUSOU: .*skill $2, que ainda nao foi carregada"; }
-passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' && printf '%s' "$1" | grep -q 'CHECKLIST PRE-EDICAO'; }
+passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' ; }  # sem recusa; o checklist pode faltar (ja visto neste arquivo e sessao), so ficam os avisos
 aviso() { printf '%s' "$1" | grep '^\[SKILL DO DOMINIO\]'; }
 carrega() { printf '{"session_id":"%s","tool_name":"Skill","tool_input":{"skill":"%s"}}' "$1" "$2" | bash "$S" marca; }
 c=$(edita s1 backend/internal/auth/handler.go)

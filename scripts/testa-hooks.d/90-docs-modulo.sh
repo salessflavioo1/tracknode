@@ -25,7 +25,7 @@ edita() {  # edita <sessão> <caminho relativo> [VAR=valor...] : "RECUSOU: <moti
 }
 le() { printf '{"session_id":"%s","tool_name":"Read","tool_input":{"file_path":"%s"}}' "$1" "$2" | bash "$DC" marca; }
 recusou() { printf '%s' "$1" | grep -q '^RECUSOU: \[DOCS DO MODULO\]'; }
-passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' && printf '%s' "$1" | grep -q 'CHECKLIST PRE-EDICAO'; }
+passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO)' ; }  # sem recusa; o checklist pode faltar (ja visto neste arquivo e sessao), so ficam os avisos
 aviso() { printf '%s' "$1" | grep -q '^\[DOCS DO MODULO\]'; }
 for s in m1 m2 m3 m4 m5 m6; do skills $s; done
 EV=backend/internal/event/service.go
