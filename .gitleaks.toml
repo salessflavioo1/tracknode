@@ -1,5 +1,5 @@
 # Regras do Gitleaks do projeto: as padrão + o que as padrão não pegam.
-# O pre-commit (scripts/hooks/pre-commit) e o CI (.github/workflows/gitleaks.yml) leem este arquivo.
+# O pre-commit (scripts/hooks/pre-commit) e o CI (job changes de .github/workflows/ci.yml) leem este arquivo.
 
 [extend]
 useDefault = true

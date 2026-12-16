@@ -1,6 +1,7 @@
-// Package dbtest cria um banco isolado por teste em cada SGBD suportado. Os alvos vêm de
-// variáveis de ambiente (padrões = docker-compose.test.yml, "make db-up"); um alvo
-// inalcançável é pulado com t.Skip, nunca simulado.
+// Package dbtest cria um banco isolado por teste em cada SGBD alvo. Por padrão o alvo é só o
+// PostgreSQL, o banco da hml e da produção (ADR 0013); TEST_DB_TODOS=1 inclui MySQL 8.0, MySQL 8.4
+// e MariaDB 11.8. Os endereços vêm de variáveis de ambiente (padrões = docker-compose.test.yml,
+// "make db-up"); um alvo inalcançável é pulado com t.Skip, nunca simulado.
 package dbtest
 
 import (
@@ -32,13 +33,21 @@ func Targets() []Target {
 		}
 		return def
 	}
-	return []Target{
+	alvos := []Target{
 		{"postgres18", pdb.Postgres, env("TEST_DB_PG", "postgres://tracknode:tracknode@127.0.0.1:15432/tracknode?sslmode=disable")},
-		{"mysql8.0", pdb.MySQL, env("TEST_DB_MYSQL80", "root:tracknode@tcp(127.0.0.1:13380)/tracknode")},
-		{"mysql8.4", pdb.MySQL, env("TEST_DB_MYSQL84", "root:tracknode@tcp(127.0.0.1:13384)/tracknode")},
-		{"mariadb11.8", pdb.MySQL, env("TEST_DB_MARIADB118", "root:tracknode@tcp(127.0.0.1:13318)/tracknode")},
 	}
+	if !todosOsBancos() {
+		return alvos
+	}
+	return append(alvos,
+		Target{"mysql8.0", pdb.MySQL, env("TEST_DB_MYSQL80", "root:tracknode@tcp(127.0.0.1:13380)/tracknode")},
+		Target{"mysql8.4", pdb.MySQL, env("TEST_DB_MYSQL84", "root:tracknode@tcp(127.0.0.1:13384)/tracknode")},
+		Target{"mariadb11.8", pdb.MySQL, env("TEST_DB_MARIADB118", "root:tracknode@tcp(127.0.0.1:13318)/tracknode")},
+	)
 }
+
+// todosOsBancos diz se TEST_DB_TODOS=1 pediu os quatro SGBDs, e não só o PostgreSQL.
+func todosOsBancos() bool { return os.Getenv("TEST_DB_TODOS") == "1" }
 
 // Env é um banco migrado e vazio, descartado ao fim do teste.
 type Env struct {

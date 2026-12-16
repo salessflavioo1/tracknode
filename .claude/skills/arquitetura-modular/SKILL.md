@@ -1,6 +1,6 @@
 ---
 name: arquitetura-modular
-description: Define fronteiras entre domínios, fluxo unidirecional em camadas no back-end, isolamento multi-SGBD, hierarquia FSD no front-end e uso pragmático de S e ID do SOLID. Use ao criar novos módulos, portas, contratos entre domínios ou reorganizar diretórios.
+description: Fronteiras entre módulos, portas e contratos, camadas handler → service → repository, isolamento multi-SGBD, hierarquia FSD e S/ID do SOLID. Use antes de editar backend/cmd/api (composição dos módulos), backend/internal/proof ou contracts/src, ao criar um módulo novo em backend/internal, ao criar ou mudar uma porta ou DTO entre módulos e ao mover pastas. Não se aplica a CI, docs ou harness.
 ---
 
 # Arquitetura Modular & Fronteiras
@@ -61,6 +61,6 @@ projeto/
 - [ ] Nenhum módulo de domínio importa pacote interno de outro domínio diretamente?
 - [ ] Todas as novas interfaces estão pequenas e declaradas no consumidor (`service`)?
 - [ ] Nenhum detalhe de dialeto SQL vazou para fora da camada `repository`?
-- [ ] Os documentos em `docs/` e a ADR foram atualizados com os novos módulos, portas ou dependências?
+- [ ] Os documentos em `docs/` foram atualizados com os novos módulos, portas ou dependências? Se a mudança é uma decisão de verdade (arquitetura, contrato entre módulos, ferramenta, política), há ADR nova, e a que ela substitui está marcada em `docs/adr/indice.md` (ADR 0021)?
 - [ ] Se o commit muda regra de negócio de um módulo, o `docs/` dele foi atualizado (mesmo sem ADR)?
 - [ ] Se o PR mexe em autorização (perfis, guardas, checagem de autor), o `arquiteto-revisor` foi acionado?

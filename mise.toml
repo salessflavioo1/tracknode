@@ -1,13 +1,11 @@
 [tools]
-android-sdk = "latest"
-foundry = "latest"
-gradle = "latest"
+android-sdk = "24.0"
+foundry = "1.5.1"
 java = "temurin-21"
-kotlin = "latest"
 node = "24"
 pnpm = "11.19.0"
-sqlc = "latest"
-gitleaks = "latest"
+sqlc = "1.31.1"
+gitleaks = "8.30.1"
 
 [tasks.hooks]
 description = "Instala os hooks Git locais (pre-commit com Gitleaks; pre-push que recusa push direto em hml e main)"

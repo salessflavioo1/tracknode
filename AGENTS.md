@@ -5,14 +5,20 @@
 Monólito modular construído do zero com foco em simplicidade operacional, tipagem forte e baixo acoplamento.
 
 - **Back-end:** Go idiomático (imperativo) · Arquitetura em Camadas Modular · `net/http` · `database/sql` nos quatro bancos, com `sqlc` por dialeto: `pgx` (via `pgx/v5/stdlib`) no PostgreSQL e `go-sql-driver/mysql` no MySQL/MariaDB (ADR 0002).
-- **Bancos de Dados Suportados (Multi-SGBD):** PostgreSQL (LTS mais recente), MySQL 8.0, MySQL (LTS mais recente) e MariaDB (LTS mais recente). Alvos atuais dos testes: PostgreSQL 18, MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
+- **Bancos de Dados Suportados (Multi-SGBD):** PostgreSQL (LTS mais recente), MySQL 8.0, MySQL (LTS mais recente) e MariaDB (LTS mais recente). hml e produção rodam PostgreSQL, então os testes de integração usam só o PostgreSQL 18 por padrão. `TEST_DB_TODOS=1` inclui MySQL 8.0, MySQL 8.4 e MariaDB 11.8, e é obrigatório ao mexer em migration, query ou repository do dialeto MySQL (ADR 0013).
 - **Front-end:** TypeScript (paradigma funcional) · Feature-Sliced Design (FSD) · React · Vite · TanStack Query.
 - **Mobile (app de operação):** Android nativo · Kotlin · Jetpack Compose (Material 3) · Room (cache offline) · WorkManager (fila offline) · Android Keystore (tokens) · App Links (QR `/v/{id}`) · CameraX/ML Kit (QR e EAN-13). Fica em `mobile/`.
 - **Blockchain:** Solidity · Foundry (`forge` testes/deploy, `anvil` Ethereum local) · bindings Go via `abigen` (go-ethereum). Contrato `ProofRegistry` em `contracts/`.
 - **Produto:** Rastreabilidade e antifalsificação. Cada evento logístico gera uma prova SHA-256 registrada no `ProofRegistry` (Ethereum), verificável por QR code numa página pública (`frontend/`) com selo de integridade. O sistema continua operando se a blockchain cair.
 - **Organização de Domínios:** Módulos de negócio isolados no back-end e fatias organizadas por domínio e funcionalidade no front-end.
-- **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify só leitura, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` e `docs/runbook.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. O knowledge-graph, quando existe, é só índice local: não é fonte de verdade e não é atualizado (ADR 0005).
-- **Decisões:** ADRs numerados em `docs/adr/`. Um ADR aprovado prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
+- **Memória do projeto (ADR 0005):** o que o time sabe vive em arquivos versionados, para valer também em sessões na nuvem. Leia primeiro `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations e `AUTO_MIGRATE`, blockchain, app Android, harness), `docs/api.md` (contrato HTTP, limites de abuso, CORS), `docs/runbook.md` (deploy, rollback, backup, segredos, smoke) e o índice de decisões `docs/adr/indice.md` (veja "Decisões": não se leem as ADRs em geral). Ordem de verdade: código > ADR aprovado > documentos. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança. Armadilha ou regra de operação descoberta vai para `docs/regras-operacionais.md` (ou `docs/arquitetura.md`, se for de módulo), com a origem. Nenhum documento registra segredo, token, chave, IP de servidor ou URL de infraestrutura. O knowledge-graph está congelado: não se consulta nem se atualiza (ADR 0005).
+- **Trava de docs (ADR 0018):** edição num módulo (`backend/internal/<mod>`, `backend/cmd/api`, `backend/db`, `contracts/`, `frontend/src`, `mobile/app/src`) é recusada pelo hook, com `[DOCS DO MODULO]`, até a sessão ler com a ferramenta `Read` o documento dele: `docs/arquitetura.md` (migration: `docs/regras-operacionais.md`). Módulo do backend sem seção em `docs/arquitetura.md` só recebe aviso, e a seção se cria na mesma mudança. Depois da compactação, a recusa volta até nova leitura. Escape do responsável: `TRACKNODE_DOCS_MODO=aviso`.
+- **Decisões (ADR 0021):** ADRs numeradas em `docs/adr/`. Uma ADR que vale prevalece sobre texto antigo de skill ou documento; ao mudar uma decisão, atualize na mesma mudança o AGENTS.md e as skills que a citam.
+  - **Leia o índice, não as ADRs:** `docs/adr/indice.md` tem uma linha por ADR com o estado (`vale`, `substituída`, `abandonada`, `proposta`) e por qual foi substituída, no todo ou em parte. Abra só a ADR que o assunto pede, e só as que valem.
+  - **Substituir, não remendar:** decisão que muda vira ADR nova (próximo número, as mesmas seções), com a linha `- Substitui: ADR NNNN` e a parte, se for parcial. A ADR antiga não se edita; no mesmo PR, muda só a linha dela no índice.
+  - **ADR só para decisão de verdade:** arquitetura, contrato entre módulos ou com a API, permissões (quem pode fazer o quê), modelo de dados, dependência nova, regra de negócio que vale para mais de uma tela, escolha de ferramenta ou política do processo. Ajuste pequeno de trava ou hook (mensagem, caso esquecido, bug) não vira ADR: o porquê fica no comentário do hook e na descrição do PR, com caso no testa-hooks.
+  - **Índice e merge:** a linha nova entra no fim; o `merge=union` do `.gitattributes` junta duas linhas novas sem conflito. Marcar uma ADR antiga muda uma linha existente; depois do merge, confira se ela não ficou duplicada.
+  - "Retroativa" (no cabeçalho das ADRs 0006 a 0008): a decisão já estava implementada quando a ADR foi escrita.
 
 ## Arquitetura e Fronteiras
 
@@ -25,11 +31,12 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **Isolamento entre módulos:** Os módulos de domínio não podem importar pacotes internos uns dos outros livremente. Integrações entre domínios ocorrem via contratos explícitos (interfaces/DTOs) compostos na camada de composição/entrada (ex.: `cmd/api`).
 - **Isolamento Multi-SGBD:** Detalhes de driver e dialeto SQL (PostgreSQL, MySQL 8.0/LTS, MariaDB LTS) ficam restritos à camada `repository` e `db/`. O `service` nunca depende de sintaxe ou comportamento específico de um banco.
 - **Serviços externos nunca bloqueiam nem mentem:** chamadas externas têm prazo; a falha de um serviço externo não derruba a operação principal nem vira veredito falso para o usuário (use estado "pendente/indisponível").
+- **Trava de revisão (ADR 0018 e 0019):** commit ou abertura de PR que leve migration (`backend/db/migrations/**`) ou contrato entre módulos (`.go` de `backend/cmd/api`, fora testes) é recusado pelo hook, com `[REVISAO DE ARQUITETURA]`, se o conteúdo exato desses arquivos não foi revisado pelo subagente `arquiteto-revisor` na sessão. Mudou depois da revisão, revise de novo. No PR, contam os arquivos da diferença `base...head` do próprio PR; para PR de outra branch, faça checkout dela antes de revisar. Escape do responsável: `TRACKNODE_REVISAO_MODO=aviso`. Quando o `arquiteto-revisor` é obrigatório (inclusive `proof` e repositórios, sem trava) está no `CLAUDE.md`.
 
 #### Módulos de domínio e prova on-chain
 
-- **Módulos:** `auth` (usuários e perfis `ADMIN`/`OPERATOR`/`AUDITOR`), `product` (produtos e lotes), `event` (eventos logísticos da cadeia) e `proof` (prova SHA-256 e registro on-chain).
-- **Porta `proof` → blockchain:** o `service` de `proof` declara uma interface pequena (ex.: `ChainRegistry` com registrar e consultar hash). O adaptador `go-ethereum`/`abigen` fica em `backend/internal/proof/chain_eth.go` (ou `backend/internal/platform/ethereum/`) e é injetado em `cmd/api`. Nenhum `service` importa go-ethereum nem conhece detalhes de Ethereum.
+- **Módulos:** `auth` (usuários e perfis `ADMIN`/`OPERATOR`/`AUDITOR`), `product` (produtos e lotes), `event` (eventos logísticos da cadeia), `proof` (prova SHA-256 e registro on-chain) e `verification` (relatório público de integridade por produto, com portas ligadas em `cmd/api`; detalhes em `docs/arquitetura.md`).
+- **Porta `proof` → blockchain:** o `service` de `proof` declara uma interface pequena (ex.: `ChainRegistry` com registrar e consultar hash). O adaptador `go-ethereum` fica em `backend/internal/proof/chain_eth.go`, usa o binding gerado pelo `abigen` em `backend/internal/platform/ethereum/proofregistry` e é injetado em `cmd/api`. Nenhum `service` importa go-ethereum nem conhece detalhes de Ethereum.
 - **Porta `event` → `proof`:** `event` define a porta de que precisa (calcular e registrar prova de um evento); `cmd/api` conecta os módulos. `event` nunca importa `proof` diretamente.
 - **Blockchain nunca bloqueia o evento:** o evento e a prova SHA-256 local são gravados no banco na mesma transação. O registro on-chain é assíncrono; se falhar, o evento permanece com `onChainTxHash` nulo (prova pendente) e um reenviador tenta de novo quando a rede voltar. Falha de blockchain nunca retorna erro ao criador do evento.
 - **Selo de integridade (verificação):** `Íntegro` só com prova local conferida **e** registro on-chain conferido; `Prova pendente` quando a prova local confere mas o on-chain não foi confirmado; `Adulterado` quando os dados atuais não batem com a prova ou com o registro on-chain.
@@ -54,7 +61,6 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 
 ## Invariantes de Código e Domínio
 
-- **Dinheiro:** Sempre representado em centavos como `int64` no Go (e `number` inteiro no TS). Nunca utilize `float32`/`float64` para valores monetários.
 - **Go Idiomático:** Fluxo imperativo explícito com tratamento imediato de erros (`if err != nil`), contexto propagado (`context.Context`) e SQL explícito sem ORMs.
 - **Persistência Portável:** Schema, migrations e queries devem respeitar os engines suportados (PostgreSQL LTS, MySQL 8.0, MySQL LTS e MariaDB LTS), com seleção do banco ativo feita exclusivamente na inicialização (`cmd/api`).
 - **Prova SHA-256:** o hash é calculado sobre uma serialização canônica e determinística do evento (campos em ordem fixa, UTF-8, sem espaços variáveis). A mesma função de canonização é a única fonte para criar e para verificar a prova.
@@ -68,17 +74,17 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 ## Segurança e Proteção de Segredos
 
 - **Proibição de segredos e endereços sensíveis:** Nunca versione chaves privadas, tokens, senhas, arquivos `.env` reais, dumps de banco ou endereços/IPs de infraestrutura (como servidores Coolify) no repositório. No Git devem constar apenas arquivos `.env.example` e `.mcp.json.example` com valores vazios, `${VARIAVEL}` ou placeholders fictícios.
-- **`.mcp.json` é local:** fica no `.gitignore`; URLs e tokens de MCP vêm de variáveis de ambiente (`${COOLIFY_MCP_URL}`, `${COOLIFY_TOKEN}`).
+- **`.mcp.json` versionado só sem segredo (ADR 0015):** hoje tem só o Stitch, com a chave em `${STITCH_API_KEY}`. URL só `https` com nome de host; todo cabeçalho e `env` é `${VARIAVEL}`. O pre-commit barra o resto. MCPs locais (memory, playwright, open-pencil, coolify) entram com `claude mcp add-json -s local`, a partir do `.mcp.json.example`, e nunca no `.mcp.json`.
 - **Integridade do Git e Hooks:** É estritamente proibido aos agentes usar `git add -f` para forçar a inclusão de arquivos ignorados ou pular hooks de segurança (`--no-verify`). Sempre revise `git status` e `git diff --staged` antes de commitar. O pre-commit roda o Gitleaks com o `.gitleaks.toml` do projeto.
-- **Produção:** MCPs e APIs de infraestrutura (ex.: Coolify) são usados só para leitura, salvo pedido explícito do responsável para deploy, variável de ambiente ou ação no servidor. Testes E2E/smoke contra ambiente remoto são somente leitura por padrão (`E2E_ALLOW_WRITES=1` libera a escrita).
+- **Produção:** MCPs e APIs de infraestrutura (ex.: Coolify) são usados só para leitura (listar, status, logs, backups), salvo pedido explícito do responsável para deploy, variável de ambiente, restart, rollback ou ação no servidor; detalhes em `docs/regras-operacionais.md`, seção 1. Testes E2E/smoke contra ambiente remoto são somente leitura por padrão (`E2E_ALLOW_WRITES=1` libera a escrita).
 - **Evidências visuais seguras:** Capturas de tela em `artifacts/screenshots/<fluxo>.png` devem conter exclusivamente dados de demonstração/fictícios (o Gitleaks não inspeciona texto dentro de imagens).
 
 ## Fluxo de Branches
 
-- **`hml` (homologação):** branch de integração; o Coolify publica a cada push nela. O desenvolvimento acontece em branches próprias (`claude/<tema>` ou outro nome) criadas a partir da `hml`, e o código entra na `hml` só por PR, com o `CI ok` verde (ADR 0009). Não há trava no GitHub para isso (plano gratuito): vale a regra. Nunca commitar direto na `main`.
-- **`main` (produção):** branch padrão do repositório no GitHub. Só recebe o que já foi validado em `hml`, por merge (PR `hml` → `main`), e somente quando o responsável pedir.
-- **Outras branches** (sessões, PRs de dependências) nascem a partir da `hml` e voltam para ela por PR.
-- **Aprovação no merge:** commit e push na própria branch são livres; o responsável aprova só o PR para a `hml` (e depois o da `hml` para a `main`). Push direto na `hml`/`main` e merge de PR só com pedido explícito. Não alterar a branch padrão do repositório nem criar, apagar ou forçar (`--force`) branches remotas sem pedido explícito.
+- **`hml` (homologação):** branch padrão do repositório no GitHub e branch de integração; o Coolify publica a cada push nela. O código entra na `hml` só por PR, com o `CI ok` verde (ADR 0009).
+- **`main` (produção):** só recebe o que já foi validado em `hml`, por PR `hml` → `main`, e somente quando o responsável pedir.
+- **Branches de trabalho** (sessões `claude/<tema>`, PRs de dependências) nascem da `hml` e voltam para ela por PR. Commit e push nelas são livres; abrir o PR para a `hml` é o fim normal do trabalho.
+- **Aprovação no merge:** o responsável aprova e mescla o PR. Push direto na `hml`/`main`, merge de PR, mudar a branch padrão ou criar, apagar ou forçar (`--force`) branches remotas só com pedido explícito. Não há proteção de branch no GitHub (plano gratuito): a única trava técnica é o hook `pre-push` local; o resto é regra de conduta.
 
 ## Pirâmide de Testes Pragmática
 
@@ -86,13 +92,25 @@ Monólito modular construído do zero com foco em simplicidade operacional, tipa
 - **~25% Integração:** Camada `repository` contra instâncias reais dos SGBDs suportados e `handler` com `net/http/httptest`.
 - **Contrato:** `forge test` cobre registro, imutabilidade e consulta do `ProofRegistry`. O adaptador Go roda em teste de integração contra o EVM simulado em processo do go-ethereum (`ethclient/simulated`, sem rede); o `anvil` serve ao ambiente local de desenvolvimento; `service` usa fake da porta da blockchain, incluindo o cenário "blockchain fora do ar".
 - **Mobile:** unitários JVM para ViewModels e regras puras; instrumentados só para Room e WorkManager.
-- **~5% E2E:** Apenas fluxos críticos ponta a ponta com Playwright (`npx playwright test`).
+- **~5% E2E:** Apenas fluxos críticos ponta a ponta com Playwright (`pnpm e2e` na pasta `frontend/`, com o back-end no ar). O teste de tela leve (`pnpm tela`, API simulada) roda antes de PR que mexe no frontend, fora do CI (ADR 0020).
 - **Testes e CI não se removem para "destravar" uma tarefa.** Teste falhando se corrige ou se reporta; remover/desativar teste, CI ou checagem exige pedido explícito.
 
-## Uso de MCPs (Design, Navegador e Contexto)
+## Uso de MCPs (Design e Navegador)
 
-- **Prototipação e Aprovação de UI (Paper MCP ou Open-Pencil MCP):** Use para explorar layout, hierarquia, estados e fluxos visuais de telas antes de escrever componentes de interface, economizando tokens de geração/refatoração de código.
-- **Modo de Uso Ideal:** Defina e aprove a estrutura visual no Paper MCP ou no Open-Pencil MCP primeiro; só então implemente os componentes na arquitetura do front-end (FSD). Evite consultar frames inteiros repetidamente para microajustes que já podem ser resolvidos direto no código.
-- **Validação em Execução (Playwright MCP):** Use para testar a aplicação rodando em `localhost` e registrar evidências visuais em `artifacts/screenshots/<fluxo>.png`.
-- **Knowledge-graph (memory MCP):** opcional e local (`.claude/knowledge-graph.jsonl`, fora do Git). Não é fonte de verdade e fica sem atualização por algumas semanas; decisões e contratos se registram em `docs/` e nas ADRs. Sua ausência, ou a do servidor, não é problema nem aviso.
-- **Restrição de Contexto:** Acione MCPs apenas quando a tarefa exigir contexto externo visual, de navegador ou de grafo; para leitura local de arquivos e logs, prefira ferramentas nativas ou delegação econômica.
+- **Telas e fluxos novos:** 1) alinhar estrutura e estados no Stitch MCP, a ferramenta de design padrão, e obter aprovação como em "Aprovação de design" abaixo (o Open-Pencil MCP é só a alternativa, nos casos listados abaixo); 2) implementar em FSD; 3) rodar o teste de tela leve (`pnpm tela`, abaixo), validar em `localhost` com o Playwright MCP e salvar capturas em `artifacts/screenshots/<fluxo>.png`. Evite reabrir frames inteiros para microajustes que se resolvem no código. Não crie skill só para invocar um MCP.
+- **Stitch MCP (ADR 0015):** servidor remoto do Google (`https://stitch.googleapis.com/mcp`), com a chave em `STITCH_API_KEY`, que funciona também na nuvem. Leitura (`list_projects`, `get_project`, `list_screens`, `get_screen`, `list_design_systems`) roda sem confirmação. Gerar, editar ou apagar (`generate_screen_from_text`, `edit_screens`, `delete_project`…) pede confirmação. Gerar e editar se fazem para a aprovação de design de uma tela nova ou mudada (abaixo) ou a pedido do responsável; apagar, só a pedido dele. Telas geradas no Stitch são referência de desenho: o código segue FSD e os tokens do projeto. Nada de dado real ou pessoal nos prompts.
+- **Open-Pencil MCP (alternativa ao Stitch, ADR 0015):** MCP local (`stdio`), que só existe na máquina de quem o adicionou com `claude mcp add-json -s local`. Use só quando:
+  - o Stitch não está disponível: sem `STITCH_API_KEY` ou com o serviço fora do ar;
+  - o trabalho pede um arquivo de design local, editável fora do Stitch.
+
+  Diga ao responsável que usou a alternativa e por quê; o desenho aprovado volta para o Stitch quando ele estiver disponível.
+- **Aprovação de design (ADR 0017):** antes de implementar uma tela nova ou mudada (layout, estrutura, estados ou fluxo que o usuário vê), a sessão:
+  1. gera ou edita o desenho no Stitch, sem dado real ou pessoal no prompt;
+  2. manda na conversa o link do projeto no Stitch (`stitch.withgoogle.com`) e uma imagem da tela (o `screenshot.name` do `get_screen`, baixado com `download_file` e enviado como arquivo);
+  3. só codifica depois do "aprovado" do responsável; pedido de ajuste volta ao passo 1.
+
+  Mudança que não altera o que se vê (lógica, teste) não precisa de aprovação. Com o Open-Pencil, vale o mesmo, com o arquivo local e uma imagem dele. O hook não confere a aprovação: é regra de conduta.
+- **Aviso do MCP de design (ADR 0016, 0017 e 0020):** edição de tela numa sessão que ainda não chamou `mcp__stitch__*` nem `mcp__open-pencil__*` recebe do hook o aviso `[MCP DE DESIGN]`, que some depois da consulta e volta depois da compactação. Tela é `frontend/src/pages`, `frontend/src/widgets` e `mobile/.../ui` (fora ViewModels e testes). Por padrão o hook só avisa; com `TRACKNODE_DESIGN_MODO=trava` (e `STITCH_API_KEY`), ele recusa a edição até a consulta. A aprovação de design acima vale nos dois casos.
+- **Teste de tela leve (ADR 0020):** mexeu em `frontend/src`, rode `pnpm tela` na pasta `frontend/` antes de abrir o PR e diga o resultado. É um teste curto do Playwright, com celular emulado e API simulada, que cobre a página pública de verificação, sem back-end e fora do CI. Na abertura de PR, o hook lembra, com `[TESTE DE TELA]`, sem recusar.
+- **Playwright MCP:** prefira *accessibility snapshots* (árvore textual); *screenshots* só para conferir layout.
+- **Restrição de Contexto:** acione MCPs só quando a tarefa exigir contexto visual ou de navegador; para arquivos e logs, use ferramentas nativas.

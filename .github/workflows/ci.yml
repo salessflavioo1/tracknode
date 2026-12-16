@@ -1,12 +1,12 @@
 name: CI
 
-# Só em PR e no push para a hml (limite de minutos do plano gratuito; ADR 0009).
-# O Coolify publica a cada push na hml: a proteção de branch exige o check "CI ok" no PR.
+# Só em PR para a hml ou a main (limite de minutos do plano gratuito; ADR 0009). O push na hml não
+# roda o CI: o PR já validou, e o Coolify publica a cada push sem esperar por ele. Não há proteção de
+# branch no plano gratuito: "CI ok" é o check a conferir antes do merge, por regra de conduta.
+# Os caches que os PRs leem são gravados na hml por cache.yml.
 on:
   pull_request:
     branches: [hml, main]
-  push:
-    branches: [hml]
 
 permissions:
   contents: read
@@ -17,32 +17,39 @@ concurrency:
 
 jobs:
   changes:
-    name: Detectar pastas alteradas
+    name: Segredos (Gitleaks) e pastas alteradas
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # o Gitleaks comenta no PR o que achar
     outputs:
       backend: ${{ steps.diff.outputs.backend }}
       frontend: ${{ steps.diff.outputs.frontend }}
       contracts: ${{ steps.diff.outputs.contracts }}
       mobile: ${{ steps.diff.outputs.mobile }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+      # Roda em todo PR, inclusive só de documentação (segredo também vaza em .md).
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           all=false
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
-             || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             all=true # sem base confiável: roda tudo
             files=""
           else
             files=$(git diff --name-only "$BASE" "$GITHUB_SHA")
           fi
-          # Mudou o próprio CI: confere tudo.
+          # Mudou o próprio CI: confere tudo. Mudança só em docs/ ou *.md não liga nenhuma parte.
           if printf '%s\n' "$files" | grep -qE '^\.github/workflows/ci\.yml$'; then all=true; fi
           check() { # $1 = nome da saída, $2 = regex dos caminhos
             if [ "$all" = true ] || printf '%s\n' "$files" | grep -qE "$2"; then
@@ -57,19 +64,43 @@ jobs:
           check mobile    '^mobile/'
 
   backend:
-    name: Backend Go (4 SGBDs)
+    name: Backend Go (PostgreSQL)
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Só PostgreSQL, o banco da hml e da produção (ADR 0013). A variável do repositório
+    # TEST_DB_TODOS=1 (Settings → Variables) volta a testar também MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
+    env:
+      TEST_DB_TODOS: ${{ vars.TEST_DB_TODOS }}
+      COMPOSE_PROFILES: ${{ vars.TEST_DB_TODOS == '1' && 'todos' || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # O pull da imagem corre em segundo plano enquanto o Go é preparado; a espera vem só antes dos
+      # testes. Sem pré-compilar os testes aqui: disputava disco e CPU com a extração das imagens e
+      # repetia o link com -race que o make backend-test já faz.
+      - name: Subir o banco de teste (em segundo plano)
+        run: |
+          ( docker compose -f docker-compose.test.yml up -d > "$RUNNER_TEMP/compose.log" 2>&1
+            echo $? > "$RUNNER_TEMP/compose.rc" ) &
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-      - name: Subir PostgreSQL 18, MySQL 8.0/8.4 e MariaDB 11.8
-        run: docker compose -f docker-compose.test.yml up -d --wait
+          cache: false # cache próprio abaixo, com chave de reserva
+      # Mudou o go.sum: restaura o cache mais recente da hml em vez de compilar tudo do zero.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('backend/go.mod', 'backend/go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+      - name: Esperar os bancos ficarem saudáveis
+        run: |
+          for _ in $(seq 1 300); do [ -f "$RUNNER_TEMP/compose.rc" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/compose.log"
+          [ "$(cat "$RUNNER_TEMP/compose.rc" 2>/dev/null)" = 0 ]
+          docker compose -f docker-compose.test.yml up -d --wait
       - name: go vet e go test -race (igual ao make backend-test)
         run: make backend-test
       - name: Derrubar bancos
@@ -86,11 +117,11 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
-          version: 11.19.0
-      - uses: actions/setup-node@v4
+          package_json_file: frontend/package.json # versão vem do campo packageManager
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: pnpm
@@ -107,8 +138,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with:
+          version: v1.5.1 # o mesmo do mise.toml
       - name: forge test
         working-directory: contracts
         run: forge test
@@ -123,16 +156,19 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      # Em PR só lê o cache; quem grava é o cache.yml, na hml (a main não roda CI).
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/hml' }}
       - name: Testes unitários JVM e build debug
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
-  # Único check a exigir na proteção da branch: jobs pulados (pasta sem mudança) contam como ok.
+  # Check único a conferir antes do merge: jobs pulados (pasta sem mudança) contam como ok.
   ci-ok:
     name: CI ok
     needs: [changes, backend, frontend, contracts, mobile]

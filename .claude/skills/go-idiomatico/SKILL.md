@@ -1,6 +1,6 @@
 ---
 name: go-idiomatico
-description: Padrões de implementação para back-end em Go imperativo com net/http e persistência multi-SGBD (PostgreSQL LTS com sqlc/pgx, MySQL 8.0, MySQL LTS e MariaDB LTS), incluindo tratamento de erros, dinheiro em centavos int64 e transações. Use ao escrever ou editar código Go ou SQL.
+description: Go imperativo com net/http e persistência multi-SGBD (PostgreSQL com sqlc/pgx, MySQL 8.0/LTS e MariaDB LTS), com tratamento de erros, datas UTC e transações. Use antes de criar ou editar qualquer .go, .sql ou configuração do sqlc em backend/ (handler, service, repository, migration, query, modelo e os testes deles), mesmo numa mudança pequena.
 ---
 
 # Go Idiomático & Persistência Multi-SGBD
@@ -22,7 +22,6 @@ description: Padrões de implementação para back-end em Go imperativo com net/
 - Na camada `handler`, inspecione erros com `errors.Is` / `errors.As` para mapear para o status HTTP correto (`404`, `409`, `422`, `500`), nunca expondo detalhes internos de SQL ao cliente.
 
 ## 3. Invariantes de Dados e Domínio
-- **Valores monetários:** Sempre `int64` representando **centavos** (ex.: `15000` = R$ 150,00). Nunca use `float32` ou `float64`.
 - **Datas e horários:** Use `time.Time` sempre em UTC (`time.Now().UTC()`).
 - **Identificadores:** Tipagem explícita (ex.: UUID em string de 36 chars ou `int64`) consistente entre `model.go` e os schemas SQL.
 
@@ -35,14 +34,14 @@ description: Padrões de implementação para back-end em Go imperativo com net/
 - **Sem ORMs:** Use SQL explícito e tipado, sem reflexão em runtime.
 - **PostgreSQL (LTS mais recente):**
   - Driver `pgx/v5` via `database/sql` (`pgx/v5/stdlib`, ADR 0002 — sem `pgxpool`) com `sqlc` (`engine: postgresql`, `sql_package: database/sql`).
-  - Placeholders `$1, $2...`, `BIGINT` para centavos e `TIMESTAMPTZ` para datas UTC.
+  - Placeholders `$1, $2...` e `TIMESTAMPTZ` para datas UTC.
 - **MySQL 8.0, MySQL (LTS mais recente) e MariaDB (LTS mais recente):**
   - Driver `github.com/go-sql-driver/mysql` via `database/sql` (com `parseTime=true&loc=UTC`) e `sqlc` (`engine: mysql`) ou queries parametrizadas explícitas.
-  - Placeholders `?`, `BIGINT` para centavos, `DATETIME(6)` ou `TIMESTAMP(6)` em UTC e `CHAR(36)` / `VARCHAR(36)` para UUIDs.
+  - Placeholders `?`, `DATETIME(6)` ou `TIMESTAMP(6)` em UTC e `CHAR(36)` / `VARCHAR(36)` para UUIDs.
   - Tabelas novas declaram `DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin` (comparação binária, igual ao PostgreSQL; migration mysql/0004). Normalize no `service` o que precisa ser igual em todo banco (UUID canônico em minúsculas, e-mail em minúsculas, texto aparado).
   - Migrations MySQL: o DDL confirma sozinho, então prefira um `ALTER TABLE` por tabela (vários ADD/MODIFY no mesmo comando) e repita a definição completa da coluna no `MODIFY` (inclusive `NOT NULL`).
   - O migrador (`platform/db.Migrate`) separa os comandos por `;` + quebra de linha: nenhuma linha de comentário pode terminar em `;`.
-  - Toda migration nova tem `.down.sql` e é testada nos quatro bancos (`make db-up`), inclusive o caminho de upgrade sobre um schema já existente.
+  - Toda migration nova tem `.down.sql` e é testada (`make db-up`), inclusive o caminho de upgrade sobre um schema já existente. O padrão é só o PostgreSQL; se a mudança toca o dialeto MySQL, teste nos quatro bancos com `TEST_DB_TODOS=1 make db-up backend-test` (ADR 0013).
   - Evite sintaxes divergentes entre MySQL 8.0 e MariaDB LTS (ex.: prefira SQL padrão compatível com ambos em vez de recursos exclusivos de uma única versão).
 - **Fronteira de tipos:** Converta qualquer struct gerada pelo `sqlc` para os tipos puros de `model.go` dentro do `repository` — nunca vaze tipos gerados pelo `sqlc` para `service` ou `handler`.
 - **Transações:** Uma única implementação para os quatro bancos (ADR 0002): `platform/db.Manager.WithinTx(ctx, fn)` guarda a `*sql.Tx` no `context.Context` e os repositories pegam o executor com `Manager.Executor(ctx)`. O `service` só conhece a porta `WithinTx`; nunca `*sql.Tx` nem `pgx.Tx`.

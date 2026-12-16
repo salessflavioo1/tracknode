@@ -1,13 +1,9 @@
 ---
 name: frontend-fsd
-description: Convenções de TypeScript funcional, Feature-Sliced Design (FSD), React, Vite e TanStack Query. Use ao criar ou modificar telas, componentes, hooks de dados, estado ou tipos no front-end.
+description: TypeScript funcional, Feature-Sliced Design (FSD), React, Vite e TanStack Query. Use antes de criar ou editar qualquer .ts ou .tsx em frontend/src (telas, componentes, hooks de dados, estado, tipos), inclusive os testes dele. Não se aplica a nginx, Dockerfile ou package.json.
 ---
 
 # Front-end Funcional & Feature-Sliced Design (FSD)
-
-## 0. Quando pedir o desenho antes
-- Tela nova, layout, componente novo ou fluxo novo: alinhe o desenho no Paper/Open-Pencil MCP e obtenha aprovação antes de implementar.
-- Lógica sem mudança visual (esconder botão por permissão, corrigir bug, trocar texto): implemente direto, sem desenho.
 
 ## 1. Hierarquia Estrita do FSD
 As importações seguem **estritamente** a direção de cima para baixo:
@@ -26,8 +22,7 @@ As importações seguem **estritamente** a direção de cima para baixo:
     | { readonly ok: true; readonly value: T }
     | { readonly ok: false; readonly error: E };
   ```
-- Separe **funções puras** (formatação de centavos para exibição, validações, mapeamento de DTO da API para modelo de domínio) dos componentes React para facilitar testes unitários sem DOM.
-- Valores monetários trafegam como `number` inteiro em **centavos** até a borda de formatação na UI.
+- Separe **funções puras** (formatação para exibição, validações, mapeamento de DTO da API para modelo de domínio) dos componentes React para facilitar testes unitários sem DOM.
 
 ## 3. React & Composição
 - Prefira componentes funcionais pequenos e declarativos, recebendo dados tipados via props `readonly`.

@@ -1,0 +1,50 @@
+import { expect, test, type Page } from '@playwright/test'
+import { eventJson, reportJson } from '../src/entities/verification/model/fixtures'
+
+// Teste de tela leve (ADR 0020): a página que o QR abre, num celular emulado, com a API simulada.
+// Confere os estados que o usuário vê e que nada vaza da largura da tela. Fora do CI: pnpm tela.
+const ID = '11111111-1111-4111-a111-111111111111'
+const ROTA = `**/api/v1/public/verifications/${ID}`
+
+async function simula(page: Page, status: number, corpo: unknown): Promise<void> {
+  await page.route(ROTA, (route) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(corpo) }))
+}
+
+async function semRolagemLateral(page: Page): Promise<void> {
+  const larguras = await page.evaluate(() => ({ conteudo: document.documentElement.scrollWidth, tela: window.innerWidth }))
+  expect(larguras.conteudo, 'conteúdo mais largo que a tela do celular').toBeLessThanOrEqual(larguras.tela)
+}
+
+const selos = [
+  { nome: 'Íntegro', corpo: reportJson() },
+  { nome: 'Prova pendente', corpo: reportJson({ seal: 'PENDING', events: [eventJson({ seal: 'PENDING', onChainTxHash: null, onChainChecked: false, onChainMatches: false })] }) },
+  { nome: 'Adulterado', corpo: reportJson({ seal: 'TAMPERED', events: [eventJson({ seal: 'TAMPERED', localMatches: false })] }) },
+] as const
+
+for (const { nome, corpo } of selos) {
+  test(`selo "${nome}": produto, selo com a palavra e linha do tempo cabem no celular`, async ({ page }) => {
+    await simula(page, 200, corpo)
+    await page.goto(`/v/${ID}`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Café especial torrado 250 g' })).toBeVisible()
+    const selo = page.getByRole('status', { name: 'Selo de integridade' })
+    await expect(selo.getByRole('heading', { level: 2 })).toHaveText(nome)
+    await expect(page.getByRole('heading', { name: 'Recebimento · Armazenado' })).toBeVisible()
+    await semRolagemLateral(page)
+  })
+}
+
+test('produto inexistente (404) mostra "Sem registro" e orientação', async ({ page }) => {
+  await simula(page, 404, { error: 'not_found' })
+  await page.goto(`/v/${ID}`)
+  await expect(page.getByRole('heading', { name: 'Sem registro' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'O que você pode fazer' })).toBeVisible()
+  await semRolagemLateral(page)
+})
+
+test('servidor fora do ar não vira veredito: oferece tentar de novo', async ({ page }) => {
+  await simula(page, 503, { error: 'unavailable' })
+  await page.goto(`/v/${ID}`)
+  await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Íntegro|Adulterado|Prova pendente)$/ })).toHaveCount(0)
+  await semRolagemLateral(page)
+})

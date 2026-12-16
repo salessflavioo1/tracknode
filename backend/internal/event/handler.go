@@ -101,6 +101,8 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnprocessableEntity, "invalid", err.Error())
 	case errors.Is(err, ErrProductNotFound):
 		httpx.Error(w, http.StatusNotFound, "not_found", ErrProductNotFound.Error())
+	case errors.Is(err, ErrClientEventConflict):
+		httpx.Error(w, http.StatusConflict, "client_event_conflict", ErrClientEventConflict.Error())
 	default:
 		httpx.InternalError(w)
 	}

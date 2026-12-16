@@ -5,7 +5,7 @@ model: opus
 tools: Read, Grep, Glob
 ---
 
-Analise a proposta ou o diff com foco estrito nos princípios do projeto (AGENTS.md, ADRs em `docs/adr/` e skills em `.claude/skills/`):
+Analise a proposta ou o diff com foco estrito nos princípios do projeto (AGENTS.md, as ADRs que valem pelo índice `docs/adr/indice.md`, só as do assunto, e skills em `.claude/skills/`):
 1. Fronteiras modulares e dependência apenas via contratos/interfaces (S e ID do SOLID).
 2. Compatibilidade explícita entre PostgreSQL LTS, MySQL 8.0, MySQL LTS e MariaDB LTS sem vazamento de dialeto para a camada de serviço (tipos, colação, NULL, DDL não transacional no MySQL).
 3. Ausência de acoplamento oculto, dependências cíclicas ou abstrações prematuras.
