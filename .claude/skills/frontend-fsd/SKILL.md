@@ -5,6 +5,10 @@ description: Convenções de TypeScript funcional, Feature-Sliced Design (FSD), 
 
 # Front-end Funcional & Feature-Sliced Design (FSD)
 
+## 0. Quando pedir o desenho antes
+- Tela nova, layout, componente novo ou fluxo novo: alinhe o desenho no Paper/Open-Pencil MCP e obtenha aprovação antes de implementar.
+- Lógica sem mudança visual (esconder botão por permissão, corrigir bug, trocar texto): implemente direto, sem desenho.
+
 ## 1. Hierarquia Estrita do FSD
 As importações seguem **estritamente** a direção de cima para baixo:
 

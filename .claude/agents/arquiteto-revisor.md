@@ -1,6 +1,6 @@
 ---
 name: arquiteto-revisor
-description: Use para validar decisões de arquitetura, contratos entre módulos, queries/migrations multi-SGBD (PostgreSQL, MySQL, MariaDB) e revisar bugs complexos ou diffs críticos.
+description: Use para validar decisões de arquitetura, contratos entre módulos, queries/migrations multi-SGBD (PostgreSQL, MySQL, MariaDB), autorização (perfis, guardas, checagem de autor) e revisar bugs complexos ou diffs críticos.
 model: opus
 tools: Read, Grep, Glob
 ---

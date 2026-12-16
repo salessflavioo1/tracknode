@@ -42,11 +42,14 @@ Carregue e siga a skill correspondente à tarefa antes de escrever código:
 
 - **Planejamento vs. Execução:** Operar com `opusplan` — usar raciocínio profundo apenas no *Plan Mode* para definir contratos, bordas e impacto antes de editar arquivos; executar a implementação em `sonnet`.
 - **Exploração e Logs (`explorador-rapido`):** Delegar buscas amplas no repositório, leitura de logs de erro e mapeamento de arquivos antes de qualquer alteração.
-- **Revisão Crítica (`arquiteto-revisor`):** Acionar apenas ao desenhar contratos entre módulos, migrations/repositórios multi-SGBD ou depurar falhas não triviais.
+- **Revisão Crítica (`arquiteto-revisor`):** Acionar ao desenhar contratos entre módulos, migrations/repositórios multi-SGBD ou depurar falhas não triviais. Também quando o PR mexe em autorização (quem pode fazer o quê: perfis, guardas de rota, checagem de autor/dono): um erro ali abre ou fecha acesso para todos. Aviso, não trava: vale no PR, não a cada commit.
+- **O que é decisão de verdade (vai para ADR):** permissões (quem pode fazer o quê), modelo de dados, contrato entre módulos ou com a API, dependência nova e regra de negócio que vale para mais de uma tela. O resto (bug, ajuste local, texto) não pede ADR.
+- **Regra de negócio de um módulo mudou:** no mesmo commit, atualize o `docs/` do módulo (`docs/arquitetura.md`, `docs/api.md` ou `docs/regras-operacionais.md`), mesmo quando não vira ADR.
 - **Artefatos Visuais:** Ao validar fluxos de interface via Playwright MCP, salvar capturas em `artifacts/screenshots/<fluxo>.png` na branch de trabalho (sempre com dados fictícios).
 
 ## Fluxo Operacional de UI (Paper MCP ou Open-Pencil MCP)
 
+- **Quando o desenho é necessário:** só quando o visual muda: tela nova, layout, componente novo ou fluxo novo. Lógica sem mudança visual (esconder botão por permissão, corrigir bug, trocar texto) vai direto para o código, sem desenho nem aprovação prévia.
 - **Ordem em Novas Telas/Fluxos:** 1) Alinhar estrutura e estados visuais no **Paper MCP** ou no **Open-Pencil MCP** e obter aprovação; 2) Planejar/implementar na estrutura FSD (`pages`, `widgets`, `features`, `entities`, `shared`); 3) Validar no navegador via **Playwright MCP** com capturas em `artifacts/screenshots/<fluxo>.png` na branch atual.
 - **Não Criar Skill para MCP:** Trate o Paper e o Open-Pencil como ferramentas MCP guiadas por estas regras, sem criar skills dedicadas apenas para invocar o MCP.
 

@@ -62,3 +62,5 @@ projeto/
 - [ ] Todas as novas interfaces estão pequenas e declaradas no consumidor (`service`)?
 - [ ] Nenhum detalhe de dialeto SQL vazou para fora da camada `repository`?
 - [ ] Os documentos em `docs/` e a ADR foram atualizados com os novos módulos, portas ou dependências?
+- [ ] Se o commit muda regra de negócio de um módulo, o `docs/` dele foi atualizado (mesmo sem ADR)?
+- [ ] Se o PR mexe em autorização (perfis, guardas, checagem de autor), o `arquiteto-revisor` foi acionado?
