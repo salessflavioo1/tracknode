@@ -177,9 +177,28 @@ fi
 # No PreToolUse, texto puro em stdout nao chega ao agente: o checklist precisa
 # ir em JSON (hookSpecificOutput.additionalContext). Nao define permissionDecision,
 # entao as regras de permissao continuam valendo.
-node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))' << EOF
-${AVISO_REVISAO}${AVISO_SKILL}${AVISO_DESIGN}${AVISO_TELA}${AVISO_DOCS}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
+
+# Checklist uma vez por arquivo e sessao: a 2a edicao do mesmo arquivo na mesma sessao nao repete o
+# checklist (so os avisos, se houver). Commit e PR sempre o recebem. Os arquivos ja vistos ficam fora do
+# repositorio; a compactacao apaga a lista (checklist-vistos.sh limpa), porque o texto sai do contexto.
+CK_MOSTRAR=1
+if [ -z "$COMMIT$PR" ] && [ -n "$FILE_PATH" ] && [ -n "$SESSAO" ]; then
+  CK_DIR="${TRACKNODE_CHECKLIST_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/tracknode-checklist}/$(printf '%s' "$SESSAO" | tr -cd 'A-Za-z0-9_-')"
+  if [ -f "$CK_DIR/vistos" ] && grep -qxF -- "$FILE_PATH" "$CK_DIR/vistos" 2>/dev/null; then
+    CK_MOSTRAR=""
+  elif mkdir -p "$CK_DIR" 2>/dev/null; then
+    printf '%s\n' "$FILE_PATH" >> "$CK_DIR/vistos" 2>/dev/null || true
+  fi
+fi
+AVISOS="${AVISO_REVISAO}${AVISO_SKILL}${AVISO_DESIGN}${AVISO_TELA}${AVISO_DOCS}"
+if [ -z "$CK_MOSTRAR" ]; then
+  [ -n "$AVISOS" ] || exit 0
+  CORPO="$AVISOS"
+else
+  CORPO="${AVISOS}[CHECKLIST PRE-EDICAO${LABEL:+ — $LABEL}]
 1. Skill da tarefa carregada, docs/ do modulo lido e, pelo indice docs/adr/indice.md, a ADR do assunto consultada?
 2. Codigo de produto em contrato entre modulos, proof, migration, repositorio multi-SGBD ou autorizacao (no PR): passou pelo arquiteto-revisor? (CI, docs e harness: nao se aplica)
 3. No escopo do pedido, editado so com Edit/Write, com docs/ atualizado se a mudanca for estrutural ou mudar regra de negocio do modulo?
-EOF
+"
+fi
+printf '%s' "$CORPO" | node -e 'console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: require("fs").readFileSync(0, "utf8") } }))'

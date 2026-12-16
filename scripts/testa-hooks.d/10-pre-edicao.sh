@@ -41,4 +41,17 @@ t "cat de leitura"        sem "$(bash_json 'cat README.md')"
 t "2>&1"                  sem "$(bash_json 'docker compose ps 2>&1')"
 t ">/dev/null"            sem "$(bash_json 'go env GOPATH >/dev/null')"
 t "pnpm test"             sem "$(bash_json 'pnpm test')"
+
+# Checklist uma vez por arquivo e sessao; commit e PR sempre; a compactacao zera a lista
+CK=$(mktemp -d); export TRACKNODE_CHECKLIST_DIR="$CK"
+ed() { printf '{"session_id":"%s","tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$1" "$2"; }
+t "1a edicao do arquivo na sessao"      com "$(ed ck1 x.go)"
+t "2a edicao do mesmo arquivo"          sem "$(ed ck1 x.go)"
+t "outro arquivo na mesma sessao"       com "$(ed ck1 y.go)"
+t "mesmo arquivo em outra sessao"       com "$(ed ck2 x.go)"
+t "commit sempre recebe o checklist"    com "$(CMD='git commit -m x' node -e 'console.log(JSON.stringify({session_id:"ck1",tool_name:"Bash",tool_input:{command:process.env.CMD}}))')"
+t "sem session_id sempre recebe"        com '{"tool_name":"Edit","tool_input":{"file_path":"x.go"}}'
+printf '{"session_id":"ck1"}' | bash "$RAIZ/.claude/hooks/checklist-vistos.sh" limpa
+t "depois de compactar, volta a aparecer" com "$(ed ck1 x.go)"
+rm -rf "$CK"; unset TRACKNODE_CHECKLIST_DIR
 exit "$falhas"
