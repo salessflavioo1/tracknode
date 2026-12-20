@@ -14,6 +14,12 @@ sealed interface ApiError {
 
     /** O aparelho não conseguiu guardar a sessão com segurança (Keystore indisponível): o login não vale. */
     data object Storage : ApiError
+
+    /**
+     * Credenciais aceitas, mas a fila do aparelho tem [pending] eventos de outra conta que o login apagaria.
+     * O login só segue depois que a pessoa confirmar (SessionManager.login com discardOthersQueue).
+     */
+    data class OtherUserQueue(val pending: Int) : ApiError
 }
 
 sealed interface ApiResult<out T> {

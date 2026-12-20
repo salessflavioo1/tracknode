@@ -6,7 +6,7 @@
 | 0004 | Redes Ethereum por ambiente | proposta | |
 | 0005 | Memória do projeto versionada no repositório | vale | |
 | 0006 | Verificação pública resiliente à rede | vale | |
-| 0007 | Mobile: sessão, fila e dono dos dados | vale | |
+| 0007 | Mobile: sessão, fila e dono dos dados | vale | em parte: aviso antes de apagar a fila de outra conta → 0027 |
 | 0008 | Repositories MySQL derivados e colação binária | vale | |
 | 0009 | CI no GitHub Actions por parte | vale | em parte: permissões → 0010; bancos do job backend → 0013 |
 | 0010 | Permissões do Claude Code sem ask e deny, com acceptEdits | vale | |

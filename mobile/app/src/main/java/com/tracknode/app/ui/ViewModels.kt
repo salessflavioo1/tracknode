@@ -54,7 +54,14 @@ inline fun <reified VM : ViewModel> containerViewModel(crossinline create: (AppC
 
 // ---------------- login ----------------
 
-data class LoginState(val email: String = "", val password: String = "", val loading: Boolean = false, val error: String? = null) {
+/** [othersQueued]: eventos de outra conta na fila que este login apagaria; não nulo = o aviso está aberto. */
+data class LoginState(
+    val email: String = "",
+    val password: String = "",
+    val loading: Boolean = false,
+    val error: String? = null,
+    val othersQueued: Int? = null,
+) {
     val canSubmit: Boolean get() = email.isNotBlank() && password.isNotEmpty() && !loading
 }
 
@@ -66,18 +73,33 @@ class LoginViewModel(private val c: AppContainer) : ViewModel() {
     fun onEmail(v: String) = _state.update { it.copy(email = v, error = null) }
     fun onPassword(v: String) = _state.update { it.copy(password = v, error = null) }
 
-    fun submit() {
+    fun submit() = login(discardOthersQueue = false)
+
+    /** A pessoa leu o aviso e aceitou apagar os eventos da outra conta para entrar. */
+    fun confirmDiscardOthersQueue() = login(discardOthersQueue = true)
+
+    /** Fechou o aviso: não entra e a fila da outra conta fica como está. */
+    fun keepOthersQueue() = _state.update { it.copy(othersQueued = null, password = "") }
+
+    private fun login(discardOthersQueue: Boolean) {
         val s = _state.value
         if (!s.canSubmit) return
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, othersQueued = null) }
         viewModelScope.launch {
-            when (val res = c.sessions.login(s.email.trim(), s.password)) {
+            when (val res = c.sessions.login(s.email.trim(), s.password, discardOthersQueue)) {
                 is ApiResult.Ok -> {
                     c.outboxScheduler.schedule() // o que ficou na fila antes sai agora
                     _state.value = LoginState()
                 }
-                // A senha digitada não fica na tela depois de uma falha.
-                is ApiResult.Failure -> _state.update { it.copy(loading = false, password = "", error = res.error.toMessage()) }
+                is ApiResult.Failure -> {
+                    val others = (res.error as? ApiError.OtherUserQueue)?.pending
+                    // A senha fica só enquanto o aviso está aberto (para entrar ao confirmar); falha de verdade a apaga.
+                    if (others != null) {
+                        _state.update { it.copy(loading = false, othersQueued = others) }
+                    } else {
+                        _state.update { it.copy(loading = false, password = "", error = res.error.toMessage()) }
+                    }
+                }
             }
         }
     }

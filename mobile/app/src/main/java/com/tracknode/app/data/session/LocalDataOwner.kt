@@ -16,11 +16,19 @@ interface LocalDataOwnerStore {
  *
  * Dono desconhecido (instalação anterior a esta regra) conta como outro usuário: perde-se no máximo
  * cache e uma fila órfã, nunca se atribui evento a quem não o criou.
+ *
+ * Antes de apagar, o login pergunta [pendingFromOthers]: com eventos de outra conta ainda na fila, a
+ * pessoa é avisada e só entra (apagando-os) se confirmar. Assim a fila de uma conta desativada, que
+ * não consegue mais enviá-la, não some sem ninguém saber.
  */
 class LocalDataGuard(
     private val owner: LocalDataOwnerStore,
+    private val queuedEvents: suspend () -> Int = { 0 },
     private val wipe: suspend () -> Unit,
 ) {
+    /** Quantos eventos na fila do aparelho [claim] apagaria se [userId] entrasse agora (0 se o dono é ele). */
+    suspend fun pendingFromOthers(userId: String): Int = if (owner.read() == userId) 0 else queuedEvents()
+
     suspend fun claim(userId: String) {
         if (owner.read() != userId) wipe()
         owner.write(userId)

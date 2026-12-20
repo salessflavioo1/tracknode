@@ -8,6 +8,7 @@ fun ApiError.toMessage(): String = when (this) {
     ApiError.SessionExpired -> "Sessão expirada. Entre de novo."
     ApiError.InvalidResponse -> "O servidor respondeu algo inesperado. Tente de novo."
     ApiError.Storage -> "Não foi possível guardar a sessão com segurança neste aparelho."
+    is ApiError.OtherUserQueue -> "Há eventos de outra conta ainda não enviados neste aparelho."
     is ApiError.Http -> when (status) {
         401 -> "E-mail ou senha incorretos"
         403 -> "Acesso negado"

@@ -49,6 +49,24 @@ class LocalDataGuardTest {
     }
 
     @Test
+    fun `fila de outra conta e contada antes de apagar, a do proprio dono nao`() = runBlocking {
+        val owner = MemoryOwner("u1")
+        val g = LocalDataGuard(owner, queuedEvents = { 3 }) { wipes++ }
+
+        assertEquals("a fila é do próprio usuário: nada a avisar", 0, g.pendingFromOthers("u1"))
+        assertEquals(3, g.pendingFromOthers("u2"))
+        assertEquals("perguntar não apaga nada", 0, wipes)
+        assertEquals("u1", owner.value)
+    }
+
+    @Test
+    fun `dono desconhecido com fila tambem e avisado`() = runBlocking {
+        val g = LocalDataGuard(MemoryOwner(null), queuedEvents = { 2 }) { wipes++ }
+
+        assertEquals(2, g.pendingFromOthers("u1"))
+    }
+
+    @Test
     fun `logout deixa o aparelho sem dono`() {
         val owner = MemoryOwner("u1")
 

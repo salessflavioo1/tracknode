@@ -12,7 +12,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.tracknode.app.ui.common.BrandWordmark
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,5 +62,22 @@ fun LoginScreen() {
         Button(onClick = vm::submit, enabled = state.canSubmit, modifier = Modifier.fillMaxWidth()) {
             if (state.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Entrar")
         }
+    }
+    state.othersQueued?.let { n ->
+        AlertDialog(
+            onDismissRequest = vm::keepOthersQueue,
+            title = { Text("Apagar eventos não enviados?") },
+            text = {
+                Text(
+                    "Este aparelho tem $n ${if (n == 1) "evento" else "eventos"} de outra conta que ainda não " +
+                        "${if (n == 1) "foi enviado" else "foram enviados"}. Se você entrar, ${if (n == 1) "ele será apagado" else "eles serão apagados"}. " +
+                        "Para não ${if (n == 1) "perdê-lo" else "perdê-los"}, entre antes com a conta que ${if (n == 1) "o registrou" else "os registrou"}.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = vm::confirmDiscardOthersQueue) { Text("Apagar e entrar", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = vm::keepOthersQueue) { Text("Cancelar") } },
+        )
     }
 }

@@ -329,6 +329,33 @@ class ApiAndSessionTest {
     }
 
     @Test
+    fun `fila de outra conta no aparelho segura o login ate a pessoa confirmar`() = runBlocking {
+        server.enqueue(json(200, sessionJson("acc-9", "ref-9")))
+        server.enqueue(MockResponse.Builder().code(204).build()) // logout da sessão recém-aberta
+        server.enqueue(json(200, sessionJson("acc-10", "ref-10")))
+        val store = InMemorySessionStore(null)
+        var claimed: String? = null
+        val http = HttpExecutor(OkHttpClient(), server.url("/"))
+        val sessions = SessionManager(
+            AuthApi(http, json), store,
+            othersQueued = { id -> if (id == "u1") 3 else 0 },
+            beforeSessionStart = { id -> claimed = id },
+        ) { nowMs }
+
+        assertEquals(ApiResult.Failure(ApiError.OtherUserQueue(3)), sessions.login("op@tracknode.example", "senha-longa-1234"))
+        assertNull("sem confirmação, nada é apagado", claimed)
+        assertNull("nem a sessão é gravada", store.read())
+        assertEquals("/api/v1/auth/login", server.takeRequest().url.encodedPath)
+        val logout = server.takeRequest()
+        assertEquals("a sessão aberta no servidor é encerrada", "/api/v1/auth/logout", logout.url.encodedPath)
+        assertTrue("é a sessão recém-aberta", logout.body?.utf8()?.contains("ref-9") == true)
+
+        assertEquals(ApiResult.Ok(Unit), sessions.login("op@tracknode.example", "senha-longa-1234", discardOthersQueue = true))
+        assertEquals("u1", claimed)
+        assertEquals("acc-10", store.read()!!.accessToken)
+    }
+
+    @Test
     fun `logout durante um refresh em andamento nao ressuscita a sessao`() = runBlocking {
         val refreshArrived = CountDownLatch(1)
         server.dispatcher = object : Dispatcher() {
