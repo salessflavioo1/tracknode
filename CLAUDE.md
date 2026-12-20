@@ -11,7 +11,7 @@ O que vale para o projeto está no `AGENTS.md`. Aqui fica só o que é do Claude
 
 ## Subagente `arquiteto-revisor`
 
-Passe a versão final por ele antes de abrir o PR quando a mudança tocar migration, contrato entre módulos (`backend/cmd/api`), `proof`, `ProofRegistry`, autorização (`backend/internal/auth`) ou repositories multi-SGBD. O hook lembra na abertura do PR, sem recusar. Achados dele são hipóteses: confirme em `caminho:linha` antes de agir.
+Passe a versão final por ele antes do push na `hml` quando a mudança tocar migration, contrato entre módulos (`backend/cmd/api`), `proof`, `ProofRegistry`, autorização (`backend/internal/auth`) ou repositories multi-SGBD. O hook lembra antes do `git push`, sem recusar. Achados dele são hipóteses: confirme em `caminho:linha` antes de agir.
 
 ## Conduta
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Preparo de sessões do Claude Code na nuvem (docs/harness.md). Fora da nuvem não faz nada.
 # Chamado pelo SessionStart a cada início ou retomada:
-#   - na hora: hooks do git e PATH/espelho de imagens da sessão (CLAUDE_ENV_FILE);
+#   - na hora: hooks do git, PATH/espelho de imagens da sessão (CLAUDE_ENV_FILE) e troca para a hml;
 #   - em segundo plano: dockerd (bancos de teste), gitleaks (pre-commit) e o Chromium do MCP do Playwright.
 # Cada passo confere se já está pronto; falha vira aviso no log; o script nunca falha a sessão.
 # Node e pnpm vêm da imagem (o pnpm troca sozinho para a versão do packageManager). forge/solc não são
@@ -41,6 +41,23 @@ variaveis_sessao() {
       echo 'export TEST_DB_IMAGE_PREFIX="${TEST_DB_IMAGE_PREFIX:-mirror.gcr.io/library/}"'
     fi
   } >> "$CLAUDE_ENV_FILE"
+}
+
+# A nuvem trabalha direto na hml (AGENTS.md, "Fluxo de branches"), mas a sessão começa numa branch criada pelo
+# ambiente. Sem commit próprio nem mudança nela, troca para a hml; com trabalho, não mexe (o SessionStart avisa).
+vai_para_hml() {
+  local ramo
+  ramo=$(git -C "$RAIZ" branch --show-current 2>/dev/null) || return 0
+  [ -n "$ramo" ] && [ "$ramo" != hml ] || return 0
+  git -C "$RAIZ" rev-parse --verify -q 'origin/hml^{commit}' >/dev/null || git -C "$RAIZ" fetch -q origin hml || return 1
+  [ -z "$(git -C "$RAIZ" status --porcelain)" ] || return 1
+  git -C "$RAIZ" merge-base --is-ancestor HEAD origin/hml || return 1
+  # A hml local, se existir, também não pode ter commit fora da origin/hml.
+  if git -C "$RAIZ" rev-parse --verify -q 'refs/heads/hml' >/dev/null; then
+    git -C "$RAIZ" merge-base --is-ancestor hml origin/hml || return 1
+  fi
+  git -C "$RAIZ" switch -q -C hml --track origin/hml || return 1
+  echo "[PREPARO NUVEM] A sessao comecou na branch '$ramo', sem trabalho nela; troquei para a hml, onde o trabalho na nuvem acontece."
 }
 
 docker_ligado() {
@@ -107,6 +124,7 @@ fi
 
 hooks_git >/dev/null 2>&1 || echo "[PREPARO NUVEM] AVISO: hooks do git não instalados; rode 'bash scripts/preparo-nuvem.sh --agora'."
 variaveis_sessao >/dev/null 2>&1 || true
+vai_para_hml 2>/dev/null || true
 [ "${PREPARO_NUVEM_SEM_FUNDO:-}" = "1" ] && exit 0
 echo preparando > "$DADOS/estado"
 nohup setsid bash "$RAIZ/scripts/preparo-nuvem.sh" --fundo >>"$LOG" 2>&1 < /dev/null &

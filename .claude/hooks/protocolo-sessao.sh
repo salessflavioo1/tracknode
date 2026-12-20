@@ -11,7 +11,7 @@ avisos=()
 if git rev-parse --git-dir >/dev/null 2>&1; then
   hooks_dir=$(git rev-parse --git-path hooks)
   [ -x "$hooks_dir/pre-commit" ] && [ -x "$hooks_dir/pre-push" ] ||
-    avisos+=("hooks do git (pre-commit com Gitleaks, pre-push contra hml/main) nao instalados: rode '$instala'.")
+    avisos+=("hooks do git (pre-commit com Gitleaks, pre-push que protege hml e main) nao instalados: rode '$instala'.")
   if ! command -v gitleaks >/dev/null 2>&1 && ! [ -x "$HOME/.local/bin/gitleaks" ]; then
     if grep -qs preparando "${XDG_DATA_HOME:-$HOME/.local/share}/tracknode-preparo/estado"; then
       avisos+=("gitleaks ainda em preparo em segundo plano: commits falham ate ele terminar.")
@@ -19,7 +19,9 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
       avisos+=("gitleaks fora do PATH: commits falham. Rode '$instala'.")
     fi
   fi
-  [ "$(git branch --show-current 2>/dev/null)" = "main" ] && avisos+=("voce esta na main: o trabalho acontece em branches da hml.")
+  ramo=$(git branch --show-current 2>/dev/null)
+  [ -n "$ramo" ] && [ "$ramo" != hml ] &&
+    avisos+=("voce esta na branch '$ramo': o trabalho acontece direto na hml (git fetch origin hml && git switch hml).")
 fi
 
 if [ ${#avisos[@]} -gt 0 ]; then

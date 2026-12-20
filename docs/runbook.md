@@ -11,9 +11,9 @@ Segredos e endereços de infraestrutura nunca entram no repositório. Tudo abaix
 
 ## 1. Deploy
 
-1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, decisão ci-por-parte) roda no PR para a `hml` ou a `main` e no push da `hml` (o Gitleaks sempre; os testes só nas partes cuja pasta mudou: backend, frontend, contratos, app Android; as imagens do `docker-compose.coolify.yml` quando mudam Dockerfile, nginx, dependências ou o compose), e o check `CI ok` deve estar verde antes do merge na `hml`. Testes de emulador (Maestro) e E2E ficam fora do Actions.
-2. O push na `hml` publica em hml; o fluxo de branches e merge está no `AGENTS.md` e na decisão ci-por-parte. O ruleset de `hml` e `main` (GitHub, Settings → Rules) exige PR e `CI ok` verde antes do merge; sem ele ativo, um merge com CI vermelho ou em andamento publica sem checagem. O hook `pre-push` (`mise run hooks`) recusa push direto onde foi instalado.
-3. Abra o PR `hml` → `main` só quando o responsável pedir. O merge publica em prod.
+1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, decisão ci-por-parte) roda no PR para a `hml` ou a `main` e no push da `hml` (o Gitleaks sempre; os testes só nas partes cuja pasta mudou: backend, frontend, contratos, app Android; as imagens do `docker-compose.coolify.yml` quando mudam Dockerfile, nginx, dependências ou o compose). Testes de emulador (Maestro) e E2E ficam fora do Actions.
+2. O trabalho é commitado e enviado direto na `hml` (`AGENTS.md`, "Fluxo de branches"), e cada push publica em hml. O Coolify não espera o CI: com o `CI ok` vermelho no push, a versão quebrada já está em hml, e a correção vai no push seguinte (ou rollback, seção 2). O hook `pre-push` (`mise run hooks`) recusa push direto na `main`, force push na `hml` e remoção das duas onde foi instalado.
+3. Abra o PR `hml` → `main` só quando o responsável pedir, com o `CI ok` verde. O merge publica em prod. O ruleset recomendado (GitHub, Settings → Rules) está em `docs/harness.md`.
 
 Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **diferente** entre hml e prod). Opcionais: `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só no primeiro boot), `ETH_*`, `ANDROID_CERT_SHA256`, `HSTS_MAX_AGE`, `TRUSTED_PROXIES`. Modelo: `backend/.env.example`.
 

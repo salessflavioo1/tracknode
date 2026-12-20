@@ -21,7 +21,7 @@ A pirâmide (70/25/5) e o que cada nível cobre estão no `AGENTS.md` ("Testes")
 ## Front-end
 - Funções puras e `parse` com vitest, sem navegador; componente só quando a regra está na tela.
 - E2E (`pnpm e2e`, back-end no ar) só para os fluxos críticos da página `/v/{uuid}`, com seletor por papel (`getByRole`, `getByLabel`, `getByText`).
-- Mexeu em `frontend/src`: `pnpm tela` antes do PR.
+- Mexeu em `frontend/src`: `pnpm tela` antes do push.
 
 ## Mobile
 - Unitários JVM (`make mobile-test`) para regras puras, fila e dados; instrumentados só para Room, WorkManager e leitura de QR, em aparelho ou emulador (`mobile/README.md`).

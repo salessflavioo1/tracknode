@@ -1,6 +1,6 @@
 # Grupo do testa-hooks.sh: preparo da nuvem (docs/harness.md), num repositório temporário. Fora da nuvem não faz
-# nada; na nuvem instala os hooks do git, grava o PATH no CLAUDE_ENV_FILE e só define o espelho se o
-# compose o aceitar. Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
+# nada; na nuvem instala os hooks do git, grava o PATH no CLAUDE_ENV_FILE, só define o espelho se o compose o
+# aceitar e troca para a hml quando a sessão começa numa branch sem trabalho. Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
 falhas=0
 pn() {  # pn <nome> <condição> : registra ok/FALHA
   if eval "$2"; then echo "ok    [preparo nuvem: $1]"; else echo "FALHA [preparo nuvem: $1]"; falhas=$((falhas+1)); fi
@@ -23,6 +23,22 @@ printf 'services:\n  pg:\n    image: ${TEST_DB_IMAGE_PREFIX:-}postgres:18\n' > "
 : > "$tmp/env"
 roda_pn CLAUDE_CODE_REMOTE=true PREPARO_NUVEM_SEM_FUNDO=1 CLAUDE_ENV_FILE="$tmp/env" >/dev/null
 pn "espelho quando o compose o aceita" 'grep -q "TEST_DB_IMAGE_PREFIX=\"\${TEST_DB_IMAGE_PREFIX:-mirror.gcr.io/library/}\"" "$tmp/env"'
+# Troca para a hml: sessão numa branch sem trabalho troca; com commit próprio ou mudança, fica onde está.
+rr="$tmp/remoto.git"; cl="$tmp/clone"
+gq() { git -c user.name=teste -c user.email=teste@exemplo.invalid -c core.hooksPath=/dev/null "$@" >/dev/null 2>&1; }
+gq init -q --bare -b hml "$rr"; gq clone -q "$rr" "$tmp/semente"; echo a > "$tmp/semente/a"
+gq -C "$tmp/semente" add -A; gq -C "$tmp/semente" commit -qm a; gq -C "$tmp/semente" push -q origin HEAD:hml
+gq clone -q -b hml "$rr" "$cl"; cp -r "$tmp/repo/scripts" "$cl/"
+echo scripts/ > "$cl/.git/info/exclude"; gq -C "$cl" switch -qc claude/tarefa; gq -C "$cl" branch -qD hml
+nuvem_cl() { (cd "$cl" && env HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/dados" CLAUDE_CODE_REMOTE=true PREPARO_NUVEM_SEM_FUNDO=1 bash scripts/preparo-nuvem.sh 2>&1); }
+saida=$(nuvem_cl); rc=$?
+pn "nuvem troca branch sem trabalho para a hml" '[ "$rc" = 0 ] && [ "$(git -C "$cl" branch --show-current)" = hml ] && [ "$(git -C "$cl" rev-parse --abbrev-ref "hml@{upstream}")" = origin/hml ] && printf "%s" "$saida" | grep -q "troquei para a hml"'
+gq -C "$cl" switch -qc claude/com-commit; echo b > "$cl/b"; gq -C "$cl" add b; gq -C "$cl" commit -qm b
+saida=$(nuvem_cl)
+pn "branch com commit proprio fica" '[ "$(git -C "$cl" branch --show-current)" = claude/com-commit ] && [ -z "$saida" ]'
+gq -C "$cl" switch -q hml; gq -C "$cl" switch -qc claude/com-mudanca; echo c > "$cl/a"
+nuvem_cl >/dev/null
+pn "branch com mudanca sem commit fica" '[ "$(git -C "$cl" branch --show-current)" = claude/com-mudanca ] && grep -q c "$cl/a"'
 # Passos isolados: o script carregado com `source` só define as funções. Stubs em $tmp/stub, sem rede.
 mkdir -p "$tmp/stub"
 fn_pn() {  # fn_pn <comandos> : roda num subshell com o script carregado, HOME temporário e stubs no PATH

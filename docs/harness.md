@@ -1,6 +1,6 @@
 # Harness
 
-Como o repositório prepara e confere o trabalho dos agentes. É o estado atual: mudou o harness, atualize esta página no mesmo PR (sem decisão no knowledge-graph).
+Como o repositório prepara e confere o trabalho dos agentes. É o estado atual: mudou o harness, atualize esta página no mesmo commit (sem decisão no knowledge-graph).
 
 ## Peças
 
@@ -10,12 +10,12 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 | Skills | `.claude/skills/` | Lista e escopo no `CLAUDE.md`. O Claude Code as carrega pela descrição. |
 | Subagente | `.claude/agents/arquiteto-revisor.md` | Revisão de arquitetura (Opus, só leitura). Quando usar: `CLAUDE.md`. |
 | Permissões | `.claude/settings.json` | Lista `allow` de leitura e testes, `acceptEdits`, sem `ask` nem `deny`. Plugins sincronizados que falham na nuvem ficam desligados. Ajustes locais em `.claude/settings.local.json` (fora do Git). |
-| SessionStart | `.claude/hooks/protocolo-sessao.sh` | Na nuvem, chama o preparo. Depois só avisa (`[HARNESS — AVISOS]`): hooks do git ou gitleaks faltando, branch `main`. Nunca falha. |
-| PreToolUse | `.claude/hooks/aviso-pr.sh` | Só na abertura de PR, só avisa: `[REVISAO DE ARQUITETURA]` se o PR leva migration, query ou `repository_*.go`, `cmd/api`, `proof`, `auth` ou `contracts/src`; `[TESTE DE TELA]` se leva `frontend/src`. Bash comum sai sem abrir `node`. |
+| SessionStart | `.claude/hooks/protocolo-sessao.sh` | Na nuvem, chama o preparo. Depois só avisa (`[HARNESS — AVISOS]`): hooks do git ou gitleaks faltando, branch diferente da `hml`. Nunca falha. |
+| PreToolUse | `.claude/hooks/aviso-push.sh` | Só antes de `git push`, só avisa, olhando os commits que ainda não estão no remoto: `[REVISAO DE ARQUITETURA]` se levam migration, query ou `repository_*.go`, `cmd/api`, `proof`, `auth` ou `contracts/src`; `[TESTE DE TELA]` se levam `frontend/src`. Bash sem `git push` sai sem abrir `node` nem `git`. |
 | pre-commit | `scripts/hooks/pre-commit` | Gitleaks no que está staged, com o `.gitleaks.toml`. |
-| pre-push | `scripts/hooks/pre-push` | Recusa push direto (ou remoção) de `hml` e `main`. |
-| Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd`, instala o gitleaks (`go install`, versão do `mise.toml`) e o Chromium do MCP do Playwright em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
-| CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` | Em PR para `hml`/`main` e no push da `hml` (que grava os caches lidos pelos PRs); Gitleaks sempre, cada parte só se mudou, imagens do Coolify montadas quando mudam Dockerfile, nginx, dependências ou o compose; `CI ok` é o check do merge (decisão ci-por-parte). O Dependabot abre um PR por mês com as actions atualizadas. E2E e emulador ficam fora do Actions. |
+| pre-push | `scripts/hooks/pre-push` | Recusa push direto na `main`, force push na `hml` e remoção das duas. Push normal na `hml` passa. |
+| Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git, grava PATH e espelho de imagens e, se a sessão começou numa branch sem commit nem mudança, troca para a `hml`, tudo na hora; liga o `dockerd`, instala o gitleaks (`go install`, versão do `mise.toml`) e o Chromium do MCP do Playwright em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
+| CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` | No push da `hml` (cada push roda até o fim, depois do deploy) e em PR para `hml`/`main` (promoção para a `main` e Dependabot); Gitleaks sempre, cada parte só se mudou, imagens do Coolify montadas quando mudam Dockerfile, nginx, dependências ou o compose; `CI ok` é o check do merge na `main` (decisão ci-por-parte). O Dependabot abre um PR por mês com as actions atualizadas. E2E e emulador ficam fora do Actions. |
 | Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `.mcp.json`, `scripts/`, `docs/knowledge-graph.jsonl` ou o config do `pnpm tela`. |
 
 ## Instalar
@@ -44,6 +44,13 @@ claude mcp add-json -s local coolify '{"type":"http","url":"${COOLIFY_MCP_URL}",
 ```
 
 O escopo local fica preso ao caminho da pasta: num worktree ou noutro clone, rode de novo. O Coolify é só leitura (`AGENTS.md`, "Segurança e segredos").
+
+## Fluxo e ruleset
+
+O trabalho vai direto na `hml`, no local e na nuvem (`AGENTS.md`, "Fluxo de branches"); a `main` só recebe a `hml` por PR. Ruleset recomendado no GitHub (Settings → Rules), configurado pelo responsável:
+
+- **`main`:** exigir PR com o check `CI ok` verde; bloquear force push e remoção.
+- **`hml`:** só bloquear force push e remoção. Exigir PR ou check na `hml` recusaria o push direto.
 
 ## Regras do harness
 

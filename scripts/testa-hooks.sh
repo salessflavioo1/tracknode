@@ -6,7 +6,7 @@
 # outros. Cada grupo recebe RAIZ, H e P, imprime "ok    [...]" ou "FALHA [...]" por caso
 # e sai com o nº de falhas.
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-H="$RAIZ/.claude/hooks/aviso-pr.sh"
+H="$RAIZ/.claude/hooks/aviso-push.sh"
 P="$RAIZ/.claude/hooks/protocolo-sessao.sh"
 export RAIZ H P
 falhas=0

@@ -1,9 +1,9 @@
 name: CI
 
-# Roda em PR para a hml ou a main e no push da hml (decisão ci-por-parte). O repositório é público, então
-# os minutos do Actions nos runners padrão não têm limite. O push na hml confere o commit que o Coolify
-# publica e grava os caches que os PRs leem (um PR só restaura cache da própria branch ou da hml).
-# "CI ok" é o check que o ruleset de hml e main exige no merge.
+# Roda no push da hml e em PR para a hml ou a main (decisão ci-por-parte). O trabalho vai direto na hml, então
+# o push confere o commit que o Coolify já publica e grava os caches; os PRs são a promoção hml -> main e os do
+# Dependabot. O repositório é público, então os minutos do Actions nos runners padrão não têm limite.
+# "CI ok" é o check que o ruleset da main exige no merge.
 on:
   pull_request:
     branches: [hml, main]
@@ -13,9 +13,11 @@ on:
 permissions:
   contents: read
 
+# Em PR, um commit novo cancela a rodada anterior. No push da hml, não: cada push compara com o anterior, e uma
+# rodada cancelada deixaria as mudanças dela sem conferência.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -184,8 +186,8 @@ jobs:
       - name: bash scripts/testa-hooks.sh
         run: bash scripts/testa-hooks.sh
 
-  # Monta as imagens como o Coolify monta, sem publicar: Dockerfile, nginx ou compose quebrado aparece no PR,
-  # não no deploy da hml. Os valores abaixo só satisfazem os obrigatórios do compose.
+  # Monta as imagens como o Coolify monta, sem publicar: Dockerfile, nginx ou compose quebrado aparece aqui
+  # com o motivo, em vez de só no log do deploy. Os valores abaixo só satisfazem os obrigatórios do compose.
   deploy:
     name: Imagens de deploy (Coolify)
     needs: changes
@@ -200,7 +202,7 @@ jobs:
           AUTH_JWT_SECRET: ci
         run: docker compose -f docker-compose.coolify.yml build
 
-  # Check único do merge: jobs pulados (pasta sem mudança) contam como ok.
+  # Check único (merge na main e push da hml): jobs pulados (pasta sem mudança) contam como ok.
   ci-ok:
     name: CI ok
     needs: [changes, backend, frontend, contracts, mobile, harness, deploy]

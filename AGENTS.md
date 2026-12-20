@@ -17,7 +17,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 - O resto é Markdown versionado: `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations, blockchain), `docs/api.md` (contrato HTTP) e `docs/runbook.md` (deploy, rollback, backup, segredos).
 - Ordem de verdade: código > decisão que vale > documentos; documento que diverge do código se corrige na hora (divergência com decisão que vale: siga a decisão e avise o responsável). Antes de editar um módulo, leia a seção dele em `docs/arquitetura.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança; módulo sem seção ganha a seção.
 - Nenhum documento nem observação do grafo registra segredo, token, chave, IP de servidor ou URL de infraestrutura.
-- **Decisões:** uma entidade por decisão do produto (arquitetura, contrato entre módulos, ferramenta, política). Busque pelo assunto (`search_nodes`) e abra só a decisão que importa. Decisão que muda: atualize a entidade no mesmo PR do código; troca de decisão vira entidade nova com relação `substitui` ou `substitui-em-parte`. No código e nos documentos, cite como `decisão <nome>`. Mudança no harness não vira decisão: vai para `docs/harness.md`.
+- **Decisões:** uma entidade por decisão do produto (arquitetura, contrato entre módulos, ferramenta, política). Busque pelo assunto (`search_nodes`) e abra só a decisão que importa. Decisão que muda: atualize a entidade no mesmo commit do código; troca de decisão vira entidade nova com relação `substitui` ou `substitui-em-parte`. No código e nos documentos, cite como `decisão <nome>`. Mudança no harness não vira decisão: vai para `docs/harness.md`.
 
 ## Arquitetura e fronteiras
 
@@ -69,10 +69,10 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 
 ## Fluxo de branches
 
-- **`hml`:** branch padrão e de integração; o Coolify publica a cada push. Entra só por PR, com o `CI ok` verde (decisão ci-por-parte).
-- **`main`:** produção; só recebe a `hml` validada, por PR, quando o responsável pedir.
-- **Branches de trabalho** (`claude/<tema>`, dependências) nascem da `hml` e voltam por PR. Commit e push nelas são livres.
-- Merge, push direto em `hml`/`main`, mudar a branch padrão ou criar, apagar ou forçar branches remotas: só com pedido explícito. No GitHub, o ruleset de `hml` e `main` exige PR com `CI ok` verde e bloqueia force push e remoção; o `pre-push` local recusa push direto antes de chegar lá.
+- **`hml`:** branch padrão e de trabalho. No local e na nuvem, commit e push vão direto nela, sem branch de trabalho nem PR. Cada push publica em hml pelo Coolify e roda o CI depois (decisão ci-por-parte), então rode os testes relevantes antes do push.
+- **Nuvem:** só para tarefa pontual, uma sessão por vez. A sessão começa numa branch criada pelo ambiente; o preparo troca para a `hml` quando ela está sem trabalho (`docs/harness.md`). Se não trocou, troque antes de editar (`git fetch origin hml && git switch hml`). Antes do push, traga a `hml` remota (`git pull --rebase`).
+- **`main`:** produção; só recebe a `hml` validada, por PR `hml` → `main` com o `CI ok` verde, quando o responsável pedir.
+- Merge na `main`, force push, mudar a branch padrão ou criar e apagar branches remotas: só com pedido explícito. O `pre-push` local recusa push direto na `main`, force push na `hml` e remoção das duas; o ruleset recomendado do GitHub está em `docs/harness.md`.
 
 ## Testes
 
@@ -80,7 +80,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 - **~25% integração:** `repository` contra bancos reais; `handler` com `httptest`.
 - **Contrato:** `forge test` para o `ProofRegistry`; o adaptador Go contra o EVM simulado do go-ethereum; `service` com fake da porta, incluindo "blockchain fora do ar".
 - **Mobile:** unitários JVM para regras, UI e dados; instrumentados só para Room, WorkManager e leitura de QR.
-- **~5% E2E:** fluxos críticos com Playwright (`pnpm e2e`, back-end no ar). Mexeu em `frontend/src`: rode `pnpm tela` (celular emulado, API simulada, fora do CI) antes do PR e diga o resultado.
+- **~5% E2E:** fluxos críticos com Playwright (`pnpm e2e`, back-end no ar). Mexeu em `frontend/src`: rode `pnpm tela` (celular emulado, API simulada, fora do CI) antes do push e diga o resultado.
 - Teste falhando se corrige ou se reporta. Remover ou desativar teste, CI ou checagem só com pedido explícito.
 
 ## Telas e design

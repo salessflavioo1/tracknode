@@ -4,7 +4,7 @@ O que vale na operação e não está no `AGENTS.md` (regras), no `docs/runbook.
 
 ## 1. Coolify e infraestrutura
 
-- O Coolify publica sozinho a cada push: na branch `hml` para o ambiente hml e na `main` para prod (`docs/runbook.md`). Portanto **entrar na `hml` já é publicar**.
+- O Coolify publica sozinho a cada push: na branch `hml` para o ambiente hml e na `main` para prod (`docs/runbook.md`). Portanto **cada push na `hml` já é publicar**: o trabalho vai direto nela (`AGENTS.md`, "Fluxo de branches") e o CI roda depois do deploy.
 - Nunca copiar URL, IP ou token do Coolify para arquivos versionados, documentação, mensagem de commit ou descrição de PR; no MCP local, URL e token vêm de `${COOLIFY_MCP_URL}` e `${COOLIFY_TOKEN}`. Uso do MCP e das APIs de infraestrutura: `AGENTS.md` ("Segurança e segredos").
 - Histórico: o commit `23465ad` (2026-12-09) versionou o IP do servidor no `.mcp.json`. O token nunca esteve no histórico e foi revogado por precaução; o IP continua no histórico do Git. Por isso o `.gitleaks.toml` tem regra para IPv4 público e para o token do Coolify, e o `.gitleaksignore` lista só achados revisados.
 - Cadeia de proxies em produção: Traefik do Coolify → nginx (web) → api. O nginx repassa `X-Forwarded-For` com `$proxy_add_x_forwarded_for` e `TRUSTED_PROXIES` deve cobrir as redes internas; senão todo cliente cai no mesmo balde do limite de taxa.
