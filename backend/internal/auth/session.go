@@ -15,11 +15,28 @@ import (
 
 // Login confere as credenciais e abre uma sessão nova (uma família de refresh tokens).
 func (s *Service) Login(ctx context.Context, email, password string) (Session, error) {
-	u, err := s.Authenticate(ctx, email, password)
+	u, err := s.Authenticate(ctx, email, password) // fora da transação: o bcrypt é lento
 	if err != nil {
 		return Session{}, err
 	}
-	sess, err := s.issue(ctx, u, uuid.NewString())
+	// A sessão só abre se a senha conferida ainda é a do banco, com o usuário travado: uma troca de
+	// senha ou desativação confirmada depois do bcrypt derruba este login, como derruba as sessões
+	// que já existiam (UpdateUser revoga com o usuário travado).
+	var sess Session
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		cur, err := s.repo.FindByIDForUpdate(ctx, u.ID)
+		if errors.Is(err, ErrNotFound) {
+			return ErrInvalidCredentials
+		}
+		if err != nil {
+			return fmt.Errorf("travar usuário do login: %w", err)
+		}
+		if !cur.Active || cur.PasswordHash != u.PasswordHash {
+			return ErrInvalidCredentials
+		}
+		sess, err = s.issue(ctx, cur, uuid.NewString())
+		return err
+	})
 	if err != nil {
 		return Session{}, err
 	}
@@ -51,6 +68,21 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 		if err != nil {
 			return fmt.Errorf("buscar refresh token: %w", err)
 		}
+		// Trava o usuário antes de qualquer token, na mesma ordem de UpdateUser (usuário, depois os
+		// tokens dele): sem isso, o MySQL/MariaDB fecha um ciclo (o refresh trava o token e pede o
+		// usuário pela chave estrangeira; o PATCH trava o usuário e pede os tokens) e, no PostgreSQL,
+		// o token novo confirmado durante a revogação escapa dela. Releitura do token depois da trava:
+		// uma revogação confirmada enquanto esperávamos já aparece (READ COMMITTED).
+		u, err := s.repo.FindByIDForUpdate(ctx, rt.UserID)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("travar usuário da sessão: %w", err)
+		}
+		if rt, err = s.sessions.FindRefreshByHash(ctx, hash); err != nil {
+			return fmt.Errorf("reler refresh token: %w", err)
+		}
 		now := s.now()
 		if rt.RevokedAt != nil || !now.Before(rt.ExpiresAt) {
 			return nil
@@ -64,13 +96,6 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 				return fmt.Errorf("revogar família por reuso: %w", err)
 			}
 			return nil
-		}
-		u, err := s.repo.FindByID(ctx, rt.UserID)
-		if errors.Is(err, ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("buscar usuário da sessão: %w", err)
 		}
 		if !u.Active {
 			if err := s.sessions.RevokeFamily(ctx, rt.FamilyID, now); err != nil {
