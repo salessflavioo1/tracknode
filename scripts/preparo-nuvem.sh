@@ -2,7 +2,7 @@
 # Preparo de sessões do Claude Code na nuvem (docs/harness.md). Fora da nuvem não faz nada.
 # Chamado pelo SessionStart a cada início ou retomada:
 #   - na hora: hooks do git e PATH/espelho de imagens da sessão (CLAUDE_ENV_FILE);
-#   - em segundo plano: dockerd (bancos de teste) e gitleaks (pre-commit).
+#   - em segundo plano: dockerd (bancos de teste), gitleaks (pre-commit) e o Chromium do MCP do Playwright.
 # Cada passo confere se já está pronto; falha vira aviso no log; o script nunca falha a sessão.
 # Node e pnpm vêm da imagem (o pnpm troca sozinho para a versão do packageManager). forge/solc não são
 # instalados: para mexer em contracts/ na nuvem, veja docs/harness.md.
@@ -62,6 +62,22 @@ gitleaks_certo() {
   GOBIN="$BIN" go install "github.com/zricethezav/gitleaks/v8@v$v" >/dev/null 2>&1 || { echo "go install gitleaks v$v falhou"; return 1; }
 }
 
+# Chromium sem janela para o MCP do Playwright (.mcp.json usa este caminho na nuvem). Vem do pacote npm
+# @sparticuz/chromium, em versão fixa: a rede da nuvem recusa os sites de download do Playwright e do Chrome.
+CHROMIUM_NPM="158.0.1"
+navegador_playwright() {
+  local dir="$DADOS/navegador"
+  [ -x "$dir/chromium" ] && return 0
+  command -v npm >/dev/null 2>&1 || { echo "sem npm para baixar o Chromium"; return 1; }
+  mkdir -p "$dir/pacote" || return 1
+  npm install --prefix "$dir/pacote" --no-audit --no-fund "@sparticuz/chromium@$CHROMIUM_NPM" >/dev/null 2>&1 ||
+    { echo "npm install @sparticuz/chromium@$CHROMIUM_NPM falhou"; return 1; }
+  # O pacote extrai o binário, as fontes e o SwiftShader em os.tmpdir(): TMPDIR o leva para $dir.
+  (cd "$dir/pacote" && TMPDIR="$dir" node --input-type=module -e "await (await import('@sparticuz/chromium')).default.executablePath()") \
+    >/dev/null 2>&1 || { echo "extrair o Chromium falhou"; return 1; }
+  [ -x "$dir/chromium" ] || { echo "Chromium não ficou em $dir"; return 1; }
+}
+
 # Carregado com `source` (testes): só define as funções.
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0
 
@@ -74,6 +90,7 @@ demorado() {
   echo "== preparo $(date -u +%FT%TZ)"
   passo docker docker_ligado
   passo gitleaks gitleaks_certo
+  passo navegador navegador_playwright
   if [ ${#falhas[@]} -eq 0 ]; then echo pronto > "$DADOS/estado"; else echo "avisos: ${falhas[*]}" > "$DADOS/estado"; fi
   echo "== $(cat "$DADOS/estado")"
 }

@@ -2,8 +2,8 @@
   "mcpServers": {
     "playwright": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@playwright/mcp@0.0.88"]
+      "command": "node",
+      "args": ["-e", "const p=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');const a=['-y','@playwright/mcp@0.0.88'];if(process.env.CLAUDE_CODE_REMOTE==='true')a.push('--headless','--browser','chromium','--no-sandbox','--isolated','--executable-path',p.join(process.env.XDG_DATA_HOME||p.join(os.homedir(),'.local','share'),'tracknode-preparo','navegador','chromium'));const c=spawn('npx',a,{stdio:'inherit',shell:process.platform==='win32'});for(const s of ['SIGINT','SIGTERM'])process.on(s,()=>c.kill(s));c.on('exit',x=>process.exit(x??1))"]
     },
     "open-pencil": {
       "type": "stdio",

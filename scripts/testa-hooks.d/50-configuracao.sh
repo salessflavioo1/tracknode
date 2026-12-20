@@ -20,4 +20,12 @@ ok "settings.json aprova exatamente os servidores do .mcp.json" 'node -e "
 ok "pnpm tela tem config propria, com celular emulado e API simulada" '
   grep -q "\"tela\": \"playwright test -c playwright.tela.config.ts\"" "$RAIZ/frontend/package.json" &&
   grep -q "Pixel 7" "$RAIZ/frontend/playwright.tela.config.ts" && grep -q "page.route" "$RAIZ/frontend/tela/"*.spec.ts'
+# Lançador do Playwright no .mcp.json, com um npx falso que só mostra os argumentos.
+stub=$(mktemp -d); printf '#!/bin/sh\necho "$*"\n' > "$stub/npx"; chmod +x "$stub/npx"
+pw=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).mcpServers.playwright.args[1])' "$RAIZ/.mcp.json")
+local_args=$(PATH="$stub:$PATH" env -u CLAUDE_CODE_REMOTE node -e "$pw" </dev/null)
+nuvem_args=$(PATH="$stub:$PATH" CLAUDE_CODE_REMOTE=true XDG_DATA_HOME=/dados node -e "$pw" </dev/null)
+ok "playwright no local abre o navegador com janela, sem argumentos da nuvem" '[ "$local_args" = "-y @playwright/mcp@0.0.88" ]'
+ok "playwright na nuvem usa o Chromium do preparo, sem janela" 'case "$nuvem_args" in *--headless*"--executable-path /dados/tracknode-preparo/navegador/chromium"*) true;; *) false;; esac'
+rm -rf "$stub"
 exit "$falhas"
