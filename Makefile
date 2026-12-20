@@ -1,4 +1,17 @@
-.PHONY: contracts-test bindings backend-test db-up db-down sqlc frontend-test mobile-test mobile-build test
+.PHONY: dev api contracts-test bindings backend-test db-up db-down sqlc frontend-test mobile-test mobile-build test
+
+# Ambiente local completo: PostgreSQL descartável (o mesmo dos testes, dados em memória: somem no
+# "make db-down"), API em :8080 com backend/.env e a página pública em http://localhost:5173.
+# Ctrl+C derruba a API e o Vite; o banco fica no ar até "make db-down".
+dev: db-up
+	@test -f backend/.env || { echo "Falta backend/.env: copie backend/.env.example e preencha AUTH_JWT_SECRET e ADMIN_*"; exit 1; }
+	cd frontend && pnpm install --frozen-lockfile
+	trap 'kill 0' INT TERM EXIT; $(MAKE) api & (cd frontend && pnpm dev) & wait
+
+# Só a API, com as variáveis de backend/.env (o Go não lê o arquivo sozinho).
+api:
+	@test -f backend/.env || { echo "Falta backend/.env: copie backend/.env.example"; exit 1; }
+	cd backend && set -a && . ./.env && set +a && go run ./cmd/api
 
 contracts-test:
 	cd contracts && forge test
