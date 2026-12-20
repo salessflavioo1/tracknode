@@ -8,6 +8,7 @@ import com.tracknode.app.domain.TimelineEvent
 import com.tracknode.app.domain.User
 import com.tracknode.app.domain.VerificationReport
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -69,7 +70,7 @@ class TrackNodeApi(
      * Lista paginada por cursor (ADR 0023): segue `X-Next-Cursor` até a última página, em páginas de [PAGE_LIMIT].
      * Para em [MAX_PAGES] para um servidor com defeito (cursor que não avança) não prender o app num laço.
      */
-    private suspend fun <T> getAllPages(segments: List<String>, query: Map<String, String>, item: DeserializationStrategy<T>): ApiResult<List<T>> {
+    private suspend fun <T> getAllPages(segments: List<String>, query: Map<String, String>, item: KSerializer<T>): ApiResult<List<T>> {
         val all = mutableListOf<T>()
         var cursor: String? = null
         repeat(MAX_PAGES) {
