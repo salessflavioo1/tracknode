@@ -21,7 +21,7 @@ class TrackNodeApi(
     suspend fun me(): ApiResult<User> = get(seg("auth", "me"), serializer = UserDto.serializer()).map { it.toDomain() }
 
     suspend fun listProducts(lot: String? = null): ApiResult<List<Product>> =
-        get(seg("products"), lot?.let { mapOf("lot" to it) }.orEmpty(), ListSerializer(ProductDto.serializer())).map { l -> l.map { it.toDomain() } }
+        getAllPages(seg("products"), lot?.let { mapOf("lot" to it) }.orEmpty(), ProductDto.serializer()).map { l -> l.map { it.toDomain() } }
 
     suspend fun getProduct(id: String): ApiResult<Product> = get(seg("products", id), serializer = ProductDto.serializer()).map { it.toDomain() }
 
@@ -32,7 +32,7 @@ class TrackNodeApi(
         send("POST", seg("products"), json.encodeToString(CreateProductRequest.serializer(), req), ProductDto.serializer()).map { it.toDomain() }
 
     suspend fun listEvents(productId: String): ApiResult<List<TimelineEvent>> =
-        get(seg("products", productId, "events"), serializer = ListSerializer(EventDto.serializer())).map { l -> l.map { it.toDomain() } }
+        getAllPages(seg("products", productId, "events"), emptyMap(), EventDto.serializer()).map { l -> l.map { it.toDomain() } }
 
     suspend fun createEvent(productId: String, req: CreateEventRequest): ApiResult<TimelineEvent> =
         send("POST", seg("products", productId, "events"), json.encodeToString(CreateEventRequest.serializer(), req), EventDto.serializer()).map { it.toDomain() }
@@ -65,13 +65,46 @@ class TrackNodeApi(
     private suspend fun <T> send(method: String, segments: List<String>, body: String, serializer: DeserializationStrategy<T>): ApiResult<T> =
         authed(method, segments, emptyMap(), body, serializer)
 
+    /**
+     * Lista paginada por cursor (ADR 0023): segue `X-Next-Cursor` até a última página, em páginas de [PAGE_LIMIT].
+     * Para em [MAX_PAGES] para um servidor com defeito (cursor que não avança) não prender o app num laço.
+     */
+    private suspend fun <T> getAllPages(segments: List<String>, query: Map<String, String>, item: DeserializationStrategy<T>): ApiResult<List<T>> {
+        val all = mutableListOf<T>()
+        var cursor: String? = null
+        repeat(MAX_PAGES) {
+            val q = query + ("limit" to PAGE_LIMIT.toString()) + (cursor?.let { mapOf("cursor" to it) }.orEmpty())
+            val reply = when (val r = authedReply("GET", segments, q, null)) {
+                is ApiResult.Failure -> return r
+                is ApiResult.Ok -> r.value
+            }
+            when (val page = reply.decode(json, ListSerializer(item))) {
+                is ApiResult.Failure -> return page
+                is ApiResult.Ok -> all += page.value
+            }
+            cursor = reply.nextCursor?.takeIf { reply.status in 200..299 } ?: return ApiResult.Ok(all)
+        }
+        return ApiResult.Ok(all)
+    }
+
     private suspend fun <T> authed(
         method: String,
         segments: List<String>,
         query: Map<String, String>,
         body: String?,
         serializer: DeserializationStrategy<T>,
-    ): ApiResult<T> {
+    ): ApiResult<T> = when (val r = authedReply(method, segments, query, body)) {
+        is ApiResult.Failure -> r
+        is ApiResult.Ok -> r.value.decode(json, serializer)
+    }
+
+    /** Envia com o token e renova uma vez em caso de 401. Devolve a resposta crua (status, corpo e cursor). */
+    private suspend fun authedReply(
+        method: String,
+        segments: List<String>,
+        query: Map<String, String>,
+        body: String?,
+    ): ApiResult<HttpReply> {
         val token = sessions.accessToken() ?: return ApiResult.Failure(ApiError.SessionExpired)
         var reply = try {
             http.send(method, segments, query, body, token)
@@ -93,6 +126,11 @@ class TrackNodeApi(
                 }
             }
         }
-        return reply.decode(json, serializer)
+        return ApiResult.Ok(reply)
+    }
+
+    private companion object {
+        const val PAGE_LIMIT = 500 // o máximo que o servidor aceita
+        const val MAX_PAGES = 200 // 100 mil itens
     }
 }
