@@ -29,9 +29,13 @@ O `.mcp.json` é versionado (Playwright, Open-Pencil e o knowledge-graph das dec
 
 | Servidor | O que precisa na sua máquina | Na nuvem |
 |---|---|---|
-| `playwright` | Node 20+ e um navegador instalado; abre uma janela visível (`--browser` nos `args` escolhe chrome, msedge, firefox ou webkit). Versão fixa no `.mcp.json`, para não consultar o npm a cada partida. | Sem Chrome; use `pnpm tela`/`pnpm e2e`. |
-| `knowledge-graph` | Node 24 (o do `mise.toml`). Um lançador em Node aponta o `@modelcontextprotocol/server-memory` para o `docs/knowledge-graph.jsonl` do clone aberto (pelo `CLAUDE_PROJECT_DIR`): o servidor resolve caminho relativo na pasta dele, não na do projeto. Cada mudança no grafo aparece no `git diff`. | Funciona igual, se a imagem tiver Node 24 (não conferido); sem o MCP, o arquivo se lê com `grep`. |
-| `open-pencil` | Node e o app OpenPencil aberto com um documento carregado: o servidor só conversa com o app. `@latest` acompanha as atualizações do app. | Não funciona (não há o app). |
+| `playwright` | Node 20+ e um navegador instalado; abre uma janela visível (`--browser` nos `args` escolhe chrome, msedge, firefox ou webkit). Versão fixa no `.mcp.json`, para não consultar o npm a cada partida. | Não abre página: sem navegador, e a rede do ambiente bloqueia o download. Capturas e `pnpm tela` só no local. |
+| `knowledge-graph` | Node 24 (o do `mise.toml`). Um lançador em Node aponta o `@modelcontextprotocol/server-memory` para o `docs/knowledge-graph.jsonl` do clone aberto (pelo `CLAUDE_PROJECT_DIR`): o servidor resolve caminho relativo na pasta dele, não na do projeto. Cada mudança no grafo aparece no `git diff`. | Funciona igual (testado em 2026-12-20 com Node 22: lê e grava o grafo). Sem o MCP, o arquivo se lê com `grep`. |
+| `open-pencil` | Node e o app OpenPencil aberto com um documento carregado: o servidor só conversa com o app. `@latest` acompanha as atualizações do app. | Não funciona (não há o app): veja "Telas na nuvem". |
+
+Saídas do Playwright sem nome vão para `.playwright-mcp/` (padrão do pacote) e capturas de tela para `artifacts/screenshots/` (`AGENTS.md`); as duas pastas ficam fora do Git.
+
+**Telas na nuvem.** Sessão na nuvem é para trabalho pontual e não tem o app do Open-Pencil nem navegador. Antes de codificar tela nova ou mudada (`AGENTS.md`, "Telas e design"), ela publica um mockup em HTML como página privada do Claude, com os tokens de `frontend/src/shared/styles/tokens.css` e sem dado real, manda o link e só codifica depois do "aprovado". O mockup não entra no repositório. No local, o desenho continua no Open-Pencil.
 
 O Coolify continua só local, porque leva URL e token. Uma vez por máquina, na raiz do clone, com `COOLIFY_MCP_URL` e `COOLIFY_TOKEN` no ambiente (as aspas simples guardam os nomes, não os valores):
 
