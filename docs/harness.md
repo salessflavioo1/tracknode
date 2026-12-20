@@ -14,7 +14,7 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 | PreToolUse | `.claude/hooks/aviso-pr.sh` | Só na abertura de PR, só avisa: `[REVISAO DE ARQUITETURA]` se o PR leva migration, query ou `repository_*.go`, `cmd/api`, `proof`, `auth` ou `contracts/src`; `[TESTE DE TELA]` se leva `frontend/src`. Bash comum sai sem abrir `node`. |
 | pre-commit | `scripts/hooks/pre-commit` | Gitleaks no que está staged, com o `.gitleaks.toml`. |
 | pre-push | `scripts/hooks/pre-push` | Recusa push direto (ou remoção) de `hml` e `main`. |
-| Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd` e instala o gitleaks (`go install`, versão do `mise.toml`) em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
+| Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd`, instala o gitleaks (`go install`, versão do `mise.toml`) e o Chromium do MCP do Playwright em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
 | CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (decisão ci-por-parte). `cache.yml` grava na `hml` os caches de Go e Gradle. Sem gatilho em outras branches (limite de minutos do plano gratuito); E2E e emulador ficam fora do Actions. |
 | Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `.mcp.json`, `scripts/`, `docs/knowledge-graph.jsonl` ou o config do `pnpm tela`. |
 
@@ -29,13 +29,13 @@ O `.mcp.json` é versionado (Playwright, Open-Pencil e o knowledge-graph das dec
 
 | Servidor | O que precisa na sua máquina | Na nuvem |
 |---|---|---|
-| `playwright` | Node 20+ e um navegador instalado; abre uma janela visível (`--browser` nos `args` escolhe chrome, msedge, firefox ou webkit). Versão fixa no `.mcp.json`, para não consultar o npm a cada partida. | Não abre página: sem navegador, e a rede do ambiente bloqueia o download. Capturas e `pnpm tela` só no local. |
+| `playwright` | Node 20+ e um navegador instalado; abre uma janela visível (padrão: Google Chrome; outro navegador, com `--browser` no lançador). Versão fixa no `.mcp.json`, para não consultar o npm a cada partida. | Sem janela, com o Chromium que o preparo baixa do npm (`@sparticuz/chromium`, versão fixa no script; a rede recusa os downloads do Playwright e do Chrome). O lançador do `.mcp.json` só acrescenta isso com `CLAUDE_CODE_REMOTE=true`. Testado em 2026-12-20: abre página e tira captura. `pnpm tela` na nuvem não foi testado. |
 | `knowledge-graph` | Node 24 (o do `mise.toml`). Um lançador em Node aponta o `@modelcontextprotocol/server-memory` para o `docs/knowledge-graph.jsonl` do clone aberto (pelo `CLAUDE_PROJECT_DIR`): o servidor resolve caminho relativo na pasta dele, não na do projeto. Cada mudança no grafo aparece no `git diff`. | Funciona igual (testado em 2026-12-20 com Node 22: lê e grava o grafo). Sem o MCP, o arquivo se lê com `grep`. |
 | `open-pencil` | Node e o app OpenPencil aberto com um documento carregado: o servidor só conversa com o app. `@latest` acompanha as atualizações do app. | Não funciona (não há o app): veja "Telas na nuvem". |
 
 Saídas do Playwright sem nome vão para `.playwright-mcp/` (padrão do pacote) e capturas de tela para `artifacts/screenshots/` (`AGENTS.md`); as duas pastas ficam fora do Git.
 
-**Telas na nuvem.** Sessão na nuvem é para trabalho pontual e não tem o app do Open-Pencil nem navegador. Antes de codificar tela nova ou mudada (`AGENTS.md`, "Telas e design"), ela publica um mockup em HTML como página privada do Claude, com os tokens de `frontend/src/shared/styles/tokens.css` e sem dado real, manda o link e só codifica depois do "aprovado". O mockup não entra no repositório. No local, o desenho continua no Open-Pencil.
+**Telas na nuvem.** Sessão na nuvem é para trabalho pontual e não tem o app do Open-Pencil. Antes de codificar tela nova ou mudada (`AGENTS.md`, "Telas e design"), ela publica um mockup em HTML como página privada do Claude, com os tokens de `frontend/src/shared/styles/tokens.css` e sem dado real, manda o link e só codifica depois do "aprovado". O mockup não entra no repositório. No local, o desenho continua no Open-Pencil.
 
 O Coolify continua só local, porque leva URL e token. Uma vez por máquina, na raiz do clone, com `COOLIFY_MCP_URL` e `COOLIFY_TOKEN` no ambiente (as aspas simples guardam os nomes, não os valores):
 

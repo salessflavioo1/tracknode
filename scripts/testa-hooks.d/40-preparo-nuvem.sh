@@ -37,5 +37,15 @@ fn_pn 'mkdir -p "$DADOS"; exec 9>"$DADOS/lock"; flock -n 9 && docker_ligado' >/d
 flock -n "$tmp/home/dados/tracknode-preparo/lock" true; rc=$?
 [ -s "$tmp/dockerd.pid" ] && kill "$(cat "$tmp/dockerd.pid")" 2>/dev/null
 pn "dockerd nao segura a trava" '[ "$rc" = 0 ]'
+# Chromium do Playwright: com o binário já extraído, não chama o npm de novo.
+mkdir -p "$tmp/home/dados/tracknode-preparo/navegador"
+printf '#!/bin/sh\n' > "$tmp/home/dados/tracknode-preparo/navegador/chromium"; chmod +x "$tmp/home/dados/tracknode-preparo/navegador/chromium"
+printf '#!/bin/sh\ntouch "%s/npm-chamado"\n' "$tmp" > "$tmp/stub/npm"; chmod +x "$tmp/stub/npm"
+fn_pn 'navegador_playwright' >/dev/null; rc=$?
+pn "chromium ja extraido nao baixa de novo" '[ "$rc" = 0 ] && [ ! -e "$tmp/npm-chamado" ]'
+rm "$tmp/home/dados/tracknode-preparo/navegador/chromium"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/stub/npm"
+saida=$(fn_pn 'navegador_playwright'); rc=$?
+pn "falha do npm vira aviso com a versao fixa" '[ "$rc" != 0 ] && printf "%s" "$saida" | grep -q "npm install @sparticuz/chromium@[0-9]"'
 rm -rf "$tmp"
 exit "$falhas"
