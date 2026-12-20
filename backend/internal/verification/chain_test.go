@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// ADR 0022: cada evento é conferido com o produto atual e com o hash do evento que hoje vem antes dele na linha
+// decisão prova-v2-encadeada: cada evento é conferido com o produto atual e com o hash do evento que hoje vem antes dele na linha
 // do tempo (a lista vem do mais recente para o mais antigo). Um evento apagado do meio muda o elo do seguinte.
 func TestVerifyPassaOProdutoEOEloAnterior(t *testing.T) {
 	evs := []EventInfo{

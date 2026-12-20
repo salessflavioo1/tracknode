@@ -99,7 +99,7 @@ func TestRequireActiveAdminConfereNoBanco(t *testing.T) {
 	}
 }
 
-// ADR 0027: gravar produto ou evento também vale pelo perfil do banco, não pelo do token.
+// decisão perfil-conferido-no-banco: gravar produto ou evento também vale pelo perfil do banco, não pelo do token.
 func TestRequireActiveWriteConfereNoBanco(t *testing.T) {
 	f := newSessFixture(t)
 	op := f.user // OPERATOR no banco

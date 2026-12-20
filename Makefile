@@ -23,7 +23,7 @@ bindings:
 	python3 -c "import json;j=json.load(open('contracts/out/ProofRegistry.sol/ProofRegistry.json'));open('contracts/out/ProofRegistry.abi.json','w').write(json.dumps(j['abi']));open('contracts/out/ProofRegistry.bin','w').write(j['bytecode']['object'])"
 	abigen --abi contracts/out/ProofRegistry.abi.json --bin contracts/out/ProofRegistry.bin --pkg proofregistry --type ProofRegistry --out backend/internal/platform/ethereum/proofregistry/proofregistry.go
 
-# Testes de integração: só PostgreSQL por padrão (ADR 0013). TEST_DB_TODOS=1 (no ambiente ou
+# Testes de integração: só PostgreSQL por padrão (decisão testes-so-postgresql). TEST_DB_TODOS=1 (no ambiente ou
 # "make db-up backend-test TEST_DB_TODOS=1") inclui MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
 export TEST_DB_TODOS
 PERFIL_DB = $(if $(filter 1,$(TEST_DB_TODOS)),--profile todos,)
@@ -39,7 +39,7 @@ db-up:
 db-down:
 	docker compose -f docker-compose.test.yml --profile todos down -v
 
-# Gera o código do sqlc e deriva cada repository_mysql.go do repository_pg.go (ADR 0008).
+# Gera o código do sqlc e deriva cada repository_mysql.go do repository_pg.go (decisão repositories-mysql-derivados).
 sqlc:
 	cd backend && sqlc generate && bash scripts/derive-mysql-repos.sh
 

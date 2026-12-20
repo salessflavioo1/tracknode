@@ -14,7 +14,7 @@ func TestBindingBateComOContratoFixadoNoForge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// registerLinked e successorOf: registro encadeado (ADR 0028). As quatro primeiras não mudam.
+	// registerLinked e successorOf: registro encadeado (decisão sucessora-no-proofregistry). As quatro primeiras não mudam.
 	selectors := map[string]string{"register": "e1fa8e84", "exists": "38a699a4", "registeredAt": "3dd8a007", "owner": "8da5cb5b",
 		"registerLinked": "048fa5a0", "successorOf": "aaa8ab21"}
 	if len(abi.Methods) != len(selectors) {

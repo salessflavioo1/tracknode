@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { defineConfig, devices } from '@playwright/test'
 
-// Teste de tela leve (ADR 0020): página pública de verificação num celular emulado, com a API
+// Teste de tela leve (AGENTS.md, Testes): página pública de verificação num celular emulado, com a API
 // simulada no navegador (page.route). Não precisa de back-end nem de banco e não roda no CI.
 // A sessão roda antes do PR quando mexe em tela: pnpm tela (na pasta frontend/).
 //

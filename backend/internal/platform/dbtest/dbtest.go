@@ -1,5 +1,5 @@
 // Package dbtest cria um banco isolado por teste em cada SGBD alvo. Por padrão o alvo é só o
-// PostgreSQL, o banco da hml e da produção (ADR 0013); TEST_DB_TODOS=1 inclui MySQL 8.0, MySQL 8.4
+// PostgreSQL, o banco da hml e da produção (decisão testes-so-postgresql); TEST_DB_TODOS=1 inclui MySQL 8.0, MySQL 8.4
 // e MariaDB 11.8. Os endereços vêm de variáveis de ambiente (padrões = docker-compose.test.yml,
 // "make db-up"); um alvo inalcançável é pulado com t.Skip, nunca simulado. No CI (CI=true), o
 // alvo inalcançável falha o teste: um banco que não subiu não pode passar como verde.

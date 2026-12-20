@@ -94,7 +94,7 @@ func loadConfig(getenv func(string) string) (Config, error) {
 		if c.ContractAddress == "" || c.PrivateKeyHex == "" {
 			return Config{}, errors.New("ETH_RPC_URL exige ETH_CONTRACT_ADDRESS e ETH_PRIVATE_KEY")
 		}
-		// Sem padrão de propósito: a rede decide onde a carteira gasta gás (ADR 0004: 11155111 Sepolia, 1 mainnet).
+		// Sem padrão de propósito: a rede decide onde a carteira gasta gás (decisão redes-ethereum-por-ambiente: 11155111 Sepolia, 1 mainnet).
 		raw := getenv("ETH_CHAIN_ID")
 		if raw == "" {
 			return Config{}, errors.New("ETH_RPC_URL exige ETH_CHAIN_ID explícito (ex.: 11155111 para Sepolia, 1 para mainnet)")

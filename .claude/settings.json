@@ -29,10 +29,11 @@
       "Bash(make db-up:*)",
       "Bash(make db-down:*)",
       "mcp__open-pencil__*",
-      "mcp__playwright__*"
+      "mcp__playwright__*",
+      "mcp__knowledge-graph__*"
     ]
   },
-  "enabledMcpjsonServers": ["playwright", "open-pencil"],
+  "enabledMcpjsonServers": ["playwright", "open-pencil", "knowledge-graph"],
   "enabledPlugins": {
     "engineering@synced": false,
     "productivity@synced": false

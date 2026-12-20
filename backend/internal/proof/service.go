@@ -28,7 +28,7 @@ type Repository interface {
 // go-ethereum implementa isto; o service nunca conhece Ethereum.
 type ChainRegistry interface {
 	// Register grava h e, se prev não é zero e o contrato tem o registro encadeado, marca prev como tendo
-	// sucessora (ADR 0028). Num contrato sem ele, só grava h.
+	// sucessora (decisão sucessora-no-proofregistry). Num contrato sem ele, só grava h.
 	Register(ctx context.Context, h Hash, prev Hash) (txHash string, err error)
 	// SuccessorsOf devolve as sucessoras anotadas para h (a primeira prova registrada que apontou para h como a
 	// anterior), uma por contrato com registro encadeado que tiver alguma; vazio = nenhuma. Sem contrato com
@@ -50,7 +50,7 @@ type ChainInfo struct {
 }
 
 // Timeline diz, pela linha do tempo atual do banco, o hash da prova do evento anterior ao informado (vazio se ele é
-// o primeiro ou se o anterior não tem prova legível). O reenvio só anota on-chain o elo que ela confirma (ADR 0028):
+// o primeiro ou se o anterior não tem prova legível). O reenvio só anota on-chain o elo que ela confirma (decisão sucessora-no-proofregistry):
 // um prev_hash trocado no banco marcaria para sempre a prova de outro evento, talvez de outro produto.
 type Timeline interface {
 	PrevProofHash(ctx context.Context, eventID string) (string, error)
@@ -109,7 +109,7 @@ func (s *Service) Record(ctx context.Context, e EventData) (Proof, error) {
 	}
 	p := Proof{EventID: e.EventID, Hash: h, CanonicalVersion: currentCanonical, CreatedAt: s.now()}
 	if e.PrevHash != "" {
-		// A canonização já validou o formato; guardado para o registro on-chain marcar a anterior (ADR 0028).
+		// A canonização já validou o formato; guardado para o registro on-chain marcar a anterior (decisão sucessora-no-proofregistry).
 		if p.PrevHash, err = ParseHash(e.PrevHash); err != nil {
 			return Proof{}, fmt.Errorf("%w: hash do evento anterior: %v", ErrInvalidEvent, err)
 		}
@@ -207,7 +207,7 @@ func retryBackoff(attempts int) time.Duration {
 }
 
 // CheckSuccessor consulta na blockchain qual prova registrada aponta para a prova deste evento como a anterior
-// (ADR 0028). Quem verifica compara com o evento seguinte da linha do tempo (nenhum, no mais recente). Sem blockchain, sem prova legível ou sem contrato com registro encadeado, não há o que dizer: SuccessorCheck vazio.
+// (decisão sucessora-no-proofregistry). Quem verifica compara com o evento seguinte da linha do tempo (nenhum, no mais recente). Sem blockchain, sem prova legível ou sem contrato com registro encadeado, não há o que dizer: SuccessorCheck vazio.
 // Rede fora ou lenta: Unavailable, nunca um veredito.
 func (s *Service) CheckSuccessor(ctx context.Context, eventID string) (SuccessorCheck, error) {
 	if s.chain == nil {

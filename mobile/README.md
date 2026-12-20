@@ -17,7 +17,7 @@ A URL da API de debug vem de `gradle.properties` (`tracknode.apiBaseUrl.debug`);
 Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale com `./gradlew :app:installDebug -Ptracknode.apiBaseUrl.debug=http://localhost:8080/`. Use `localhost`: HTTP puro com `127.0.0.1` é bloqueado pela configuração de rede do app.
 
 ## Como funciona
-- **Sessão:** access token curto + refresh de uso único (ADR 0003), guardados cifrados (AES-GCM com chave do Android Keystore). Erro de rede nunca desloga; só a recusa do refresh encerra a sessão.
+- **Sessão:** access token curto + refresh de uso único (decisão sessao-jwt-e-refresh), guardados cifrados (AES-GCM com chave do Android Keystore). Erro de rede nunca desloga; só a recusa do refresh encerra a sessão.
 - **Offline:** leituras vêm do Room. Evento criado sem rede entra na fila com o `clientEventId` gerado no aparelho e o WorkManager envia quando houver conexão; reenviar nunca duplica. Recusa do servidor (403, 422...) fica visível como "não enviado".
 - **Selo:** o texto diz o resultado (Íntegro, Prova pendente, Adulterado); a cor só reforça.
 - **QR:** `https://<host>/v/<uuid>` abre o produto (App Link); EAN-13 e SKU viram busca por SKU.

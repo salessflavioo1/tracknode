@@ -271,7 +271,7 @@ func (c client) listUsers(token string) map[string]string {
 
 func toStr(v any) string { b, _ := json.Marshal(v); return string(b) }
 
-// ADR 0027: um OPERATOR rebaixado a AUDITOR ou desativado não grava produto nem evento com o token
+// decisão perfil-conferido-no-banco: um OPERATOR rebaixado a AUDITOR ou desativado não grava produto nem evento com o token
 // antigo; ler continua valendo enquanto o token durar.
 func TestOperadorRebaixadoOuDesativadoNaoGravaComTokenAntigo(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {

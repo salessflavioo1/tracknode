@@ -8,7 +8,7 @@ Rastreabilidade e antifalsificação. Cada evento logístico de um produto gera 
 | `frontend/` | Página pública de verificação `/v/{id}` (React, Vite, TanStack Query) |
 | `mobile/` | App Android de operação (Kotlin, Compose, fila offline) |
 | `contracts/` | Contrato `ProofRegistry` (Solidity, Foundry) |
-| `docs/` | Arquitetura, API, operação, runbook e decisões (ADRs) |
+| `docs/` | Arquitetura, API, operação, runbook e decisões (knowledge-graph) |
 
 ## Subir localmente
 
@@ -49,5 +49,5 @@ make mobile-test    # testes JVM do app
 - `docs/arquitetura.md`: módulos, portas e regras de cada um.
 - `docs/api.md`: contrato HTTP, paginação, forma canônica da prova e limites de abuso.
 - `docs/regras-operacionais.md` e `docs/runbook.md`: migrations, deploy, rollback, backup.
-- `docs/adr/indice.md`: decisões e o estado de cada uma.
+- `docs/knowledge-graph.jsonl`: decisões e o estado de cada uma (MCP `knowledge-graph`).
 - `AGENTS.md`: regras para quem contribui, gente ou agente.

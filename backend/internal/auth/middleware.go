@@ -38,13 +38,13 @@ func (s *Service) Authenticated() httpx.Middleware {
 
 // RequireActiveWrite deixa passar só quem pode escrever (ADMIN e OPERATOR) agora, conferido no banco
 // a cada pedido: um usuário desativado ou rebaixado a AUDITOR não grava produto nem evento com o token
-// antigo (ADR 0027). Use depois de Authenticated.
+// antigo (decisão perfil-conferido-no-banco). Use depois de Authenticated.
 func (s *Service) RequireActiveWrite() httpx.Middleware {
 	return s.requireCurrentRole(func(r Role) bool { return r.CanWrite() })
 }
 
 // RequireActiveAdmin deixa passar só quem é ADMIN ativo agora, conferido no banco a cada pedido: um
-// ADMIN desativado ou rebaixado não gere usuários com o token antigo (ADR 0027). Use depois de
+// ADMIN desativado ou rebaixado não gere usuários com o token antigo (decisão perfil-conferido-no-banco). Use depois de
 // Authenticated.
 func (s *Service) RequireActiveAdmin() httpx.Middleware {
 	return s.requireCurrentRole(func(r Role) bool { return r == RoleAdmin })

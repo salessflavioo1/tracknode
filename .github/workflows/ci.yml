@@ -1,6 +1,6 @@
 name: CI
 
-# Só em PR para a hml ou a main (limite de minutos do plano gratuito; ADR 0009). O push na hml não
+# Só em PR para a hml ou a main (limite de minutos do plano gratuito; decisão ci-por-parte). O push na hml não
 # roda o CI: o PR já validou, e o Coolify publica a cada push sem esperar por ele. Não há proteção de
 # branch no plano gratuito: "CI ok" é o check a conferir antes do merge, por regra de conduta.
 # Os caches que os PRs leem são gravados na hml por cache.yml.
@@ -63,8 +63,8 @@ jobs:
           check frontend  '^frontend/'
           check contracts '^contracts/'
           check mobile    '^mobile/'
-          # Os testes do harness também conferem o índice de ADRs e o config do pnpm tela.
-          check harness   '^(\.claude/|\.mcp\.json$|scripts/|docs/adr/|frontend/(package\.json|playwright\.tela\.config\.ts|tela/))'
+          # Os testes do harness também conferem o knowledge-graph e o config do pnpm tela.
+          check harness   '^(\.claude/|\.mcp\.json$|scripts/|docs/knowledge-graph\.jsonl$|frontend/(package\.json|playwright\.tela\.config\.ts|tela/))'
 
   backend:
     name: Backend Go (PostgreSQL)
@@ -72,7 +72,7 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Só PostgreSQL, o banco da hml e da produção (ADR 0013). A variável do repositório
+    # Só PostgreSQL, o banco da hml e da produção (decisão testes-so-postgresql). A variável do repositório
     # TEST_DB_TODOS=1 (Settings → Variables) volta a testar também MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
     env:
       TEST_DB_TODOS: ${{ vars.TEST_DB_TODOS }}

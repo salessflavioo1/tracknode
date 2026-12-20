@@ -18,7 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// memChain imita o contrato com registro encadeado (ADR 0028); noLinks imita o contrato antigo, sem ele.
+// memChain imita o contrato com registro encadeado (decisão sucessora-no-proofregistry); noLinks imita o contrato antigo, sem ele.
 type memChain struct {
 	down    bool
 	noLinks bool
@@ -179,7 +179,7 @@ func TestFluxoCriarVerificarAdulterar(t *testing.T) {
 	})
 }
 
-// ADR 0022: a prova v2 cobre o cadastro do produto e liga cada evento ao anterior.
+// decisão prova-v2-encadeada: a prova v2 cobre o cadastro do produto e liga cada evento ao anterior.
 func TestFluxoProvaCobreProdutoEDetectaEventoApagado(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
@@ -238,9 +238,9 @@ func TestFluxoProvaCobreProdutoEDetectaEventoApagado(t *testing.T) {
 	})
 }
 
-// ADR 0028: o último evento apagado do banco (com a prova) deixa, on-chain, a marca de sucessora no evento que
+// decisão sucessora-no-proofregistry: o último evento apagado do banco (com a prova) deixa, on-chain, a marca de sucessora no evento que
 // sobrou no topo. Pelo mesmo caminho da página pública, o selo vira Adulterado. Com o contrato antigo (sem registro
-// encadeado), o limite da ADR 0022 continua: o selo fica Íntegro.
+// encadeado), o limite da decisão prova-v2-encadeada continua: o selo fica Íntegro.
 func TestFluxoUltimoEventoApagadoViraAdulterado(t *testing.T) {
 	for _, tc := range []struct {
 		nome    string
@@ -352,7 +352,7 @@ func TestFluxoEventosSimultaneosFormamCorrenteValida(t *testing.T) {
 }
 
 // Dois administradores que se rebaixam ao mesmo tempo: um passa, o outro é recusado, e sobra um ADMIN ativo.
-// Quem perde a corrida já não é ADMIN quando ganha a trava: recebe ErrForbidden (ADR 0027); ErrInvalid
+// Quem perde a corrida já não é ADMIN quando ganha a trava: recebe ErrForbidden (decisão perfil-conferido-no-banco); ErrInvalid
 // (último ADMIN) também é aceito, para o caso de a recusa vir da regra do último administrador.
 func TestFluxoRebaixamentosSimultaneosNuncaDeixamSemAdmin(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {

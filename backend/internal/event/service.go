@@ -87,7 +87,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 		if err != nil {
 			return fmt.Errorf("atualizar produto: %w", err)
 		}
-		// Corrente de provas (ADR 0022): com a linha do produto já travada, o último evento é estável até o commit.
+		// Corrente de provas (decisão prova-v2-encadeada): com a linha do produto já travada, o último evento é estável até o commit.
 		now := s.now()
 		prevHash := ""
 		prev, err := s.repo.LatestByProductForUpdate(ctx, in.ProductID)
@@ -176,7 +176,7 @@ func (s *Service) ListByProduct(ctx context.Context, productID string) ([]Event,
 }
 
 // PrevProofHash devolve, pela linha do tempo de agora, o hash da prova do evento imediatamente anterior ao [eventID]
-// no mesmo produto: vazio se ele é o primeiro ou se o anterior está sem prova legível (ADR 0028, conferência do elo
+// no mesmo produto: vazio se ele é o primeiro ou se o anterior está sem prova legível (decisão sucessora-no-proofregistry, conferência do elo
 // antes do registro on-chain). Evento inexistente (prova órfã, só com o banco mexido): vazio, para a prova ser
 // registrada sem elo em vez de travar o reenvio das demais.
 func (s *Service) PrevProofHash(ctx context.Context, eventID string) (string, error) {

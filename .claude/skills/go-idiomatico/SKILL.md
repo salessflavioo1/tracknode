@@ -14,7 +14,7 @@ Camadas, fronteiras e invariantes estão no `AGENTS.md`; o detalhe de cada módu
 - `context.Context` é o primeiro parâmetro de todo método de `service` e `repository`.
 
 ## Persistência
-- **Edite só o `repository_pg.go`.** O `repository_mysql.go` é derivado por `backend/scripts/derive-mysql-repos.sh` (ADR 0008); `make sqlc` roda o `sqlc generate` e o script. O SQL de cada dialeto fica em `db/queries/<dialeto>/`.
+- **Edite só o `repository_pg.go`.** O `repository_mysql.go` é derivado por `backend/scripts/derive-mysql-repos.sh` (decisão repositories-mysql-derivados); `make sqlc` roda o `sqlc generate` e o script. O SQL de cada dialeto fica em `db/queries/<dialeto>/`.
 - Tipos gerados pelo sqlc (`dbgen/pg`, `dbgen/mysql`) são convertidos para os tipos de `model.go` dentro do `repository`; nunca chegam ao `service` ou ao `handler`.
 - Transações: `platform/db.Manager.WithinTx(ctx, fn)` guarda a transação no `context` e os repositories pegam o executor com `Manager.Executor(ctx)`. O `service` só conhece a porta `WithinTx`; nunca `*sql.Tx`.
 - PostgreSQL: placeholders `$1`, `TIMESTAMPTZ`. MySQL/MariaDB: placeholders `?`, `DATETIME(6)`/`TIMESTAMP(6)` em UTC, `CHAR(36)` para UUID, tabela nova com `DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_bin`. Normalize no `service` o que precisa ser igual em todo banco (UUID e e-mail em minúsculas, texto aparado).

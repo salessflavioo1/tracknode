@@ -4,10 +4,6 @@
 *.woff binary
 *.woff2 binary
 
-# Índice de ADRs: dois PRs que acrescentam uma linha cada se juntam sem conflito (docs/harness.md).
-# Só neste arquivo: no union, uma linha mudada pelos dois lados fica duplicada, sem aviso.
-docs/adr/indice.md merge=union
-
 # Estatística de linguagens do GitHub: só conta o que é código do projeto.
 # Biblioteca de terceiros copiada para o repositório:
 contracts/lib/** linguist-vendored

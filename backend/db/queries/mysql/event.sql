@@ -11,7 +11,7 @@ SELECT * FROM events WHERE client_event_id = ?;
 SELECT * FROM events WHERE product_id = ? ORDER BY occurred_at DESC, id DESC;
 
 -- Último evento do produto com leitura travada, dentro da transação de criação (READ COMMITTED em
--- todo banco): o elo da corrente de provas aponta para o último evento confirmado (ADR 0022).
+-- todo banco): o elo da corrente de provas aponta para o último evento confirmado (decisão prova-v2-encadeada).
 -- name: LatestEventByProductForUpdate :one
 SELECT * FROM events WHERE product_id = ? ORDER BY occurred_at DESC, id DESC LIMIT 1 FOR UPDATE;
 

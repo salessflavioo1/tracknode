@@ -1,6 +1,6 @@
 # Harness
 
-Como o repositório prepara e confere o trabalho dos agentes. É o estado atual: mudou o harness, atualize esta página no mesmo PR (sem ADR).
+Como o repositório prepara e confere o trabalho dos agentes. É o estado atual: mudou o harness, atualize esta página no mesmo PR (sem decisão no knowledge-graph).
 
 ## Peças
 
@@ -15,8 +15,8 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 | pre-commit | `scripts/hooks/pre-commit` | Gitleaks no que está staged, com o `.gitleaks.toml`. |
 | pre-push | `scripts/hooks/pre-push` | Recusa push direto (ou remoção) de `hml` e `main`. |
 | Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd` e instala o gitleaks (`go install`, versão do `mise.toml`) em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
-| CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (ADR 0009). `cache.yml` grava na `hml` os caches de Go e Gradle. Sem gatilho em outras branches (limite de minutos do plano gratuito); E2E e emulador ficam fora do Actions. |
-| Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `.mcp.json`, `scripts/`, `docs/adr/` ou o config do `pnpm tela`. |
+| CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (decisão ci-por-parte). `cache.yml` grava na `hml` os caches de Go e Gradle. Sem gatilho em outras branches (limite de minutos do plano gratuito); E2E e emulador ficam fora do Actions. |
+| Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `.mcp.json`, `scripts/`, `docs/knowledge-graph.jsonl` ou o config do `pnpm tela`. |
 
 ## Instalar
 
@@ -25,11 +25,12 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 
 ## MCPs
 
-O `.mcp.json` é versionado e vale em qualquer clone, worktree ou sessão na nuvem; o `settings.json` já aprova os servidores dele (vale depois de você confiar na pasta). Só entra servidor sem segredo. Para ver se estão conectados: `/mcp` dentro do Claude Code, ou `claude mcp list`.
+O `.mcp.json` é versionado (Playwright, Open-Pencil e o knowledge-graph das decisões) e vale em qualquer clone, worktree ou sessão na nuvem; o `settings.json` já aprova os servidores dele (vale depois de você confiar na pasta). Só entra servidor sem segredo. Para ver se estão conectados: `/mcp` dentro do Claude Code, ou `claude mcp list`.
 
 | Servidor | O que precisa na sua máquina | Na nuvem |
 |---|---|---|
 | `playwright` | Node 20+ e um navegador instalado; abre uma janela visível (`--browser` nos `args` escolhe chrome, msedge, firefox ou webkit). Versão fixa no `.mcp.json`, para não consultar o npm a cada partida. | Sem Chrome; use `pnpm tela`/`pnpm e2e`. |
+| `knowledge-graph` | Node 24 (o do `mise.toml`). Um lançador em Node aponta o `@modelcontextprotocol/server-memory` para o `docs/knowledge-graph.jsonl` do clone aberto (pelo `CLAUDE_PROJECT_DIR`): o servidor resolve caminho relativo na pasta dele, não na do projeto. Cada mudança no grafo aparece no `git diff`. | Funciona igual, se a imagem tiver Node 24 (não conferido); sem o MCP, o arquivo se lê com `grep`. |
 | `open-pencil` | Node e o app OpenPencil aberto com um documento carregado: o servidor só conversa com o app. `@latest` acompanha as atualizações do app. | Não funciona (não há o app). |
 
 O Coolify continua só local, porque leva URL e token. Uma vez por máquina, na raiz do clone, com `COOLIFY_MCP_URL` e `COOLIFY_TOKEN` no ambiente (as aspas simples guardam os nomes, não os valores):
@@ -44,4 +45,4 @@ O escopo local fica preso ao caminho da pasta: num worktree ou noutro clone, rod
 
 - Hook só avisa; a única recusa técnica é o `pre-push`. O resto é conduta, escrita uma vez no `AGENTS.md` ou no `CLAUDE.md`.
 - Teste de harness confere comportamento, não texto de documento.
-- O índice de ADRs usa `merge=union` no `.gitattributes`: duas linhas novas se juntam sem conflito. Depois de um merge, confira se nenhuma linha ficou duplicada (o grupo `15-adr-indice.sh` acusa).
+- O grafo (`docs/knowledge-graph.jsonl`) é reescrito inteiro pelo servidor a cada mudança, uma linha por entidade. Conflito de merge nele se resolve como em código; o grupo `15-grafo.sh` acusa linha quebrada, nome repetido e relação para entidade que não existe.

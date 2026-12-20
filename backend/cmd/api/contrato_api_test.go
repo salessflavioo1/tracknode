@@ -422,17 +422,17 @@ func TestContratoFormaDasRespostas(t *testing.T) {
 			if u["role"] != "ADMIN" || u["active"] != true || u["email"] != "admin@tracknode.example" {
 				t.Errorf("user = %v", u)
 			}
-			// ADR 0003: access de 15 min
+			// decisão sessao-jwt-e-refresh: access de 15 min
 			exp, err := time.Parse(time.RFC3339Nano, s["accessExpiresAt"].(string))
 			if err != nil {
 				t.Fatal(err)
 			}
 			if d := time.Until(exp); d < 14*time.Minute || d > 16*time.Minute {
-				t.Errorf("accessExpiresAt daqui a %v, quero ~15 min (ADR 0003)", d)
+				t.Errorf("accessExpiresAt daqui a %v, quero ~15 min (decisão sessao-jwt-e-refresh)", d)
 			}
 			// refresh: opaco, não é um JWT, e vale mais que o access
 			if strings.Count(s["refreshToken"].(string), ".") == 2 {
-				t.Error("refreshToken parece JWT; o contrato diz opaco (ADR 0003)")
+				t.Error("refreshToken parece JWT; o contrato diz opaco (decisão sessao-jwt-e-refresh)")
 			}
 			rexp, _ := time.Parse(time.RFC3339Nano, s["refreshExpiresAt"].(string))
 			if !rexp.After(exp) {
@@ -802,7 +802,7 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "INTACT" {
 				t.Fatalf("depois do registro seal = %v, quero INTACT", got)
 			}
-			// prova v2 (ADR 0022): os dados do produto entram no hash do evento
+			// prova v2 (decisão prova-v2-encadeada): os dados do produto entram no hash do evento
 			var name string
 			if err := e.DB.QueryRow(pdb.Rebind(e.Dialect, `SELECT name FROM products WHERE id = ?`), w.pid).Scan(&name); err != nil {
 				t.Fatal(err)

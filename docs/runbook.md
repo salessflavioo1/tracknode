@@ -2,7 +2,7 @@
 
 Duas instâncias no Coolify, cada uma com a própria app (compose `docker-compose.coolify.yml`) e o próprio PostgreSQL:
 
-| Ambiente | Projeto Coolify | Branch | Rede Ethereum (ADR 0004) |
+| Ambiente | Projeto Coolify | Branch | Rede Ethereum (decisão redes-ethereum-por-ambiente) |
 |---|---|---|---|
 | hml | `tracknode-hml` | `hml` | Sepolia (`ETH_CHAIN_ID=11155111`) |
 | prod | `tracknode` | `main` | Mainnet (`ETH_CHAIN_ID=1`) |
@@ -11,8 +11,8 @@ Segredos e endereços de infraestrutura nunca entram no repositório. Tudo abaix
 
 ## 1. Deploy
 
-1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, ADR 0009) roda no PR para a `hml` ou a `main` (o Gitleaks sempre; os testes só nas partes cuja pasta mudou: backend, frontend, contratos, app Android), e o check `CI ok` deve estar verde antes do merge na `hml`. Testes de emulador (Maestro) e E2E ficam fora do Actions.
-2. O push na `hml` publica em hml; o fluxo de branches e merge está no `AGENTS.md` e no ADR 0009. O hook `pre-push` (`mise run hooks`) vale só onde foi instalado, e um merge com CI vermelho ou em andamento publica sem checagem.
+1. Rode os testes na sua máquina antes de enviar: `make db-up && make test`. O GitHub Actions (`ci.yml`, decisão ci-por-parte) roda no PR para a `hml` ou a `main` (o Gitleaks sempre; os testes só nas partes cuja pasta mudou: backend, frontend, contratos, app Android), e o check `CI ok` deve estar verde antes do merge na `hml`. Testes de emulador (Maestro) e E2E ficam fora do Actions.
+2. O push na `hml` publica em hml; o fluxo de branches e merge está no `AGENTS.md` e na decisão ci-por-parte. O hook `pre-push` (`mise run hooks`) vale só onde foi instalado, e um merge com CI vermelho ou em andamento publica sem checagem.
 3. Abra o PR `hml` → `main` só quando o responsável pedir. O merge publica em prod.
 
 Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **diferente** entre hml e prod). Opcionais: `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só no primeiro boot), `ETH_*`, `ANDROID_CERT_SHA256`, `HSTS_MAX_AGE`, `TRUSTED_PROXIES`. Modelo: `backend/.env.example`.
@@ -21,7 +21,7 @@ Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **d
 
 No Coolify, abra a app → *Rollback* e escolha a imagem anterior (ou use a ferramenta `rollback_application`). As migrations são só para frente: um rollback de código que dependa de coluna removida exige uma nova migration, não voltar o banco.
 
-Atenção, prova v2 (ADR 0022, migration `0005`): uma imagem anterior a ela não conhece `proofs.canonical_version` e recalcula toda prova como v1, então a página pública mostra como **Adulterado** todo evento criado na v2. Os dados não mudam: voltar para a imagem atual devolve o selo certo. Só faça esse rollback se for indispensável e por pouco tempo.
+Atenção, prova v2 (decisão prova-v2-encadeada, migration `0005`): uma imagem anterior a ela não conhece `proofs.canonical_version` e recalcula toda prova como v1, então a página pública mostra como **Adulterado** todo evento criado na v2. Os dados não mudam: voltar para a imagem atual devolve o selo certo. Só faça esse rollback se for indispensável e por pouco tempo.
 
 ## 3. Backup e restauração
 
@@ -62,7 +62,7 @@ No Coolify, defina `ETH_RPC_URL`, `ETH_CHAIN_ID`, `ETH_CONTRACT_ADDRESS` e `ETH_
 - **RPC:** troque `ETH_RPC_URL` e faça redeploy. Nada mais muda.
 - **Chave/carteira:** o `owner` é imutável no contrato. Trocar de carteira exige novo deploy do contrato (na **mesma rede**) e novo `ETH_CONTRACT_ADDRESS`. **Antes do redeploy, acrescente o endereço antigo a `ETH_LEGACY_CONTRACTS`** (lista separada por vírgula, nunca remova itens): as provas registradas nele continuam verificáveis só para leitura, com o "existia desde" original. Prova de um contrato que não está nem no atual nem nos legados aparece como **Prova pendente**, nunca como Adulterado. As provas não são re-registradas automaticamente no contrato novo.
 
-### Trocar para o contrato com registro encadeado (ADR 0028)
+### Trocar para o contrato com registro encadeado (decisão sucessora-no-proofregistry)
 
 O contrato com `registerLinked`/`successorOf` é o que permite notar o último evento de um produto apagado do banco. Enquanto o contrato configurado for o antigo, a API funciona como antes (registra com `register` e não consulta sucessora) e esse limite continua. A troca é um deploy novo, feito por você, primeiro em hml:
 
@@ -100,5 +100,5 @@ Automatizado (só leitura): `E2E_BASE_URL=https://<dominio> E2E_ADMIN_EMAIL=... 
 ## 7. Monitoramento mínimo
 
 - Healthcheck: o `HEALTHCHECK` do Dockerfile da API já usa `/healthz`; configure o alerta de app/banco indisponível nas notificações do Coolify.
-- Alerta de negócio (a automatizar): `pendingProofs` crescendo por mais de uma hora e saldo da carteira abaixo do mínimo (ainda a definir no ADR 0004).
+- Alerta de negócio (a automatizar): `pendingProofs` crescendo por mais de uma hora e saldo da carteira abaixo do mínimo (ainda a definir na decisão redes-ethereum-por-ambiente).
 - Logs: a API escreve em stdout (`slog`); a retenção é a do Docker no host. Nunca registre senha, token ou chave.

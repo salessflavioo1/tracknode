@@ -86,7 +86,7 @@ func (f *eventosQueMudam) ListByProduct(context.Context, string) ([]EventInfo, e
 	return f.then, nil
 }
 
-// ADR 0028: a sucessora anotada on-chain de cada evento tem de ser o evento seguinte da linha do tempo (nenhum, no topo).
+// decisão sucessora-no-proofregistry: a sucessora anotada on-chain de cada evento tem de ser o evento seguinte da linha do tempo (nenhum, no topo).
 func TestFimDaCorrenteConferidoNaBlockchain(t *testing.T) {
 	e2, e1 := EventInfo{ID: "e2", ProofHash: "h2"}, EventInfo{ID: "e1", ProofHash: "h1"}
 	seals := map[string]Seal{"e1": SealIntact, "e2": SealIntact}

@@ -67,7 +67,7 @@ class TrackNodeApi(
         authed(method, segments, emptyMap(), body, serializer)
 
     /**
-     * Lista paginada por cursor (ADR 0023): segue `X-Next-Cursor` até a última página, em páginas de [PAGE_LIMIT].
+     * Lista paginada por cursor (decisão paginacao-por-cursor): segue `X-Next-Cursor` até a última página, em páginas de [PAGE_LIMIT].
      * Para em [MAX_PAGES] para um servidor com defeito (cursor que não avança) não prender o app num laço.
      */
     private suspend fun <T> getAllPages(segments: List<String>, query: Map<String, String>, item: KSerializer<T>): ApiResult<List<T>> {

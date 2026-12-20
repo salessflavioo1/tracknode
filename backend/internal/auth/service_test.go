@@ -285,7 +285,7 @@ func TestUpdateUserExigeAdministradorAtivoNoBanco(t *testing.T) {
 	}
 }
 
-// ADR 0027: criar usuário a pedido de alguém confere, dentro da transação, que quem pede é ADMIN ativo.
+// decisão perfil-conferido-no-banco: criar usuário a pedido de alguém confere, dentro da transação, que quem pede é ADMIN ativo.
 func TestCreateUserAsExigeAdministradorAtivoNoBanco(t *testing.T) {
 	ctx := context.Background()
 	casos := []struct {

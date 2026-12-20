@@ -15,7 +15,7 @@ var (
 	// só é idempotente para o mesmo produto; devolver o evento alheio faria o cliente achar que gravou.
 	ErrClientEventConflict = errors.New("clientEventId já usado em outro produto")
 	// ErrBrokenChain: o último evento do produto não tem prova legível (só acontece se alguém mexeu no banco).
-	// Create recusa, em vez de recomeçar a corrente de provas (ADR 0022). HTTP 409 proof_chain_broken.
+	// Create recusa, em vez de recomeçar a corrente de provas (decisão prova-v2-encadeada). HTTP 409 proof_chain_broken.
 	ErrBrokenChain = errors.New("corrente de provas do produto quebrada")
 )
 
@@ -96,7 +96,7 @@ type ProofInput struct {
 	OccurredAt  time.Time
 	LatitudeE5  *int64
 	LongitudeE5 *int64
-	// Product é o cadastro do produto no momento do evento; entra na prova (ADR 0022).
+	// Product é o cadastro do produto no momento do evento; entra na prova (decisão prova-v2-encadeada).
 	Product ProductSnapshot
 	// PrevHash é o hash da prova do evento anterior do mesmo produto (vazio no primeiro): liga as provas em corrente.
 	PrevHash string

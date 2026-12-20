@@ -67,7 +67,7 @@ func compose(m *db.Manager, users auth.Repository, sessions auth.SessionReposito
 	productSvc := product.NewService(products)
 	proofSvc := proof.NewService(proofs, chain)
 	eventSvc := event.NewService(events, m, eventProducts{productSvc}, eventProofs{proofSvc})
-	proofSvc.WithTimeline(eventSvc) // o reenvio confere o elo na linha do tempo antes de anotá-lo on-chain (ADR 0028)
+	proofSvc.WithTimeline(eventSvc) // o reenvio confere o elo na linha do tempo antes de anotá-lo on-chain (decisão sucessora-no-proofregistry)
 	return &app{
 		users: userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
 		verify: verification.NewService(verificationProducts{productSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
