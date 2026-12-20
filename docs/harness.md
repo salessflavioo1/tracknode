@@ -1,0 +1,34 @@
+# Harness
+
+Como o repositório prepara e confere o trabalho dos agentes. É o estado atual: mudou o harness, atualize esta página no mesmo PR (sem ADR). Substitui as ADRs de processo 0010, 0011, 0012, 0014, 0015, 0018, 0019, 0020, 0025 e 0026 (veja `docs/adr/indice.md`).
+
+## Peças
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Regras | `AGENTS.md`, `CLAUDE.md` | Projeto no `AGENTS.md`; só o que é do Claude Code no `CLAUDE.md`. |
+| Skills | `.claude/skills/` | `go-idiomatico`, `frontend-fsd`, `testes-pragmaticos`. O Claude Code as carrega pela descrição. |
+| Subagente | `.claude/agents/arquiteto-revisor.md` | Revisão de arquitetura (Opus, só leitura). Quando usar: `CLAUDE.md`. |
+| Permissões | `.claude/settings.json` | Lista `allow` de leitura e testes, `acceptEdits`, sem `ask` nem `deny`. Plugins sincronizados que falham na nuvem ficam desligados. Ajustes locais em `.claude/settings.local.json` (fora do Git). |
+| SessionStart | `.claude/hooks/protocolo-sessao.sh` | Na nuvem, chama o preparo. Depois só avisa (`[HARNESS — AVISOS]`): hooks do git ou gitleaks faltando, branch `main`. Nunca falha. |
+| PreToolUse | `.claude/hooks/aviso-pr.sh` | Só na abertura de PR, só avisa: `[REVISAO DE ARQUITETURA]` se o PR leva migration, `cmd/api`, `proof`, `auth` ou `contracts/src`; `[TESTE DE TELA]` se leva `frontend/src`. Bash comum sai sem abrir `node`. |
+| pre-commit | `scripts/hooks/pre-commit` | Gitleaks no que está staged, com o `.gitleaks.toml`. |
+| pre-push | `scripts/hooks/pre-push` | Recusa push direto (ou remoção) de `hml` e `main`. |
+| Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd` e instala o gitleaks (`go install`, versão do `mise.toml`) em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
+| CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (ADR 0009). `cache.yml` grava na `hml` os caches de Go e Gradle. |
+| Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `scripts/`, `docs/adr/` ou o config do `pnpm tela`. |
+
+## Instalar
+
+- **Local:** `mise install` (ferramentas do `mise.toml`) e `mise run hooks` (copia o pre-commit e o pre-push para `.git/hooks`). Mudou um hook do git: rode `mise run hooks` de novo.
+- **Nuvem:** automático no início da sessão. Para rodar em primeiro plano: `bash scripts/preparo-nuvem.sh --agora`. Node e pnpm vêm da imagem (o pnpm troca sozinho para a versão do `packageManager`). O `forge` não é instalado: para mexer em `contracts/` na nuvem, instale o Foundry da versão do `mise.toml` à mão.
+
+## MCPs
+
+Nenhum é versionado: o `.mcp.json` está no `.gitignore`. Playwright, Open-Pencil e Coolify entram com `claude mcp add-json -s local`, a partir do `.mcp.json.example`. O Coolify é só leitura (`AGENTS.md`, "Segurança e segredos").
+
+## Regras do harness
+
+- Hook só avisa; a única recusa técnica é o `pre-push`. O resto é conduta, escrita uma vez no `AGENTS.md` ou no `CLAUDE.md`.
+- Teste de harness confere comportamento, não texto de documento.
+- O índice de ADRs usa `merge=union` no `.gitattributes`: duas linhas novas se juntam sem conflito. Depois de um merge, confira se nenhuma linha ficou duplicada (o grupo `15-adr-indice.sh` acusa).

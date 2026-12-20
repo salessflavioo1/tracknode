@@ -63,8 +63,8 @@ jobs:
           check frontend  '^frontend/'
           check contracts '^contracts/'
           check mobile    '^mobile/'
-          # Os testes do harness também conferem textos do AGENTS.md/CLAUDE.md e o índice de ADRs.
-          check harness   '^(\.claude/|scripts/|CLAUDE\.md$|AGENTS\.md$|\.mcp\.json|docs/adr/)'
+          # Os testes do harness também conferem o índice de ADRs e o config do pnpm tela.
+          check harness   '^(\.claude/|scripts/|docs/adr/|frontend/(package\.json|playwright\.tela\.config\.ts|tela/))'
 
   backend:
     name: Backend Go (PostgreSQL)
@@ -171,7 +171,7 @@ jobs:
       - name: Testes unitários JVM e build debug
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
-  # Testes dos hooks do harness (ADR 0025): só bash, git e node, sem instalar nada.
+  # Testes dos hooks do harness (docs/harness.md): só bash, git e node, sem instalar nada.
   harness:
     name: Harness (testa-hooks)
     needs: changes

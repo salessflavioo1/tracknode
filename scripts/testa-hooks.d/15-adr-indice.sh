@@ -17,5 +17,4 @@ ai "substituida sempre diz por qual" '! linhas | awk -F"|" "\$2 == \"substituíd
 ai "toda substituta citada existe" 'ok=1; for n in $(linhas | cut -d"|" -f3 | grep -oE "[0-9]{4}"); do
   [ -n "$(find "$RAIZ/docs/adr" -name "$n-*.md")" ] || { ok=0; echo "  (substituta inexistente: $n)"; }; done; [ "$ok" = 1 ]'
 ai "nenhum cabecalho de ADR remenda outra (Corrige/Desde o ADR/foi substituida)" '! grep -lE "^- (Corrige|Desde o ADR|Muda a regra)|^- Status:.*(substituíd|corrigid)" "$RAIZ"/docs/adr/0*.md | grep -q .'
-ai "CLAUDE.md e AGENTS.md mandam ler o indice e abrir so a ADR do assunto" 'grep -q "docs/adr/indice.md" "$RAIZ/CLAUDE.md" && grep -q "Leia o índice, não as ADRs" "$RAIZ/AGENTS.md"'
 exit "$falhas"
