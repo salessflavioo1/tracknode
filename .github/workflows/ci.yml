@@ -64,7 +64,7 @@ jobs:
           check contracts '^contracts/'
           check mobile    '^mobile/'
           # Os testes do harness também conferem o índice de ADRs e o config do pnpm tela.
-          check harness   '^(\.claude/|scripts/|docs/adr/|frontend/(package\.json|playwright\.tela\.config\.ts|tela/))'
+          check harness   '^(\.claude/|\.mcp\.json$|scripts/|docs/adr/|frontend/(package\.json|playwright\.tela\.config\.ts|tela/))'
 
   backend:
     name: Backend Go (PostgreSQL)

@@ -60,8 +60,8 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 
 ## Segurança e segredos
 
-- Nunca versione chave privada, token, senha, `.env` real, dump de banco ou endereço/IP de infraestrutura. No Git, só `.env.example` e `.mcp.json.example` com placeholders.
-- MCPs são locais (`claude mcp add-json -s local`, a partir do `.mcp.json.example`); o `.mcp.json` fica fora do Git.
+- Nunca versione chave privada, token, senha, `.env` real, dump de banco ou endereço/IP de infraestrutura. No Git, só `.env.example` com placeholders.
+- O `.mcp.json` versionado só leva servidores sem segredo (Playwright e Open-Pencil); o Coolify fica no escopo local (`docs/harness.md`, "MCPs").
 - Nunca use `git add -f` para forçar arquivo ignorado nem `--no-verify` para pular hooks. Revise `git status` e `git diff --staged` antes de commitar. O pre-commit roda o Gitleaks.
 - **Produção:** MCPs e APIs de infraestrutura (Coolify) só para leitura, salvo pedido explícito do responsável (deploy, variável, restart, rollback). E2E contra ambiente remoto é só leitura por padrão (`E2E_ALLOW_WRITES=1` libera, só em hml, nunca em prod).
 - Capturas de tela (`artifacts/screenshots/`) só com dados fictícios.

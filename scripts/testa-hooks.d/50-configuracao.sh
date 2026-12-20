@@ -8,6 +8,15 @@ ok "todo hook do settings.json aponta para um arquivo que existe" 'node -e "
   const cmds = Object.values(s.hooks || {}).flat().flatMap(m => m.hooks).map(h => h.command);
   const faltam = cmds.map(c => (c.match(/\.claude\/hooks\/[^\" ]+/) || [\"?\"])[0]).filter(p => !require(\"fs\").existsSync(process.argv[2] + \"/\" + p));
   if (faltam.length) { console.log(faltam.join(\" \")); process.exit(1) }" "$S" "$RAIZ"'
+ok ".mcp.json e JSON valido, sem servidor com cabecalho ou URL (segredo fica no escopo local)" 'node -e "
+  const m = JSON.parse(require(\"fs\").readFileSync(process.argv[1], \"utf8\")).mcpServers;
+  const ruins = Object.entries(m).filter(([, c]) => c.headers || c.url || c.env).map(([n]) => n);
+  if (ruins.length) { console.log(ruins.join(\" \")); process.exit(1) }" "$RAIZ/.mcp.json"'
+ok "settings.json aprova exatamente os servidores do .mcp.json" 'node -e "
+  const fs = require(\"fs\");
+  const m = Object.keys(JSON.parse(fs.readFileSync(process.argv[1], \"utf8\")).mcpServers).sort().join();
+  const a = (JSON.parse(fs.readFileSync(process.argv[2], \"utf8\")).enabledMcpjsonServers || []).slice().sort().join();
+  if (m !== a) { console.log(m + \" x \" + a); process.exit(1) }" "$RAIZ/.mcp.json" "$S"'
 ok "pnpm tela tem config propria, com celular emulado e API simulada" '
   grep -q "\"tela\": \"playwright test -c playwright.tela.config.ts\"" "$RAIZ/frontend/package.json" &&
   grep -q "Pixel 7" "$RAIZ/frontend/playwright.tela.config.ts" && grep -q "page.route" "$RAIZ/frontend/tela/"*.spec.ts'

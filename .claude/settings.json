@@ -28,9 +28,11 @@
       "Bash(make mobile-test:*)",
       "Bash(make db-up:*)",
       "Bash(make db-down:*)",
-      "mcp__open-pencil__*"
+      "mcp__open-pencil__*",
+      "mcp__playwright__*"
     ]
   },
+  "enabledMcpjsonServers": ["playwright", "open-pencil"],
   "enabledPlugins": {
     "engineering@synced": false,
     "productivity@synced": false

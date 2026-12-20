@@ -20,8 +20,6 @@ mobile/.kotlin/
 *.jks
 *.keystore
 .claude/settings.local.json
-# MCPs são locais: "claude mcp add-json -s local", a partir do .mcp.json.example.
-.mcp.json
 
 # Chaves, certificados e propriedades sensíveis
 *.pem

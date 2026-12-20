@@ -1,6 +1,6 @@
 # Harness
 
-Como o repositório prepara e confere o trabalho dos agentes. É o estado atual: mudou o harness, atualize esta página no mesmo PR (sem ADR). Substitui as ADRs de processo 0010, 0011, 0012, 0014, 0015, 0018, 0019, 0020, 0025 e 0026 (veja `docs/adr/indice.md`).
+Como o repositório prepara e confere o trabalho dos agentes. É o estado atual: mudou o harness, atualize esta página no mesmo PR (sem ADR).
 
 ## Peças
 
@@ -16,7 +16,7 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 | pre-push | `scripts/hooks/pre-push` | Recusa push direto (ou remoção) de `hml` e `main`. |
 | Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd` e instala o gitleaks (`go install`, versão do `mise.toml`) em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
 | CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (ADR 0009). `cache.yml` grava na `hml` os caches de Go e Gradle. Sem gatilho em outras branches (limite de minutos do plano gratuito); E2E e emulador ficam fora do Actions. |
-| Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `scripts/`, `docs/adr/` ou o config do `pnpm tela`. |
+| Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `.mcp.json`, `scripts/`, `docs/adr/` ou o config do `pnpm tela`. |
 
 ## Instalar
 
@@ -25,7 +25,20 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 
 ## MCPs
 
-Nenhum é versionado: o `.mcp.json` está no `.gitignore`. Playwright, Open-Pencil e Coolify entram com `claude mcp add-json -s local`, a partir do `.mcp.json.example`. O Coolify é só leitura (`AGENTS.md`, "Segurança e segredos").
+O `.mcp.json` é versionado e vale em qualquer clone, worktree ou sessão na nuvem; o `settings.json` já aprova os servidores dele (vale depois de você confiar na pasta). Só entra servidor sem segredo. Para ver se estão conectados: `/mcp` dentro do Claude Code, ou `claude mcp list`.
+
+| Servidor | O que precisa na sua máquina | Na nuvem |
+|---|---|---|
+| `playwright` | Node 20+ e um navegador instalado; abre uma janela visível (`--browser` nos `args` escolhe chrome, msedge, firefox ou webkit). Versão fixa no `.mcp.json`, para não consultar o npm a cada partida. | Sem Chrome; use `pnpm tela`/`pnpm e2e`. |
+| `open-pencil` | Node e o app OpenPencil aberto com um documento carregado: o servidor só conversa com o app. `@latest` acompanha as atualizações do app. | Não funciona (não há o app). |
+
+O Coolify continua só local, porque leva URL e token. Uma vez por máquina, na raiz do clone, com `COOLIFY_MCP_URL` e `COOLIFY_TOKEN` no ambiente (as aspas simples guardam os nomes, não os valores):
+
+```sh
+claude mcp add-json -s local coolify '{"type":"http","url":"${COOLIFY_MCP_URL}","headers":{"Authorization":"Bearer ${COOLIFY_TOKEN}"}}'
+```
+
+O escopo local fica preso ao caminho da pasta: num worktree ou noutro clone, rode de novo. O Coolify é só leitura (`AGENTS.md`, "Segurança e segredos").
 
 ## Regras do harness
 
