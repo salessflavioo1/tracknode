@@ -97,7 +97,48 @@ func NewService(d Deps) (*Service, error) {
 	}, nil
 }
 
+// CreateUser cadastra sem conferir quem pede: serve à criação do primeiro ADMIN (bootstrap) e aos
+// testes. Pedido de um usuário passa por CreateUserAs.
 func (s *Service) CreateUser(ctx context.Context, email, password string, role Role) (User, error) {
+	u, err := s.newUser(email, password, role)
+	if err != nil {
+		return User{}, err
+	}
+	if err := s.repo.Insert(ctx, u); err != nil {
+		return User{}, fmt.Errorf("cadastrar usuário: %w", err)
+	}
+	return u, nil
+}
+
+// CreateUserAs cadastra a pedido de actorID, que precisa ser, dentro da transação, um administrador
+// ativo; senão, ErrForbidden. Os administradores ativos ficam travados até a gravação, então um
+// rebaixamento de quem pede não passa no meio (ADR 0027).
+func (s *Service) CreateUserAs(ctx context.Context, actorID, email, password string, role Role) (User, error) {
+	u, err := s.newUser(email, password, role) // fora da transação: o bcrypt é lento
+	if err != nil {
+		return User{}, err
+	}
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		admins, err := s.repo.LockActiveAdmins(ctx)
+		if err != nil {
+			return fmt.Errorf("travar administradores: %w", err)
+		}
+		if !slices.Contains(admins, actorID) {
+			return ErrForbidden
+		}
+		if err := s.repo.Insert(ctx, u); err != nil {
+			return fmt.Errorf("cadastrar usuário: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
+}
+
+// newUser valida os dados e prepara o usuário ativo, com o hash da senha.
+func (s *Service) newUser(email, password string, role Role) (User, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return User{}, err
@@ -113,11 +154,7 @@ func (s *Service) CreateUser(ctx context.Context, email, password string, role R
 		return User{}, fmt.Errorf("gerar hash da senha: %w", err)
 	}
 	now := s.now()
-	u := User{ID: uuid.NewString(), Email: email, PasswordHash: hash, Role: role, Active: true, CreatedAt: now, UpdatedAt: now}
-	if err := s.repo.Insert(ctx, u); err != nil {
-		return User{}, fmt.Errorf("cadastrar usuário: %w", err)
-	}
-	return u, nil
+	return User{ID: uuid.NewString(), Email: email, PasswordHash: hash, Role: role, Active: true, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 // Authenticate confere e-mail e senha. Qualquer falha (e-mail inexistente, senha errada,

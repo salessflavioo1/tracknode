@@ -57,7 +57,7 @@ func (a *app) routes(opts routeOpts) http.Handler {
 	authHandler.Register(mux)
 	guards := authHandler.Guards()
 	read := guards.Authenticated
-	write := func(next http.Handler) http.Handler { return guards.Authenticated(auth.RequireWrite()(next)) }
+	write := guards.Write // perfil conferido no banco a cada gravação (ADR 0027)
 
 	product.NewHandler(a.products).Register(mux, read, write)
 	event.NewHandler(a.events).Register(mux, read, write)

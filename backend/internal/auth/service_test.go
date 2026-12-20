@@ -285,6 +285,53 @@ func TestUpdateUserExigeAdministradorAtivoNoBanco(t *testing.T) {
 	}
 }
 
+// ADR 0027: criar usuário a pedido de alguém confere, dentro da transação, que quem pede é ADMIN ativo.
+func TestCreateUserAsExigeAdministradorAtivoNoBanco(t *testing.T) {
+	ctx := context.Background()
+	casos := []struct {
+		nome   string
+		estado func(u *User)
+		quero  error
+	}{
+		{"admin ativo cria", func(*User) {}, nil},
+		{"desativado não cria", func(u *User) { u.Active = false }, ErrForbidden},
+		{"rebaixado não cria", func(u *User) { u.Role = RoleOperator }, ErrForbidden},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			s, repo, _ := newSvc(t)
+			x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
+			u := repo.byID[x.ID]
+			c.estado(&u)
+			repo.byID[x.ID] = u
+			novo, err := s.CreateUserAs(ctx, x.ID, "novo@b.example", goodPass, RoleAdmin)
+			if !errors.Is(err, c.quero) || c.quero == nil && err != nil {
+				t.Fatalf("err=%v, quero %v", err, c.quero)
+			}
+			_, gravou := repo.byID[novo.ID]
+			if gravou != (c.quero == nil) {
+				t.Fatalf("gravou=%v, quero %v", gravou, c.quero == nil)
+			}
+		})
+	}
+	t.Run("ator inexistente não cria", func(t *testing.T) {
+		s, _, _ := newSvc(t)
+		if _, err := s.CreateUserAs(ctx, "nao-existe", "novo@b.example", goodPass, RoleOperator); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("err=%v, quero ErrForbidden", err)
+		}
+	})
+	t.Run("validação vem antes da transação", func(t *testing.T) {
+		s, _, _ := newSvc(t)
+		x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
+		if _, err := s.CreateUserAs(ctx, x.ID, "novo@b.example", "curta", RoleOperator); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("senha curta: %v", err)
+		}
+		if _, err := s.CreateUserAs(ctx, x.ID, "x@b.example", goodPass, RoleOperator); !errors.Is(err, ErrEmailConflict) {
+			t.Fatalf("e-mail repetido: %v", err)
+		}
+	})
+}
+
 func TestPermissaoDeEscrita(t *testing.T) {
 	for role, want := range map[Role]bool{RoleAdmin: true, RoleOperator: true, RoleAuditor: false} {
 		if role.CanWrite() != want {

@@ -16,6 +16,7 @@ const maxBody = 16 << 10
 // Guards são as guardas que cmd/api monta com este mesmo módulo.
 type Guards struct {
 	Authenticated httpx.Middleware
+	Write         httpx.Middleware // Authenticated + RequireActiveWrite (perfil conferido no banco)
 	Admin         httpx.Middleware // Authenticated + RequireActiveAdmin (perfil conferido no banco)
 }
 
@@ -66,6 +67,7 @@ func (h *Handler) Guards() Guards {
 	authn := h.svc.Authenticated()
 	return Guards{
 		Authenticated: authn,
+		Write:         func(next http.Handler) http.Handler { return authn(h.svc.RequireActiveWrite()(next)) },
 		Admin:         func(next http.Handler) http.Handler { return authn(h.svc.RequireActiveAdmin()(next)) },
 	}
 }
@@ -214,7 +216,8 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, err)
 		return
 	}
-	u, err := h.svc.CreateUser(r.Context(), in.Email, in.Password, in.Role)
+	me, _ := ClaimsFrom(r.Context())
+	u, err := h.svc.CreateUserAs(r.Context(), me.UserID, in.Email, in.Password, in.Role)
 	if h.userError(w, err) {
 		return
 	}

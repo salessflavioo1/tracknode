@@ -31,9 +31,7 @@ func TestMiddlewareAutenticacaoEPerfis(t *testing.T) {
 		{"perfil inexistente no token", "Bearer acc:u1:ROOT", authn(ok), 401},
 		{"leitura: auditor passa", "Bearer acc:u1:AUDITOR", authn(ok), 204},
 		{"bearer minúsculo também vale", "bearer acc:u1:AUDITOR", authn(ok), 204},
-		{"escrita: auditor barrado", "Bearer acc:u1:AUDITOR", authn(RequireWrite()(ok)), 403},
-		{"escrita: operador passa", "Bearer acc:u1:OPERATOR", authn(RequireWrite()(ok)), 204},
-		{"guarda de perfil sem autenticar antes dá 401", "Bearer acc:u1:OPERATOR", RequireWrite()(ok), 401},
+		{"guarda de perfil sem autenticar antes dá 401", "Bearer acc:u1:OPERATOR", f.svc.RequireActiveWrite()(ok), 401},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,6 +94,48 @@ func TestRequireActiveAdminConfereNoBanco(t *testing.T) {
 			}
 			if tc.want == 204 && gotRole != RoleAdmin {
 				t.Fatalf("as claims devem seguir com o perfil do banco, veio %q", gotRole)
+			}
+		})
+	}
+}
+
+// ADR 0027: gravar produto ou evento também vale pelo perfil do banco, não pelo do token.
+func TestRequireActiveWriteConfereNoBanco(t *testing.T) {
+	f := newSessFixture(t)
+	op := f.user // OPERATOR no banco
+	var gotRole Role
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, _ := ClaimsFrom(r.Context())
+		gotRole = c.Role
+		w.WriteHeader(http.StatusNoContent)
+	})
+	chain := f.svc.Authenticated()(f.svc.RequireActiveWrite()(ok))
+	tests := []struct {
+		name  string
+		token string
+		banco func(u *User)
+		want  int
+		role  Role
+	}{
+		{"operador ativo passa", "acc:" + op.ID + ":OPERATOR", func(*User) {}, 204, RoleOperator},
+		{"admin passa", "acc:" + op.ID + ":OPERATOR", func(u *User) { u.Role = RoleAdmin }, 204, RoleAdmin},
+		{"rebaixado a auditor com token de operador: 403", "acc:" + op.ID + ":OPERATOR", func(u *User) { u.Role = RoleAuditor }, 403, ""},
+		{"desativado com token de operador: 401", "acc:" + op.ID + ":OPERATOR", func(u *User) { u.Active = false }, 401, ""},
+		{"usuário apagado: 401", "acc:nao-existe:OPERATOR", func(*User) {}, 401, ""},
+		{"promovido de auditor com token antigo passa", "acc:" + op.ID + ":AUDITOR", func(*User) {}, 204, RoleOperator},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			u := op
+			tc.banco(&u)
+			f.repo.byID[op.ID] = u
+			gotRole = ""
+			r := httptest.NewRequest("POST", "/", nil)
+			r.Header.Set("Authorization", "Bearer "+tc.token)
+			w := httptest.NewRecorder()
+			chain.ServeHTTP(w, r)
+			if w.Code != tc.want || gotRole != tc.role {
+				t.Fatalf("status=%d perfil=%q, quero %d %q", w.Code, gotRole, tc.want, tc.role)
 			}
 		})
 	}
