@@ -15,7 +15,7 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 | pre-commit | `scripts/hooks/pre-commit` | Gitleaks no que está staged, com o `.gitleaks.toml`. |
 | pre-push | `scripts/hooks/pre-push` | Recusa push direto (ou remoção) de `hml` e `main`. |
 | Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd`, instala o gitleaks (`go install`, versão do `mise.toml`) e o Chromium do MCP do Playwright em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
-| CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (decisão ci-por-parte). `cache.yml` grava na `hml` os caches de Go e Gradle. Sem gatilho em outras branches (limite de minutos do plano gratuito); E2E e emulador ficam fora do Actions. |
+| CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` | Em PR para `hml`/`main` e no push da `hml` (que grava os caches lidos pelos PRs); Gitleaks sempre, cada parte só se mudou, imagens do Coolify montadas quando mudam Dockerfile, nginx, dependências ou o compose; `CI ok` é o check do merge (decisão ci-por-parte). O Dependabot abre um PR por mês com as actions atualizadas. E2E e emulador ficam fora do Actions. |
 | Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `.mcp.json`, `scripts/`, `docs/knowledge-graph.jsonl` ou o config do `pnpm tela`. |
 
 ## Instalar

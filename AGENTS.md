@@ -72,7 +72,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 - **`hml`:** branch padrão e de integração; o Coolify publica a cada push. Entra só por PR, com o `CI ok` verde (decisão ci-por-parte).
 - **`main`:** produção; só recebe a `hml` validada, por PR, quando o responsável pedir.
 - **Branches de trabalho** (`claude/<tema>`, dependências) nascem da `hml` e voltam por PR. Commit e push nelas são livres.
-- Merge, push direto em `hml`/`main`, mudar a branch padrão ou criar, apagar ou forçar branches remotas: só com pedido explícito. O `pre-push` local recusa push direto em `hml`/`main`; o resto é conduta.
+- Merge, push direto em `hml`/`main`, mudar a branch padrão ou criar, apagar ou forçar branches remotas: só com pedido explícito. No GitHub, o ruleset de `hml` e `main` exige PR com `CI ok` verde e bloqueia force push e remoção; o `pre-push` local recusa push direto antes de chegar lá.
 
 ## Testes
 

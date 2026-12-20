@@ -2,10 +2,6 @@
 contracts/out/
 contracts/cache/
 contracts/broadcast/
-backend/bin/
-frontend/node_modules/
-frontend/dist/
-mobile/**/build/
 mobile/.gradle/
 .idea/
 # segredos
