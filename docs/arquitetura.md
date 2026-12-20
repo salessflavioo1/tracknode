@@ -1,6 +1,6 @@
 # Arquitetura: módulos, portas e contratos
 
-Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. As regras gerais (camadas, SOLID pragmático, invariantes) estão no `AGENTS.md`; as decisões, em `docs/adr/`; este arquivo guarda o detalhe por módulo. Origem: migrado do knowledge-graph em 2026-12-13 (ADR 0005). Se algo aqui divergir do código, vale o código: corrija este arquivo na mesma mudança.
+Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. As regras gerais (camadas, SOLID pragmático, invariantes) estão no `AGENTS.md`; as decisões, em `docs/adr/`; este arquivo guarda o detalhe por módulo. Se algo aqui divergir do código, vale o código: corrija este arquivo na mesma mudança.
 
 ## Composição (`backend/cmd/api`)
 
@@ -55,7 +55,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 ### `db`
 - `Open` por dialeto (`postgres` | `mysql`/`mariadb` com UTC, `parseTime`, `ClientFoundRows`); `Manager.WithinTx` guarda a transação no context (aninhada reaproveita) e abre sempre em READ COMMITTED, igual ao padrão do PostgreSQL (no MySQL/MariaDB, REPEATABLE READ dava foto antiga depois de esperar trava; ADR 0022); `Migrate` embutido; `Rebind`; `IsUniqueViolation`/`IsForeignKeyViolation`. ADR 0002.
 - O sqlc gera `dbgen/pg` e `dbgen/mysql`. **Edite só o `repository_pg.go`**: o `_mysql.go` é derivado por `backend/scripts/derive-mysql-repos.sh`, e MySQL/MariaDB usam colação binária (ADR 0008).
-- Testes de repository rodam via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`). Por padrão, só no postgres 18, o banco da hml e da produção. Com `TEST_DB_TODOS=1` rodam também em mysql 8.0, mysql 8.4 e mariadb 11.8, no perfil `todos` do compose (ADR 0013). As imagens vêm do Docker Hub; `TEST_DB_IMAGE_PREFIX` (opcional) troca o registro, por exemplo `mirror.gcr.io/library/` em sessões na nuvem (ver `docs/regras-operacionais.md`, seção 2).
+- Testes de repository rodam via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`): por padrão só no postgres 18; com `TEST_DB_TODOS=1`, também nos outros três bancos (`AGENTS.md`, ADR 0013). `TEST_DB_IMAGE_PREFIX` troca o registro das imagens (`docs/regras-operacionais.md`, seção 2).
 
 ### `httpserver` e `httpx`
 - `httpserver.New` (timeouts 5s/15s/30s/60s, `MaxHeaderBytes` 64 KiB, sobrescrevíveis por `Options`), `Recovery`, `SecurityHeaders` (CSP, `HSTSMaxAge`; `HSTS_MAX_AGE=0` desliga) e `LimitBodyMiddleware`.
@@ -79,7 +79,7 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 
 ## Contrato Solidity (`contracts/`)
 
-- `ProofRegistry.sol` (Solidity 0.8.28, Foundry) guarda só `bytes32` hash e o timestamp do bloco. `register(hash)` só pelo `owner` imutável; reverte com `AlreadyRegistered`, `EmptyHash`, `NotOwner`, `ZeroOwner`; nunca sobrescreve.
+- `ProofRegistry.sol` (Solidity 0.8.28, Foundry) guarda só hashes `bytes32`: o timestamp do bloco de cada um e, no registro encadeado, qual prova é a sucessora (ADR 0028). `register(hash)` e `registerLinked(hash, prev)` só pelo `owner` imutável; `successorOf(hash)`, `exists` e `registeredAt` são leitura. Reverte com `AlreadyRegistered`, `EmptyHash`, `NotOwner`, `ZeroOwner` e `SelfLink`; emite `ProofRegistered` e `ProofLinked`; nunca sobrescreve.
 - Binding Go gerado por `make bindings` em `backend/internal/platform/ethereum/proofregistry`: **não editar à mão**. Mudou o `.sol` → `make contracts-test` e `make bindings`, e commitar o binding junto.
 - Redes e carteiras por ambiente: ADR 0004. Procedimento de deploy do contrato: `docs/runbook.md`, seção 4.
 
@@ -88,7 +88,7 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 - Página pública de verificação `/v/{uuid}`. React 19 + Vite + TS estrito + TanStack Query, FSD. Os tokens de cor e tipografia ficam em `frontend/src/shared/styles/tokens.css`; desenho novo segue "Telas e design" do `AGENTS.md`.
 - `entities/verification` valida o JSON da API na borda (`parseReport`) e tem o hook `useVerification` (1 retry só para rede/5xx). `widgets/verification-report` nunca esconde evento antigo `PENDING`/`TAMPERED` atrás de "ver anteriores". Caminho que não é `/v/{uuid}` não consulta o servidor.
 - Em produção, servir `dist/` com fallback para `index.html` em `/v/*` e API na mesma origem (ou `CORS_ALLOWED_ORIGINS`).
-- Testes: vitest (unitário/componente) + E2E Playwright (mobile e desktop). Os E2E que criam dados exigem `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` e, contra URL remota, `E2E_ALLOW_WRITES=1`. Cores do selo em `src/shared/styles/tokens.css`.
+- Testes: vitest (unitário/componente), E2E Playwright (mobile e desktop) e `pnpm tela`; comandos e variáveis do E2E em `frontend/README.md`.
 
 ## App Android (`mobile/`)
 

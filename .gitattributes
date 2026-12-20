@@ -4,7 +4,7 @@
 *.woff binary
 *.woff2 binary
 
-# Índice de ADRs: dois PRs que acrescentam uma linha cada se juntam sem conflito (ADR 0014).
+# Índice de ADRs: dois PRs que acrescentam uma linha cada se juntam sem conflito (docs/harness.md).
 # Só neste arquivo: no union, uma linha mudada pelos dois lados fica duplicada, sem aviso.
 docs/adr/indice.md merge=union
 
