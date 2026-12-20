@@ -19,7 +19,7 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12}
       HSTS_MAX_AGE: ${HSTS_MAX_AGE:-0}
       ETH_RPC_URL: ${ETH_RPC_URL:-}
-      # Sem padrão: obrigatório quando ETH_RPC_URL existe (11155111 Sepolia em hml, 1 mainnet em prod; ADR 0004).
+      # Sem padrão: obrigatório quando ETH_RPC_URL existe (11155111 Sepolia em hml, 1 mainnet em prod; decisão redes-ethereum-por-ambiente).
       ETH_CHAIN_ID: ${ETH_CHAIN_ID:-}
       ETH_CONTRACT_ADDRESS: ${ETH_CONTRACT_ADDRESS:-}
       # Contratos anteriores (mesma rede), só leitura, separados por vírgula: provas antigas seguem verificáveis.

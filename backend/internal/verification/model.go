@@ -42,7 +42,7 @@ type Check struct {
 	OnChainMatches bool
 }
 
-// SuccessorCheck diz quais provas a blockchain registra como a seguinte à de um evento (ADR 0028), em hexadecimal,
+// SuccessorCheck diz quais provas a blockchain registra como a seguinte à de um evento (decisão sucessora-no-proofregistry), em hexadecimal,
 // uma por contrato com registro encadeado; vazio se não há. Unavailable = a rede não respondeu.
 type SuccessorCheck struct {
 	Successors  []string

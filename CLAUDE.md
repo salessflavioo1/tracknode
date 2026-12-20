@@ -7,7 +7,7 @@ O que vale para o projeto está no `AGENTS.md`. Aqui fica só o que é do Claude
 - `go-idiomatico`: código, SQL e migrations em `backend/`.
 - `frontend-fsd`: `.ts`/`.tsx` em `frontend/src`.
 - `testes-pragmaticos`: ao escrever ou revisar testes.
-- `contracts/` e `mobile/` não têm skill: siga o `AGENTS.md` e a ADR 0001.
+- `contracts/` e `mobile/` não têm skill: siga o `AGENTS.md` e a decisão stack-mobile-blockchain-prova.
 
 ## Subagente `arquiteto-revisor`
 

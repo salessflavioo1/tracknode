@@ -9,12 +9,12 @@ import (
 )
 
 // Versões da canonização. Toda prova grava a versão com que foi calculada, e a verificação usa a mesma.
-// Mudar campo, nome ou ordem de uma versão existente muda todos os hashes dela: exige versão nova e ADR.
+// Mudar campo, nome ou ordem de uma versão existente muda todos os hashes dela: exige versão nova e decisão no knowledge-graph.
 const (
-	// CanonicalV1 cobre só os campos do evento (provas criadas antes da ADR 0022).
+	// CanonicalV1 cobre só os campos do evento (provas criadas antes da decisão prova-v2-encadeada).
 	CanonicalV1 = 1
 	// CanonicalV2 cobre também os dados do produto e o hash da prova do evento anterior do mesmo
-	// produto, o que liga as provas numa corrente (ADR 0022).
+	// produto, o que liga as provas numa corrente (decisão prova-v2-encadeada).
 	CanonicalV2 = 2
 	// currentCanonical é a versão das provas novas.
 	currentCanonical = CanonicalV2

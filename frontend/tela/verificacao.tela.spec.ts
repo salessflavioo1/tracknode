@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { eventJson, reportJson } from '../src/entities/verification/model/fixtures'
 
-// Teste de tela leve (ADR 0020): a página que o QR abre, num celular emulado, com a API simulada.
+// Teste de tela leve (AGENTS.md, Testes): a página que o QR abre, num celular emulado, com a API simulada.
 // Confere os estados que o usuário vê e que nada vaza da largura da tela. Fora do CI: pnpm tela.
 const ID = '11111111-1111-4111-a111-111111111111'
 const ROTA = `**/api/v1/public/verifications/${ID}`

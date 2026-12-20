@@ -11,7 +11,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 )
 
-// ADR 0022: a prova de cada evento leva o cadastro do produto e o hash da prova do evento anterior.
+// decisão prova-v2-encadeada: a prova de cada evento leva o cadastro do produto e o hash da prova do evento anterior.
 func TestCreateEncadeiaComOEventoAnterior(t *testing.T) {
 	f := newFixture()
 	first, err := f.svc.Create(context.Background(), input())
@@ -50,7 +50,7 @@ func TestCreateRecusaCorrenteQuebrada(t *testing.T) {
 	}
 }
 
-// ADR 0028: o reenvio confere o elo pela linha do tempo de agora; evento inexistente (prova órfã) não trava nada.
+// decisão sucessora-no-proofregistry: o reenvio confere o elo pela linha do tempo de agora; evento inexistente (prova órfã) não trava nada.
 func TestPrevProofHashPelaLinhaDoTempo(t *testing.T) {
 	f := newFixture()
 	base := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// ADR 0022: provas novas nascem na v2; a verificação usa a versão gravada em cada prova.
+// decisão prova-v2-encadeada: provas novas nascem na v2; a verificação usa a versão gravada em cada prova.
 func TestRecordGravaNaVersaoAtual(t *testing.T) {
 	repo := newFakeRepo()
 	p, err := NewService(repo, nil).Record(context.Background(), sampleEvent())

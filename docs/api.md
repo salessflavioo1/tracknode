@@ -1,7 +1,7 @@
 # API HTTP (v1)
 
 Base: `/api/v1`. JSON em UTF-8. Timestamps em UTC com microssegundos (`2026-12-05T14:32:10.123456Z`).
-Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`404 not_found`) e método errado (`405 method_not_allowed`, com `Allow`). Rotas autenticadas usam `Authorization: Bearer <accessToken>` (ADR 0003).
+Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`404 not_found`) e método errado (`405 method_not_allowed`, com `Allow`). Rotas autenticadas usam `Authorization: Bearer <accessToken>` (decisão sessao-jwt-e-refresh).
 
 | Método e rota | Acesso | Resposta |
 |---|---|---|
@@ -9,11 +9,11 @@ Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`
 | `POST /auth/refresh` `{refreshToken}` | público | 200 sessão nova (o refresh é de uso único) · 401 `invalid_refresh_token` |
 | `POST /auth/logout` `{refreshToken}` | público | 204 (idempotente) |
 | `GET /auth/me` | qualquer perfil | 200 usuário |
-| `GET /users` · `POST /users` · `PATCH /users/{id}` | ADMIN, **conferido no banco a cada pedido** (ADR 0027) | 200/201 · 409 `email_conflict` · 422 · 401 se a conta foi desativada · 403 `forbidden` se já não é ADMIN, mesmo com token emitido antes da mudança. O `PATCH` `{role?, active?, password?}` grava tudo ou nada; 422 ao desativar ou rebaixar a própria conta ou o último ADMIN ativo |
+| `GET /users` · `POST /users` · `PATCH /users/{id}` | ADMIN, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 200/201 · 409 `email_conflict` · 422 · 401 se a conta foi desativada · 403 `forbidden` se já não é ADMIN, mesmo com token emitido antes da mudança. O `PATCH` `{role?, active?, password?}` grava tudo ou nada; 422 ao desativar ou rebaixar a própria conta ou o último ADMIN ativo |
 | `GET /products?lot=&limit=&cursor=` · `GET /products/{id}` · `GET /lookup/sku/{sku}` | qualquer perfil | 200 · 404 · 400 `bad_request` (limit/cursor). A lista é paginada (ver "Paginação"), do mais recente para o mais antigo |
-| `POST /products` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (ADR 0027) | 201 · 409 `sku_conflict` · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava |
+| `POST /products` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 201 · 409 `sku_conflict` · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava |
 | `GET /products/{id}/events?limit=&cursor=` | qualquer perfil | 200, mais recente primeiro, com `transactionHash` e `onChainTxHash` (`null` = pendente), paginado (ver "Paginação") · 400 `bad_request` (limit/cursor) |
-| `POST /products/{id}/events` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (ADR 0027) | 201 · 404 · 409 `client_event_conflict` · 409 `proof_chain_broken` (o último evento do produto está sem prova legível no banco; nada é gravado, ADR 0022) · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava. Idempotente por `clientEventId` (UUID): repetir no mesmo produto devolve o mesmo evento; o mesmo `clientEventId` já usado em outro produto devolve 409 e não grava nada |
+| `POST /products/{id}/events` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 201 · 404 · 409 `client_event_conflict` · 409 `proof_chain_broken` (o último evento do produto está sem prova legível no banco; nada é gravado, decisão prova-v2-encadeada) · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava. Idempotente por `clientEventId` (UUID): repetir no mesmo produto devolve o mesmo evento; o mesmo `clientEventId` já usado em outro produto devolve 409 e não grava nada |
 | `GET /blockchain/status` | qualquer perfil | 200 `{enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures}`. `reachable:false` e `currentBlock:null` com a rede fora do ar (continua 200: o banco responde). `registrationFailures` conta TENTATIVAS de registro que falharam (cada rodada do reenvio com a rede fora conta uma, então cresce com o tempo sem que sejam mais provas) desde que o processo subiu. A consulta à rede tem limite de 3 s |
 | `GET /.well-known/assetlinks.json` | **público** | 200 com o pacote e as impressões digitais do app (`ANDROID_CERT_SHA256`); 404 se não configurado. O proxy do domínio do QR precisa encaminhar este caminho à API, sem redirecionar |
 | `GET /public/verifications/{productId}` | **público**, sem dados de usuários | 200 relatório com `seal` (`INTACT`, `PENDING`, `TAMPERED`, `NONE`) e o selo de cada evento · 404 |
@@ -21,13 +21,13 @@ Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`
 Sessão: `{accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, user:{id,email,role,active}}`.
 Evento (entrada): `{status, location?, description?, latitude?, longitude?, accuracyMeters?, clientEventId, recordedAt}` (`recordedAt` em RFC 3339).
 
-## Paginação (ADR 0023)
+## Paginação (decisão paginacao-por-cursor)
 
 As listas de produtos e de eventos aceitam `?limit=` (1 a 500; padrão 100; acima de 500 vale 500) e `?cursor=`. O corpo continua um array JSON. Se há mais itens, a resposta traz `X-Next-Cursor`: repita a chamada com `?cursor=<valor>` até o cabeçalho sumir. O cursor é opaco (não o monte nem o interprete). `limit` ou `cursor` inválido devolve `400 bad_request`.
 
 ## Prova do evento (`transactionHash`)
 
-SHA-256 em hexadecimal da forma canônica do evento: JSON compacto, UTF-8, sem escape de HTML, campos na ordem abaixo, opcionais ausentes como `""` (coordenadas como `null`), `occurredAt` em UTC com 6 casas e coordenadas em graus×1e5 inteiros. Provas novas usam a versão 2 (ADR 0022); provas antigas seguem verificadas na versão 1.
+SHA-256 em hexadecimal da forma canônica do evento: JSON compacto, UTF-8, sem escape de HTML, campos na ordem abaixo, opcionais ausentes como `""` (coordenadas como `null`), `occurredAt` em UTC com 6 casas e coordenadas em graus×1e5 inteiros. Provas novas usam a versão 2 (decisão prova-v2-encadeada); provas antigas seguem verificadas na versão 1.
 
 - v1: `v, eventId, productId, status, location, description, occurredAt, latitudeE5, longitudeE5`.
 - v2: `v, eventId, productId, productName, productSku, productOrigin, productLotCode, productDescription, status, location, description, occurredAt, latitudeE5, longitudeE5, prevHash` (`prevHash` = `transactionHash` do evento anterior do mesmo produto, em minúsculas, ou `""` no primeiro).

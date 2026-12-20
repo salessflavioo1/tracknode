@@ -117,7 +117,7 @@ func TestEthRegistryRegisterRepetidoDevolveATransacaoOriginal(t *testing.T) {
 	}
 }
 
-// ADR 0028: com o hash anterior, o registro marca a anterior como tendo sucessora.
+// decisão sucessora-no-proofregistry: com o hash anterior, o registro marca a anterior como tendo sucessora.
 func TestEthRegistryRegistroEncadeado(t *testing.T) {
 	reg, sim := newSimulatedRegistry(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -185,7 +185,7 @@ func TestEthRegistryContratoLegadoContinuaVerificavel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Troca de contrato (ADR 0004): o novo grava, o antigo fica só para leitura.
+	// Troca de contrato (decisão redes-ethereum-por-ambiente): o novo grava, o antigo fica só para leitura.
 	newAddr, _, _, err := proofregistry.DeployProofRegistry(old.auth, sim.Client(), old.auth.From)
 	if err != nil {
 		t.Fatal(err)

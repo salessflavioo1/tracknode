@@ -105,7 +105,7 @@ SELECT id, product_id, status, stage, location, description, occurred_at, record
 `
 
 // Último evento do produto com leitura travada, dentro da transação de criação (READ COMMITTED em
-// todo banco): o elo da corrente de provas aponta para o último evento confirmado (ADR 0022).
+// todo banco): o elo da corrente de provas aponta para o último evento confirmado (decisão prova-v2-encadeada).
 func (q *Queries) LatestEventByProductForUpdate(ctx context.Context, productID string) (Event, error) {
 	row := q.db.QueryRowContext(ctx, latestEventByProductForUpdate, productID)
 	var i Event

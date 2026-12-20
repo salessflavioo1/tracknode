@@ -14,7 +14,7 @@ contract ProofRegistry {
 
     /// @dev a primeira prova registrada que apontou para este hash como a anterior; zero = nenhuma. Guardar o hash (e
     ///      não só "tem sucessora") deixa a verificação notar o último evento apagado mesmo depois de um evento novo
-    ///      apontar de novo para o mesmo anterior (ADR 0028).
+    ///      apontar de novo para o mesmo anterior (decisão sucessora-no-proofregistry).
     mapping(bytes32 => bytes32) private _successor;
 
     event ProofRegistered(bytes32 indexed hash, address indexed registrar, uint256 timestamp);

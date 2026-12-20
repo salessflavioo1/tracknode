@@ -14,8 +14,8 @@ var (
 	// ErrUnknownContract: a prova foi registrada num contrato que o adaptador não consulta (nem o atual
 	// nem um legado configurado). Não prova adulteração: o selo fica pendente.
 	ErrUnknownContract = errors.New("prova registrada em contrato não configurado")
-	// ErrLinksUnsupported: nenhum contrato configurado tem o registro encadeado (registerLinked/successorOf, ADR
-	// 0028), ou seja, o contrato novo ainda não foi publicado. Não dá para saber se há sucessora; não é adulteração.
+	// ErrLinksUnsupported: nenhum contrato configurado tem o registro encadeado (registerLinked/successorOf, decisão
+	// sucessora-no-proofregistry), ou seja, o contrato novo ainda não foi publicado. Não dá para saber se há sucessora; não é adulteração.
 	ErrLinksUnsupported = errors.New("contrato sem registro encadeado")
 )
 
@@ -49,7 +49,7 @@ type EventData struct {
 	OccurredAt  time.Time
 	LatitudeE5  *int64
 	LongitudeE5 *int64
-	// Product e PrevHash só entram na canonização v2 (ADR 0022).
+	// Product e PrevHash só entram na canonização v2 (decisão prova-v2-encadeada).
 	Product ProductData
 	// PrevHash é o hash hexadecimal da prova do evento imediatamente anterior do mesmo produto, vazio no primeiro.
 	// Na criação, é o do último evento gravado; na verificação, o do evento que de fato vem antes na linha do
@@ -75,7 +75,7 @@ type Proof struct {
 	// reenvio nunca a registra on-chain.
 	HashUnreadable bool
 	// PrevHash é o hash da prova anterior do mesmo produto (zero no primeiro evento, nas provas v1 e nas anteriores
-	// à migration 0006). O registro on-chain o usa para marcar a anterior como tendo sucessora (ADR 0028).
+	// à migration 0006). O registro on-chain o usa para marcar a anterior como tendo sucessora (decisão sucessora-no-proofregistry).
 	PrevHash Hash
 	// CanonicalVersion é a versão da canonização com que Hash foi calculado (CanonicalV1 ou CanonicalV2).
 	CanonicalVersion int
@@ -96,7 +96,7 @@ const (
 	SealTampered Seal = "TAMPERED"
 )
 
-// SuccessorCheck diz quais provas a blockchain registra como a seguinte a esta (ADR 0028), uma por contrato com
+// SuccessorCheck diz quais provas a blockchain registra como a seguinte a esta (decisão sucessora-no-proofregistry), uma por contrato com
 // registro encadeado. Vazio = nenhuma, ou nenhum contrato com o registro encadeado. Unavailable = a rede não
 // respondeu (não dá para confirmar nem negar).
 type SuccessorCheck struct {

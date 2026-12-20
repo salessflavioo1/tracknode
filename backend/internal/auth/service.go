@@ -112,7 +112,7 @@ func (s *Service) CreateUser(ctx context.Context, email, password string, role R
 
 // CreateUserAs cadastra a pedido de actorID, que precisa ser, dentro da transação, um administrador
 // ativo; senão, ErrForbidden. Os administradores ativos ficam travados até a gravação, então um
-// rebaixamento de quem pede não passa no meio (ADR 0027).
+// rebaixamento de quem pede não passa no meio (decisão perfil-conferido-no-banco).
 func (s *Service) CreateUserAs(ctx context.Context, actorID, email, password string, role Role) (User, error) {
 	u, err := s.newUser(email, password, role) // fora da transação: o bcrypt é lento
 	if err != nil {

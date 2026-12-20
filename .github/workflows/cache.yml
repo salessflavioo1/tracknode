@@ -2,7 +2,7 @@ name: Cache da hml
 
 # Grava na hml os caches que os PRs para a hml leem (o GitHub só deixa um PR restaurar cache da
 # própria branch-base ou da padrão). Não testa nada: só compila. Roda quando mudam as dependências
-# de uma parte, ou este arquivo; workflow_dispatch aquece tudo à mão. ADR 0009.
+# de uma parte, ou este arquivo; workflow_dispatch aquece tudo à mão. decisão ci-por-parte.
 on:
   push:
     branches: [hml]

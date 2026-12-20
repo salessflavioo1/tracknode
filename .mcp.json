@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@0.0.88"]
+    },
+    "open-pencil": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@open-pencil/mcp@latest"]
+    },
+    "knowledge-graph": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["-e", "const p=require('node:path'),{spawn}=require('node:child_process');process.env.MEMORY_FILE_PATH=p.join(process.env.CLAUDE_PROJECT_DIR||process.cwd(),'docs','knowledge-graph.jsonl');const c=spawn('npx',['-y','@modelcontextprotocol/server-memory@2.2.4'],{stdio:'inherit',shell:process.platform==='win32'});for(const s of ['SIGINT','SIGTERM'])process.on(s,()=>c.kill(s));c.on('exit',x=>process.exit(x??1))"]
+    }
+  }
+}

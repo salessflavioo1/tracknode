@@ -242,7 +242,7 @@ type fakeChain struct {
 	contract    string        // contrato atual; vazio = "0xatual"
 	known       map[string]bool
 	delay       time.Duration // Exists demora isto e depois responde normalmente
-	noLinks     bool          // contrato antigo, sem registro encadeado (ADR 0028)
+	noLinks     bool          // contrato antigo, sem registro encadeado (decisão sucessora-no-proofregistry)
 	successorOf map[Hash]Hash
 	prevOf      []Hash // o prev de cada chamada de Register, em ordem
 
@@ -424,7 +424,7 @@ func TestVerifyProvaInexistente(t *testing.T) {
 	}
 }
 
-// ADR 0028: a prova guarda o hash da anterior, o reenvio o passa ao registro on-chain, e CheckSuccessor lê a marca.
+// decisão sucessora-no-proofregistry: a prova guarda o hash da anterior, o reenvio o passa ao registro on-chain, e CheckSuccessor lê a marca.
 // fakeTimeline: id do evento → hash da prova do anterior, como a linha do tempo do banco diz hoje.
 type fakeTimeline map[string]string
 

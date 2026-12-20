@@ -8,7 +8,7 @@ import (
 )
 
 // Vetor fixo da v1: se este teste quebrar, todos os hashes v1 já gravados e on-chain deixam de conferir.
-// Mudar a canonização exige versão nova e ADR, não edição deste vetor.
+// Mudar a canonização exige versão nova e decisão no knowledge-graph, não edição deste vetor.
 func TestCanonicalVetorFixo(t *testing.T) {
 	lat, lon := int64(-253070), int64(-4430680)
 	e := EventData{
@@ -38,7 +38,7 @@ func TestCanonicalVetorFixo(t *testing.T) {
 	}
 }
 
-// Vetor fixo da v2 (ADR 0022): mesmas regras do vetor da v1.
+// Vetor fixo da v2 (decisão prova-v2-encadeada): mesmas regras do vetor da v1.
 func TestCanonicalV2VetorFixo(t *testing.T) {
 	lat, lon := int64(-253070), int64(-4430680)
 	e := EventData{

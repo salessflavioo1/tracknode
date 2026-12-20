@@ -32,7 +32,7 @@ contract ProofRegistryContratoTest is Test {
         assertEq(ProofRegistry.exists.selector, bytes4(keccak256("exists(bytes32)")));
         assertEq(ProofRegistry.registeredAt.selector, bytes4(keccak256("registeredAt(bytes32)")));
         assertEq(registry.owner.selector, bytes4(keccak256("owner()")));
-        // registro encadeado (ADR 0028)
+        // registro encadeado (decisão sucessora-no-proofregistry)
         assertEq(ProofRegistry.registerLinked.selector, bytes4(0x048fa5a0));
         assertEq(ProofRegistry.successorOf.selector, bytes4(0xaaa8ab21));
         assertEq(ProofRegistry.registerLinked.selector, bytes4(keccak256("registerLinked(bytes32,bytes32)")));

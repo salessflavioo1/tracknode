@@ -22,10 +22,10 @@ type Events interface {
 
 // Verifier confere os dados atuais de um evento contra a prova gravada e o registro on-chain. Recebe o produto
 // como está hoje e o hash da prova do evento que hoje vem antes dele (vazio se é o primeiro): as provas v2 cobrem
-// os dois, então produto alterado ou evento apagado do meio da linha do tempo não conferem (ADR 0022).
+// os dois, então produto alterado ou evento apagado do meio da linha do tempo não conferem (decisão prova-v2-encadeada).
 type Verifier interface {
 	Verify(ctx context.Context, p ProductInfo, e EventInfo, prevProofHash string) (Check, error)
-	// CheckSuccessor diz qual prova a blockchain registra como a seguinte à do evento (ADR 0028): é o que pega o
+	// CheckSuccessor diz qual prova a blockchain registra como a seguinte à do evento (decisão sucessora-no-proofregistry): é o que pega o
 	// último evento de um produto apagado do banco, que nenhum evento restante aponta.
 	CheckSuccessor(ctx context.Context, e EventInfo) (SuccessorCheck, error)
 }
@@ -133,7 +133,7 @@ func (s *Service) Verify(ctx context.Context, productID string) (Report, error) 
 	return rep, nil
 }
 
-// checkSuccessor confere na blockchain a sucessora anotada para a prova do evento (ADR 0028) contra [next], o hash
+// checkSuccessor confere na blockchain a sucessora anotada para a prova do evento (decisão sucessora-no-proofregistry) contra [next], o hash
 // da prova do evento seguinte na linha do tempo (vazio no mais recente). Outra sucessora registrada quer dizer que
 // um evento depois deste foi apagado, ou que um galho foi criado no lugar dele: devolve true (quem chama decide; no
 // topo, só depois de reler a linha do tempo). Sem sucessora registrada não há o que dizer: o evento seguinte pode

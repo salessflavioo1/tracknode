@@ -32,7 +32,7 @@ type EthRegistry struct {
 	contract *proofregistry.ProofRegistry
 	auth     *bind.TransactOpts
 	// legacy são contratos anteriores, só para leitura: provas registradas neles continuam verificáveis depois
-	// de uma troca de carteira/contrato (ADR 0004). A chave é o endereço em minúsculas.
+	// de uma troca de carteira/contrato (decisão redes-ethereum-por-ambiente). A chave é o endereço em minúsculas.
 	legacy map[string]*proofregistry.ProofRegistry
 	// legacyAddrs são os mesmos legados, em ordem fixa (a configurada).
 	legacyAddrs []common.Address
@@ -42,7 +42,7 @@ type EthRegistry struct {
 	// AlreadyRegistered e gastaria gás).
 	mu       sync.Mutex
 	inflight map[Hash]sentTx
-	// links guarda, por contrato, se o bytecode tem o registro encadeado (ADR 0028). O código de um contrato não
+	// links guarda, por contrato, se o bytecode tem o registro encadeado (decisão sucessora-no-proofregistry). O código de um contrato não
 	// muda, então a resposta vale para sempre depois de lida.
 	links map[common.Address]bool
 }
@@ -141,7 +141,7 @@ func (r *EthRegistry) Contract() string { return contractID(r.address) }
 // Register grava o hash e espera o bloco confirmar. É seguro repetir: se o hash já está
 // no contrato (ex.: a transação minerou mas o back-end caiu antes de anotar), devolve a
 // transação original em vez de enviar outra que reverteria. Com prev e contrato com registro
-// encadeado, usa registerLinked e marca prev como tendo sucessora (ADR 0028).
+// encadeado, usa registerLinked e marca prev como tendo sucessora (decisão sucessora-no-proofregistry).
 func (r *EthRegistry) Register(ctx context.Context, h Hash, prev Hash) (string, error) {
 	tx, found, err := r.findRegistration(ctx, h)
 	if err != nil {

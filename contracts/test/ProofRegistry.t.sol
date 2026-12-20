@@ -70,7 +70,7 @@ contract ProofRegistryTest is Test {
         registry.register(bytes32(0));
     }
 
-    // ADR 0028: registrar com o elo marca a prova anterior, e é assim que se nota o último evento apagado.
+    // decisão sucessora-no-proofregistry: registrar com o elo marca a prova anterior, e é assim que se nota o último evento apagado.
     function test_RegistroEncadeadoMarcaAAnterior() public {
         bytes32 h2 = keccak256("evento-2");
         vm.warp(1_800_000_000);
