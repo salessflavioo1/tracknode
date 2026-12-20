@@ -127,6 +127,26 @@ func TestRepositoryContrato(t *testing.T) {
 				t.Fatalf("depois de marcar mais uma: %d", onChain)
 			}
 		})
+		t.Run("hash da prova anterior vai e volta; vazio é NULL", func(t *testing.T) {
+			const id = "e4000000-0000-4000-a000-000000000004"
+			e.SeedEvent(t, id, pid)
+			if err := repo.Save(ctx, Proof{EventID: id, Hash: h, PrevHash: h, CreatedAt: t0, CanonicalVersion: CanonicalV2}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := repo.FindByEventID(ctx, id)
+			if err != nil || got.PrevHash != h {
+				t.Fatalf("FindByEventID: prev=%x err=%v", got.PrevHash, err)
+			}
+			lote, err := repo.FindByEventIDs(ctx, []string{id, ids[0]})
+			if err != nil || lote[id].PrevHash != h || lote[ids[0]].PrevHash != (Hash{}) {
+				t.Fatalf("FindByEventIDs: %+v err=%v", lote, err)
+			}
+			var nulos int
+			if err := e.DB.QueryRow(db.Rebind(e.Dialect, `SELECT COUNT(*) FROM proofs WHERE prev_hash IS NULL AND event_id = ?`), ids[0]).Scan(&nulos); err != nil || nulos != 1 {
+				t.Fatalf("prova sem anterior deveria gravar NULL: %d err=%v", nulos, err)
+			}
+			e.Exec(t, `DELETE FROM proofs WHERE event_id = ?`, id)
+		})
 		t.Run("hash ilegível no banco não é erro: volta marcado", func(t *testing.T) {
 			e.Exec(t, `UPDATE proofs SET hash = ? WHERE event_id = ?`, strings.Repeat("z", 64), ids[2])
 			got, err := repo.FindByEventID(ctx, ids[2])

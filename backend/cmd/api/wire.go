@@ -67,6 +67,7 @@ func compose(m *db.Manager, users auth.Repository, sessions auth.SessionReposito
 	productSvc := product.NewService(products)
 	proofSvc := proof.NewService(proofs, chain)
 	eventSvc := event.NewService(events, m, eventProducts{productSvc}, eventProofs{proofSvc})
+	proofSvc.WithTimeline(eventSvc) // o reenvio confere o elo na linha do tempo antes de anotá-lo on-chain (ADR 0028)
 	return &app{
 		users: userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
 		verify: verification.NewService(verificationProducts{productSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
@@ -211,4 +212,16 @@ func (v verificationVerifier) Verify(ctx context.Context, p verification.Product
 	return verification.Check{
 		Seal: verification.Seal(res.Seal), LocalMatches: res.LocalMatches, OnChainChecked: res.OnChainChecked, OnChainMatches: res.OnChainMatches,
 	}, nil
+}
+
+func (v verificationVerifier) CheckSuccessor(ctx context.Context, e verification.EventInfo) (verification.SuccessorCheck, error) {
+	res, err := v.svc.CheckSuccessor(ctx, e.ID)
+	if err != nil {
+		return verification.SuccessorCheck{}, err
+	}
+	out := verification.SuccessorCheck{Unavailable: res.Unavailable}
+	for _, h := range res.Successors {
+		out.Successors = append(out.Successors, h.Hex())
+	}
+	return out, nil
 }

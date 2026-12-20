@@ -175,6 +175,34 @@ func (s *Service) ListByProduct(ctx context.Context, productID string) ([]Event,
 	return s.withProofs(ctx, events)
 }
 
+// PrevProofHash devolve, pela linha do tempo de agora, o hash da prova do evento imediatamente anterior ao [eventID]
+// no mesmo produto: vazio se ele é o primeiro ou se o anterior está sem prova legível (ADR 0028, conferência do elo
+// antes do registro on-chain). Evento inexistente (prova órfã, só com o banco mexido): vazio, para a prova ser
+// registrada sem elo em vez de travar o reenvio das demais.
+func (s *Service) PrevProofHash(ctx context.Context, eventID string) (string, error) {
+	e, err := s.repo.FindByID(ctx, eventID)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("buscar evento: %w", err)
+	}
+	list, err := s.ListByProduct(ctx, e.ProductID)
+	if err != nil {
+		return "", err
+	}
+	for i := range list {
+		if list[i].ID != eventID {
+			continue
+		}
+		if i+1 < len(list) && list[i+1].Proof != nil {
+			return list[i+1].Proof.Hash, nil
+		}
+		return "", nil
+	}
+	return "", nil
+}
+
 // Limites de página da listagem HTTP. A verificação pública usa ListByProduct, que precisa da corrente inteira.
 const (
 	DefaultPageLimit = 100

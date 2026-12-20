@@ -50,6 +50,23 @@ func TestCreateRecusaCorrenteQuebrada(t *testing.T) {
 	}
 }
 
+// ADR 0028: o reenvio confere o elo pela linha do tempo de agora; evento inexistente (prova órfã) não trava nada.
+func TestPrevProofHashPelaLinhaDoTempo(t *testing.T) {
+	f := newFixture()
+	base := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)
+	for i, id := range []string{"a", "b", "c"} {
+		e := Event{ID: id, ProductID: pid, OccurredAt: base.Add(time.Duration(i) * time.Minute), ClientEventID: id}
+		f.repo.byID[e.ID], f.repo.byClient[e.ClientEventID] = e, e
+	}
+	f.proofs.known = map[string]ProofInfo{"a": {Hash: "ha"}, "b": {Hash: "hb"}, "c": {Hash: "hc"}}
+	ctx := context.Background()
+	for id, want := range map[string]string{"a": "", "b": "ha", "c": "hb", "sumido": ""} {
+		if got, err := f.svc.PrevProofHash(ctx, id); err != nil || got != want {
+			t.Errorf("PrevProofHash(%s) = %q, %v; quero %q", id, got, err, want)
+		}
+	}
+}
+
 // Relógio que volta não pode inverter a ordem da linha do tempo, senão a corrente e a verificação divergem.
 func TestCreateOccurredAtNuncaVoltaNoMesmoProduto(t *testing.T) {
 	f := newFixture()

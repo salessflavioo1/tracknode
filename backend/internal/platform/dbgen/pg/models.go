@@ -47,6 +47,7 @@ type Proof struct {
 	OnChainAttempts  int32
 	OnChainNextAt    sql.NullTime
 	CanonicalVersion int16
+	PrevHash         sql.NullString
 }
 
 type RefreshToken struct {

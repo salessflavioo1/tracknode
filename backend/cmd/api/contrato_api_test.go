@@ -794,17 +794,7 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			}
 		})
 
-		t.Run("blockchain fora do ar nunca vira veredito falso: continua 200 e PENDING, não TAMPERED", func(t *testing.T) {
-			c.t = t
-			w.chain.down = true
-			defer func() { w.chain.down = false }()
-			r := c.call("GET", pub(w.pid), "", nil)
-			if r.Status != 200 || r.Obj(t)["seal"] != "PENDING" {
-				t.Errorf("rede fora: %d seal=%v, quero 200 PENDING", r.Status, r.Obj(t)["seal"])
-			}
-		})
-
-		t.Run("íntegro só com registro on-chain conferido; adulterar vira TAMPERED", func(t *testing.T) {
+		t.Run("íntegro só com registro on-chain conferido; adulterar vira TAMPERED; rede fora vira PENDING", func(t *testing.T) {
 			c.t = t
 			if _, err := w.app.proofs.RetryPending(context.Background(), 50); err != nil {
 				t.Fatal(err)
@@ -824,6 +814,14 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			e.Exec(t, `UPDATE products SET name = ? WHERE id = ?`, name, w.pid)
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "INTACT" {
 				t.Fatalf("nome restaurado: seal = %v, quero INTACT", got)
+			}
+			// Blockchain fora do ar nunca vira veredito falso: continua 200 e PENDING, não TAMPERED. Vem depois do
+			// INTACT porque a falha abre o disjuntor de leitura por alguns segundos (selo pendente nesse tempo).
+			w.chain.down = true
+			r := c.call("GET", pub(w.pid), "", nil)
+			w.chain.down = false
+			if r.Status != 200 || r.Obj(t)["seal"] != "PENDING" {
+				t.Errorf("rede fora: %d seal=%v, quero 200 PENDING", r.Status, r.Obj(t)["seal"])
 			}
 			e.Exec(t, `UPDATE events SET location = ? WHERE product_id = ?`, "Local falso", w.pid)
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "TAMPERED" {

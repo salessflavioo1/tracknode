@@ -46,7 +46,7 @@ func (q *Queries) DeferProofRetry(ctx context.Context, arg DeferProofRetryParams
 }
 
 const getProof = `-- name: GetProof :one
-SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at, canonical_version FROM proofs WHERE event_id = $1
+SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at, canonical_version, prev_hash FROM proofs WHERE event_id = $1
 `
 
 func (q *Queries) GetProof(ctx context.Context, eventID string) (Proof, error) {
@@ -62,12 +62,13 @@ func (q *Queries) GetProof(ctx context.Context, eventID string) (Proof, error) {
 		&i.OnChainAttempts,
 		&i.OnChainNextAt,
 		&i.CanonicalVersion,
+		&i.PrevHash,
 	)
 	return i, err
 }
 
 const insertProof = `-- name: InsertProof :exec
-INSERT INTO proofs (event_id, hash, created_at, canonical_version) VALUES ($1, $2, $3, $4)
+INSERT INTO proofs (event_id, hash, created_at, canonical_version, prev_hash) VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertProofParams struct {
@@ -75,6 +76,7 @@ type InsertProofParams struct {
 	Hash             string
 	CreatedAt        time.Time
 	CanonicalVersion int16
+	PrevHash         sql.NullString
 }
 
 func (q *Queries) InsertProof(ctx context.Context, arg InsertProofParams) error {
@@ -83,12 +85,13 @@ func (q *Queries) InsertProof(ctx context.Context, arg InsertProofParams) error 
 		arg.Hash,
 		arg.CreatedAt,
 		arg.CanonicalVersion,
+		arg.PrevHash,
 	)
 	return err
 }
 
 const listPendingProofs = `-- name: ListPendingProofs :many
-SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at, canonical_version FROM proofs
+SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at, canonical_version, prev_hash FROM proofs
 WHERE on_chain_tx_hash IS NULL AND (on_chain_next_at IS NULL OR on_chain_next_at <= $1)
 ORDER BY created_at, event_id LIMIT $2
 `
@@ -117,6 +120,7 @@ func (q *Queries) ListPendingProofs(ctx context.Context, arg ListPendingProofsPa
 			&i.OnChainAttempts,
 			&i.OnChainNextAt,
 			&i.CanonicalVersion,
+			&i.PrevHash,
 		); err != nil {
 			return nil, err
 		}

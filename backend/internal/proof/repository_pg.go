@@ -22,6 +22,7 @@ func (r *PGRepository) q(ctx context.Context) *dbpg.Queries { return dbpg.New(r.
 func (r *PGRepository) Save(ctx context.Context, p Proof) error {
 	err := r.q(ctx).InsertProof(ctx, dbpg.InsertProofParams{
 		EventID: p.EventID, Hash: p.Hash.Hex(), CreatedAt: p.CreatedAt, CanonicalVersion: int16(p.CanonicalVersion),
+		PrevHash: prevHashColumn(p.PrevHash),
 	})
 	if db.IsUniqueViolation(err) {
 		return ErrConflict
@@ -49,7 +50,7 @@ func (r *PGRepository) FindByEventIDs(ctx context.Context, ids []string) (map[st
 	out := make(map[string]Proof, len(ids))
 	for start := 0; start < len(ids); start += lookupChunk {
 		chunk := ids[start:min(start+lookupChunk, len(ids))]
-		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, canonical_version FROM proofs WHERE event_id IN (`+
+		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, canonical_version, prev_hash FROM proofs WHERE event_id IN (`+
 			strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)`)
 		args := make([]any, len(chunk))
 		for i, id := range chunk {
@@ -70,7 +71,7 @@ func (r *PGRepository) scanProofs(ctx context.Context, query string, args []any,
 	defer rows.Close()
 	for rows.Next() {
 		var row dbpg.Proof
-		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts, &row.CanonicalVersion); err != nil {
+		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts, &row.CanonicalVersion, &row.PrevHash); err != nil {
 			return fmt.Errorf("ler prova em lote: %w", err)
 		}
 		p := toProofPG(row)
@@ -132,11 +133,14 @@ func (r *PGRepository) DeferRetry(ctx context.Context, eventID string, next time
 	return nil
 }
 
-// toProofPG não falha com hash ilegível: marca HashUnreadable, para a verificação dizer Adulterado em vez de erro.
+// A conversão não falha com hash ilegível: marca HashUnreadable, para a verificação dizer Adulterado em vez de erro.
 func toProofPG(row dbpg.Proof) Proof {
 	h, err := ParseHash(row.Hash)
+	// prev_hash ilegível fica zerado: o registro on-chain só deixa de marcar a anterior; a corrente da forma
+	// canônica (que usa o hash do evento anterior lido da prova dele) é que acusa a adulteração.
+	prev, _ := ParseHash(row.PrevHash.String)
 	return Proof{
-		EventID: row.EventID, Hash: h, HashUnreadable: err != nil, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
+		EventID: row.EventID, Hash: h, HashUnreadable: err != nil, PrevHash: prev, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
 		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
 		OnChainContract: row.OnChainContract.String, OnChainAttempts: int(row.OnChainAttempts),
 	}

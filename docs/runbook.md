@@ -62,6 +62,25 @@ No Coolify, defina `ETH_RPC_URL`, `ETH_CHAIN_ID`, `ETH_CONTRACT_ADDRESS` e `ETH_
 - **RPC:** troque `ETH_RPC_URL` e faça redeploy. Nada mais muda.
 - **Chave/carteira:** o `owner` é imutável no contrato. Trocar de carteira exige novo deploy do contrato (na **mesma rede**) e novo `ETH_CONTRACT_ADDRESS`. **Antes do redeploy, acrescente o endereço antigo a `ETH_LEGACY_CONTRACTS`** (lista separada por vírgula, nunca remova itens): as provas registradas nele continuam verificáveis só para leitura, com o "existia desde" original. Prova de um contrato que não está nem no atual nem nos legados aparece como **Prova pendente**, nunca como Adulterado. As provas não são re-registradas automaticamente no contrato novo.
 
+### Trocar para o contrato com registro encadeado (ADR 0028)
+
+O contrato com `registerLinked`/`successorOf` é o que permite notar o último evento de um produto apagado do banco. Enquanto o contrato configurado for o antigo, a API funciona como antes (registra com `register` e não consulta sucessora) e esse limite continua. A troca é um deploy novo, feito por você, primeiro em hml:
+
+1. Deploy na Sepolia, com o **mesmo** `owner` de hml (a carteira cuja chave está em `ETH_PRIVATE_KEY`):
+   ```
+   cd contracts
+   OWNER_ADDRESS=<endereço da carteira de hml> \
+     forge script script/Deploy.s.sol --rpc-url "$ETH_RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast
+   ```
+   Anote o endereço impresso (`ProofRegistry: 0x...`).
+2. No Coolify de hml, **acrescente o endereço atual a `ETH_LEGACY_CONTRACTS`** (sem tirar nenhum) e troque `ETH_CONTRACT_ADDRESS` pelo novo. Faça redeploy.
+3. Confira: `GET /api/v1/blockchain/status` com `contractVerified: true`; crie dois eventos num produto de teste, espere o reenvio registrar os dois e abra a verificação pública (selo `Íntegro`).
+4. Validado em hml, repita os passos 1 e 2 na mainnet, com a carteira de prod, depois do merge para a `main`.
+
+Antes da troca, a migration `0006` grava o hash da prova anterior em `proofs.prev_hash`. As provas criadas antes dela, ou registradas no contrato antigo, não marcam a anterior: a detecção vale para eventos registrados depois da troca.
+
+Depois da troca, restaurar um backup do banco que perdeu os últimos eventos de um produto mostra esse produto como **Adulterado**: a anotação on-chain da sucessora fica.
+
 ## 5. Rotação de segredos
 
 - `AUTH_JWT_SECRET`: gere com `openssl rand -base64 48`. Trocar derruba os access tokens vigentes (15 min); os clientes renovam pelo refresh.

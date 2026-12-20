@@ -32,11 +32,17 @@ contract ProofRegistryContratoTest is Test {
         assertEq(ProofRegistry.exists.selector, bytes4(keccak256("exists(bytes32)")));
         assertEq(ProofRegistry.registeredAt.selector, bytes4(keccak256("registeredAt(bytes32)")));
         assertEq(registry.owner.selector, bytes4(keccak256("owner()")));
+        // registro encadeado (ADR 0028)
+        assertEq(ProofRegistry.registerLinked.selector, bytes4(0x048fa5a0));
+        assertEq(ProofRegistry.successorOf.selector, bytes4(0xaaa8ab21));
+        assertEq(ProofRegistry.registerLinked.selector, bytes4(keccak256("registerLinked(bytes32,bytes32)")));
+        assertEq(ProofRegistry.successorOf.selector, bytes4(keccak256("successorOf(bytes32)")));
     }
 
     function test_Topic0DoEventoEhFixo() public pure {
         bytes32 topic0 = keccak256("ProofRegistered(bytes32,address,uint256)");
         assertEq(topic0, 0x6979dae16feac53541a63b91de904f762731ce0f18bdbc8d6a6b7b1a506bed14);
+        assertEq(keccak256("ProofLinked(bytes32,bytes32)"), 0x73de424a4ffd1107e03ff6aceafd3c98758863b16f4b79006752eb510d7498ae);
     }
 
     /// "Imutável": não existe nenhuma função para remover, substituir, transferir a posse ou receber ETH.

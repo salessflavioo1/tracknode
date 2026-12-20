@@ -18,17 +18,41 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// memChain imita o contrato com registro encadeado (ADR 0028); noLinks imita o contrato antigo, sem ele.
 type memChain struct {
-	down bool
-	set  map[proof.Hash]bool
+	down    bool
+	noLinks bool
+	set     map[proof.Hash]bool
+	succ    map[proof.Hash]proof.Hash
 }
 
-func (c *memChain) Register(_ context.Context, h proof.Hash) (string, error) {
+func (c *memChain) Register(_ context.Context, h, prev proof.Hash) (string, error) {
 	if c.down {
 		return "", errors.New("rpc fora do ar")
 	}
 	c.set[h] = true
+	if prev != (proof.Hash{}) && !c.noLinks {
+		if c.succ == nil {
+			c.succ = map[proof.Hash]proof.Hash{}
+		}
+		if _, ok := c.succ[prev]; !ok { // a primeira vence, como no contrato
+			c.succ[prev] = h
+		}
+	}
 	return "0x" + h.Hex(), nil
+}
+
+func (c *memChain) SuccessorsOf(_ context.Context, h proof.Hash) ([]proof.Hash, error) {
+	if c.down {
+		return nil, errors.New("rpc fora do ar")
+	}
+	if c.noLinks {
+		return nil, proof.ErrLinksUnsupported
+	}
+	if next, ok := c.succ[h]; ok {
+		return []proof.Hash{next}, nil
+	}
+	return nil, nil
 }
 func (c *memChain) Inspect(context.Context) (proof.ChainInfo, error) {
 	if c.down {
@@ -212,6 +236,71 @@ func TestFluxoProvaCobreProdutoEDetectaEventoApagado(t *testing.T) {
 			}
 		})
 	})
+}
+
+// ADR 0028: o último evento apagado do banco (com a prova) deixa, on-chain, a marca de sucessora no evento que
+// sobrou no topo. Pelo mesmo caminho da página pública, o selo vira Adulterado. Com o contrato antigo (sem registro
+// encadeado), o limite da ADR 0022 continua: o selo fica Íntegro.
+func TestFluxoUltimoEventoApagadoViraAdulterado(t *testing.T) {
+	for _, tc := range []struct {
+		nome    string
+		noLinks bool
+		want    verification.Seal
+	}{
+		{"contrato com registro encadeado", false, verification.SealTampered},
+		{"contrato antigo: limite conhecido", true, verification.SealIntact},
+	} {
+		t.Run(tc.nome, func(t *testing.T) {
+			dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+				ctx := context.Background()
+				a := newTestApp(t, e, &memChain{set: map[proof.Hash]bool{}, noLinks: tc.noLinks})
+				a.verify.WithCacheTTL(0)
+				p, err := a.products.Create(ctx, product.CreateInput{Name: "Café 250 g", SKU: "791", LotCode: "L3"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var ids []string
+				for i, st := range []event.Status{"MANUFACTURED", "PICKED_UP"} {
+					ev, err := a.events.Create(ctx, newEventInput(p.ID, "c4000000-0000-4000-a000-00000000000"+string(rune('1'+i)), st))
+					if err != nil {
+						t.Fatal(err)
+					}
+					ids = append(ids, ev.ID)
+				}
+				if _, err := a.proofs.RetryPending(ctx, 10); err != nil {
+					t.Fatal(err)
+				}
+				if r, err := a.verify.Verify(ctx, p.ID); err != nil || r.Seal != verification.SealIntact {
+					t.Fatalf("corrente intacta: selo=%s err=%v", r.Seal, err)
+				}
+
+				e.Exec(t, `DELETE FROM proofs WHERE event_id = ?`, ids[1])
+				e.Exec(t, `DELETE FROM events WHERE id = ?`, ids[1])
+				r, err := a.verify.Verify(ctx, p.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(r.Events) != 1 || r.Seal != tc.want || r.Events[0].Check.Seal != tc.want {
+					t.Fatalf("último evento apagado: selo=%s eventos=%+v, quero %s", r.Seal, r.Events, tc.want)
+				}
+
+				// Um evento novo, legítimo, aponta de novo para o que sobrou: o galho continua acusado.
+				if _, err := a.events.Create(ctx, newEventInput(p.ID, "c4000000-0000-4000-a000-000000000009", "ARRIVED_AT_HUB")); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := a.proofs.RetryPending(ctx, 10); err != nil {
+					t.Fatal(err)
+				}
+				r, err = a.verify.Verify(ctx, p.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(r.Events) != 2 || r.Seal != tc.want || r.Events[1].Check.Seal != tc.want {
+					t.Fatalf("evento novo depois da remoção: selo=%s eventos=%+v, quero %s", r.Seal, r.Events, tc.want)
+				}
+			})
+		})
+	}
 }
 
 // Eventos criados ao mesmo tempo no mesmo produto (inclusive o primeiro) formam uma corrente válida:
