@@ -85,7 +85,7 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 
 ## Front-end (`frontend/`)
 
-- Página pública de verificação `/v/{uuid}`. React 19 + Vite + TS estrito + TanStack Query, FSD. Os tokens de cor e tipografia ficam em `frontend/src/shared/styles/tokens.css`; desenho novo segue a "Aprovação de design" do `AGENTS.md` (ADR 0026).
+- Página pública de verificação `/v/{uuid}`. React 19 + Vite + TS estrito + TanStack Query, FSD. Os tokens de cor e tipografia ficam em `frontend/src/shared/styles/tokens.css`; desenho novo segue "Telas e design" do `AGENTS.md`.
 - `entities/verification` valida o JSON da API na borda (`parseReport`) e tem o hook `useVerification` (1 retry só para rede/5xx). `widgets/verification-report` nunca esconde evento antigo `PENDING`/`TAMPERED` atrás de "ver anteriores". Caminho que não é `/v/{uuid}` não consulta o servidor.
 - Em produção, servir `dist/` com fallback para `index.html` em `/v/*` e API na mesma origem (ou `CORS_ALLOWED_ORIGINS`).
 - Testes: vitest (unitário/componente) + E2E Playwright (mobile e desktop). Os E2E que criam dados exigem `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD` e, contra URL remota, `E2E_ALLOW_WRITES=1`. Cores do selo em `src/shared/styles/tokens.css`.
@@ -97,6 +97,6 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 - **Detalhe do produto:** cargas numeradas (`loadGen`) para só a mais recente gravar na tela; recarga silenciosa não troca tela online por cache nem por erro; `watchPendingProofs` consulta de novo (esperas 3/5/8/13/20/30 s) só enquanto a tela está visível e há prova pendente vinda do servidor.
 - **Decisão de produto (responsável, 2026-12-07)** fora do ADR: troca de perfil pelo link "Alterar perfil" (diálogo).
 - **Marca no app:** `res/drawable/ic_brand.xml` (também foreground do ícone adaptativo, fundo branco) e `res/font/space_grotesk_bold.ttf` (OFL em `mobile/licenses`), copiados de `frontend/public/favicon.svg`.
-- **UI:** componentes em `ui/common` (ícones próprios, sem `icons-extended`). Antes de codificar, conferir o desenho aprovado (protótipo em `docs/prototipo/` e, para telas novas, o desenho aprovado no Open-Pencil ou em mockup HTML, ADR 0026) e depois conferir no aparelho.
+- **UI:** componentes em `ui/common` (ícones próprios, sem `icons-extended`). Antes de codificar, conferir o desenho aprovado (protótipo em `docs/prototipo/` e, para telas novas, o desenho aprovado no Open-Pencil ou em mockup HTML, `AGENTS.md`) e depois conferir no aparelho.
 - **Lições que só apareceram no aparelho:** o Keystore recusa IV do chamador; `body.string()` na thread principal dá `NetworkOnMainThreadException` (o `HttpExecutor` usa `Dispatchers.IO`); `PreviewView` como `SurfaceView` vazava (usar modo `COMPATIBLE`). `adb reverse --remove` não derruba conexões já abertas (keep-alive): espere mais de 60 s antes de testar offline. Aparelho por cabo usa `http://localhost:8080/` (`127.0.0.1` é bloqueado pela network security config). Testes instrumentais desinstalam o app ao terminar.
 - Roteiro de fumaça manual em `mobile/README.md`.

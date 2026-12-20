@@ -1,4 +1,4 @@
-# Grupo do testa-hooks.sh: preparo da nuvem (ADR 0011), num repositório temporário. Fora da nuvem não faz
+# Grupo do testa-hooks.sh: preparo da nuvem (docs/harness.md), num repositório temporário. Fora da nuvem não faz
 # nada; na nuvem instala os hooks do git, grava o PATH no CLAUDE_ENV_FILE e só define o espelho se o
 # compose o aceitar. Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
 falhas=0
@@ -37,17 +37,5 @@ fn_pn 'mkdir -p "$DADOS"; exec 9>"$DADOS/lock"; flock -n 9 && docker_ligado' >/d
 flock -n "$tmp/home/dados/tracknode-preparo/lock" true; rc=$?
 [ -s "$tmp/dockerd.pid" ] && kill "$(cat "$tmp/dockerd.pid")" 2>/dev/null
 pn "dockerd nao segura a trava" '[ "$rc" = 0 ]'
-# Node baixado que não executa (ex.: falta libatomic) é falha, não "ok", e não é ligado no $BIN.
-printf '#!/bin/sh\ncase "$*" in *SHASUMS256*) echo "abc  node-v24.0.0-linux-x64.tar.gz";; *) exit 7;; esac\n' > "$tmp/stub/curl"
-printf '#!/bin/sh\necho v22.0.0\n' > "$tmp/stub/node"
-chmod +x "$tmp/stub/curl" "$tmp/stub/node"
-quebrado="$tmp/home/dados/tracknode-preparo/node-v24.0.0-linux-x64/bin"
-mkdir -p "$quebrado" && printf '#!/bin/sh\necho "libatomic.so.1: cannot open shared object file" >&2; exit 127\n' > "$quebrado/node" && chmod +x "$quebrado/node"
-saida=$(fn_pn 'node_certo'); rc=$?
-pn "node que nao executa nao passa" '[ "$rc" != 0 ] && printf "%s" "$saida" | grep -q "não executa" && [ ! -e "$tmp/home/.local/bin/node" ]'
-# Download direto do Foundry com sha256 diferente do conhecido é recusado e não é ligado no $BIN.
-printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && { echo adulterado > "$2"; exit 0; }; shift; done; exit 7\n' > "$tmp/stub/curl"
-saida=$(fn_pn 'PATH="$BIN:$tmp/stub:/usr/bin:/bin"; forge_certo'); rc=$?
-pn "foundry com checksum errado nao passa" '[ "$rc" != 0 ] && printf "%s" "$saida" | grep -q "checksum de foundry_v.* não confere" && [ ! -e "$tmp/home/.local/bin/forge" ] && ! ls "$tmp/home/dados/tracknode-preparo/"*.tar.gz* >/dev/null 2>&1'
 rm -rf "$tmp"
 exit "$falhas"

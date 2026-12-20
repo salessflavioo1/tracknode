@@ -3,10 +3,10 @@
 # num bash próprio) e soma as falhas. Rode da raiz do projeto: bash scripts/testa-hooks.sh
 # (sai com 1 se algum caso falhar).
 # Caso novo de um assunto novo vai num arquivo novo da pasta (ex.: 60-<assunto>.sh), sem mexer nos
-# outros (ADR 0014). Cada grupo recebe RAIZ, H e P, imprime "ok    [...]" ou "FALHA [...]" por caso
+# outros. Cada grupo recebe RAIZ, H e P, imprime "ok    [...]" ou "FALHA [...]" por caso
 # e sai com o nº de falhas.
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-H="$RAIZ/.claude/hooks/pre-edicao.sh"
+H="$RAIZ/.claude/hooks/aviso-pr.sh"
 P="$RAIZ/.claude/hooks/protocolo-sessao.sh"
 export RAIZ H P
 falhas=0

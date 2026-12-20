@@ -1,6 +1,6 @@
 # TrackNode · página pública de verificação
 
-React · Vite · TypeScript estrito · TanStack Query, em Feature-Sliced Design (`app → pages → widgets → features → entities → shared`). O desenho novo segue a "Aprovação de design" do `AGENTS.md` (Open-Pencil ou mockup HTML, ADR 0026).
+React · Vite · TypeScript estrito · TanStack Query, em Feature-Sliced Design (`app → pages → widgets → features → entities → shared`). O desenho novo segue "Telas e design" do `AGENTS.md` (Open-Pencil ou mockup HTML).
 
 ```
 pnpm dev          # http://127.0.0.1:5173 (proxy /api -> http://127.0.0.1:8080; VITE_API_PROXY troca o destino)
