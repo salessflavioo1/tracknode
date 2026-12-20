@@ -11,6 +11,5 @@ contracts/lib/** linguist-vendored
 backend/internal/platform/dbgen/** linguist-generated
 backend/internal/platform/ethereum/** linguist-generated
 mobile/app/schemas/** linguist-generated
-# Documentação, protótipo e evidências não são código:
+# Documentação e protótipo não são código:
 docs/** linguist-documentation
-artifacts/** linguist-documentation

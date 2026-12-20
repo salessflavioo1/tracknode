@@ -1,0 +1,13 @@
+# Só as actions do CI: ficam fixadas por SHA e envelhecem sem aviso. Um PR por mês com todas juntas.
+# As dependências da aplicação já recebem os alertas e as correções de segurança do Dependabot (Settings).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
