@@ -393,6 +393,47 @@ func TestVerifyProvaInexistente(t *testing.T) {
 	}
 }
 
+// Hash ilegível no banco (o repository marca HashUnreadable): Adulterado na verificação, fora do Lookup e nunca
+// registrado on-chain, sem travar a fila do reenvio.
+func TestProvaComHashIlegivel(t *testing.T) {
+	ctx := context.Background()
+	repo, chain := newFakeRepo(), newFakeChain()
+	svc := NewService(repo, chain)
+	e := sampleEvent()
+	if _, err := svc.Record(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	outro := sampleEvent()
+	outro.EventID = "e2"
+	if _, err := svc.Record(ctx, outro); err != nil {
+		t.Fatal(err)
+	}
+	p := repo.proofs["e1"]
+	p.Hash, p.HashUnreadable = Hash{}, true
+	repo.proofs["e1"] = p
+
+	if v, err := svc.Verify(ctx, e); err != nil || v.Seal != SealTampered || v.LocalMatches {
+		t.Errorf("Verify = %+v, err=%v; quero Adulterado sem erro", v, err)
+	}
+	found, err := svc.Lookup(ctx, []string{"e1", "e2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := found["e1"]; ok || len(found) != 1 {
+		t.Errorf("Lookup = %v; a prova ilegível não sai como hash para quem lê", found)
+	}
+	n, err := svc.RetryPending(ctx, 10)
+	if err != nil || n != 1 {
+		t.Fatalf("RetryPending: n=%d err=%v; quero registrar só a legível", n, err)
+	}
+	if chain.registered[Hash{}] || repo.proofs["e1"].OnChainTxHash != "" {
+		t.Error("prova ilegível não pode ser registrada on-chain")
+	}
+	if repo.nextAt["e1"].IsZero() {
+		t.Error("a prova ilegível deveria ser adiada, para não ocupar a fila do reenvio")
+	}
+}
+
 func TestRetryPendingParaNaPrimeiraFalhaDaBlockchain(t *testing.T) {
 	ctx := context.Background()
 	chain := newFakeChain()

@@ -67,6 +67,10 @@ type ProductData struct {
 type Proof struct {
 	EventID string
 	Hash    Hash
+	// HashUnreadable: o hash gravado no banco não é um SHA-256 em hexadecimal (Hash fica zerado). Só existe se
+	// alguém mexeu no banco: a verificação dá Adulterado, a prova sai das consultas de leitura (Lookup) e o
+	// reenvio nunca a registra on-chain.
+	HashUnreadable bool
 	// CanonicalVersion é a versão da canonização com que Hash foi calculado (CanonicalV1 ou CanonicalV2).
 	CanonicalVersion int
 	CreatedAt        time.Time

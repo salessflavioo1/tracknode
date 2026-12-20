@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +125,21 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 			if _, onChain, _ := repo.Count(ctx); onChain != 2 {
 				t.Fatalf("depois de marcar mais uma: %d", onChain)
+			}
+		})
+		t.Run("hash ilegível no banco não é erro: volta marcado", func(t *testing.T) {
+			e.Exec(t, `UPDATE proofs SET hash = ? WHERE event_id = ?`, strings.Repeat("z", 64), ids[2])
+			got, err := repo.FindByEventID(ctx, ids[2])
+			if err != nil || !got.HashUnreadable || got.Hash != (Hash{}) {
+				t.Fatalf("FindByEventID: got=%+v err=%v", got, err)
+			}
+			lote, err := repo.FindByEventIDs(ctx, ids)
+			if err != nil || len(lote) != 3 || !lote[ids[2]].HashUnreadable || lote[ids[0]].HashUnreadable {
+				t.Fatalf("FindByEventIDs: %+v err=%v", lote, err)
+			}
+			pend, err := repo.ListPendingOnChain(ctx, time.Now().UTC(), 10)
+			if err != nil || len(pend) != 1 || !pend[0].HashUnreadable {
+				t.Fatalf("ListPendingOnChain: %+v err=%v", pend, err)
 			}
 		})
 		t.Run("não encontrado", func(t *testing.T) {

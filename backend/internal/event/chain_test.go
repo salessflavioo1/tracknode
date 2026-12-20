@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -32,6 +33,23 @@ func TestCreateEncadeiaComOEventoAnterior(t *testing.T) {
 	}
 }
 
+// Evento anterior sem prova legível (apagada ou estragada no banco): recomeçar a corrente com elo vazio
+// deixaria apagar o histórico anterior e o selo ainda dar Íntegro. Create recusa e não grava nada.
+func TestCreateRecusaCorrenteQuebrada(t *testing.T) {
+	f := newFixture()
+	if _, err := f.svc.Create(context.Background(), input()); err != nil {
+		t.Fatal(err)
+	}
+	in := input()
+	in.ClientEventID = "c1000000-0000-4000-a000-000000000002"
+	if _, err := f.svc.Create(context.Background(), in); !errors.Is(err, ErrBrokenChain) {
+		t.Fatalf("erro = %v, quero ErrBrokenChain", err)
+	}
+	if len(f.proofs.recorded) != 1 {
+		t.Fatalf("provas gravadas = %d, quero só a do 1º evento", len(f.proofs.recorded))
+	}
+}
+
 // Relógio que volta não pode inverter a ordem da linha do tempo, senão a corrente e a verificação divergem.
 func TestCreateOccurredAtNuncaVoltaNoMesmoProduto(t *testing.T) {
 	f := newFixture()
@@ -39,6 +57,7 @@ func TestCreateOccurredAtNuncaVoltaNoMesmoProduto(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.proofs.known = map[string]ProofInfo{first.ID: {Hash: "hash-do-primeiro"}}
 	f.svc.now = func() time.Time { return first.OccurredAt.Add(-time.Hour) }
 	in := input()
 	in.ClientEventID = "c1000000-0000-4000-a000-000000000002"

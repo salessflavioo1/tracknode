@@ -830,6 +830,45 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 				t.Errorf("evento editado direto no banco: seal = %v, quero TAMPERED", got)
 			}
 		})
+
+		t.Run("hash de prova ilegível no banco vira TAMPERED, não 500", func(t *testing.T) {
+			c.t = t
+			ev := func(status string) string {
+				r := c.call("POST", "/api/v1/products/"+w.pid2+"/events", w.oper, ctEvent(uuid.NewString(), status))
+				if r.Status != 201 {
+					t.Fatalf("criar evento: %d %s", r.Status, r.Raw)
+				}
+				return r.Obj(t)["id"].(string)
+			}
+			primeiro, segundo := ev("ARRIVED_AT_HUB"), ev("STORED")
+			estraga := func(id string) {
+				e.Exec(t, `UPDATE proofs SET hash = ? WHERE event_id = ?`, strings.Repeat("z", 64), id)
+			}
+
+			estraga(primeiro)
+			r := c.call("GET", pub(w.pid2), "", nil)
+			if r.Status != 200 || r.Obj(t)["seal"] != "TAMPERED" {
+				t.Fatalf("hash ilegível: %d %s, quero 200 TAMPERED", r.Status, r.Raw)
+			}
+			for _, x := range r.Obj(t)["events"].([]any) {
+				if s := x.(map[string]any)["seal"]; s != "TAMPERED" {
+					t.Errorf("evento %v: seal = %v; o dele e o seguinte (pela corrente) são TAMPERED", x.(map[string]any)["id"], s)
+				}
+			}
+			if _, err := w.app.proofs.RetryPending(context.Background(), 50); err != nil {
+				t.Errorf("o reenvio não pode parar por uma prova ilegível: %v", err)
+			}
+
+			// Com a prova do último evento ilegível, um evento novo não recomeça a corrente: é recusado.
+			estraga(segundo)
+			r = c.call("POST", "/api/v1/products/"+w.pid2+"/events", w.oper, ctEvent(uuid.NewString(), "IN_TRANSIT"))
+			if r.Status != 409 || r.Obj(t)["error"].(map[string]any)["code"] != "proof_chain_broken" {
+				t.Errorf("evento sobre corrente quebrada: %d %s, quero 409 proof_chain_broken sem gravar", r.Status, r.Raw)
+			}
+			if n := len(c.call("GET", pub(w.pid2), "", nil).Obj(t)["events"].([]any)); n != 2 {
+				t.Errorf("eventos = %d, quero 2 (nada gravado)", n)
+			}
+		})
 	})
 }
 

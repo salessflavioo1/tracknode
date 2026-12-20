@@ -40,7 +40,7 @@ func (r *PGRepository) FindByEventID(ctx context.Context, eventID string) (Proof
 	if err != nil {
 		return Proof{}, fmt.Errorf("ler prova: %w", err)
 	}
-	return toProofPG(row)
+	return toProofPG(row), nil
 }
 
 // FindByEventIDs busca várias provas de uma vez (em lotes). Eventos sem prova ficam fora do mapa.
@@ -73,10 +73,7 @@ func (r *PGRepository) scanProofs(ctx context.Context, query string, args []any,
 		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts, &row.CanonicalVersion); err != nil {
 			return fmt.Errorf("ler prova em lote: %w", err)
 		}
-		p, err := toProofPG(row)
-		if err != nil {
-			return err
-		}
+		p := toProofPG(row)
 		out[p.EventID] = p
 	}
 	if err := rows.Err(); err != nil {
@@ -92,11 +89,7 @@ func (r *PGRepository) ListPendingOnChain(ctx context.Context, now time.Time, li
 	}
 	out := make([]Proof, 0, len(rows))
 	for _, row := range rows {
-		p, err := toProofPG(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
+		out = append(out, toProofPG(row))
 	}
 	return out, nil
 }
@@ -139,14 +132,12 @@ func (r *PGRepository) DeferRetry(ctx context.Context, eventID string, next time
 	return nil
 }
 
-func toProofPG(row dbpg.Proof) (Proof, error) {
+// toProofPG não falha com hash ilegível: marca HashUnreadable, para a verificação dizer Adulterado em vez de erro.
+func toProofPG(row dbpg.Proof) Proof {
 	h, err := ParseHash(row.Hash)
-	if err != nil {
-		return Proof{}, fmt.Errorf("hash gravado inválido no evento %s: %w", row.EventID, err)
-	}
 	return Proof{
-		EventID: row.EventID, Hash: h, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
+		EventID: row.EventID, Hash: h, HashUnreadable: err != nil, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
 		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
 		OnChainContract: row.OnChainContract.String, OnChainAttempts: int(row.OnChainAttempts),
-	}, nil
+	}
 }

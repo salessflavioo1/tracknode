@@ -97,9 +97,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 			if err != nil {
 				return fmt.Errorf("buscar prova do evento anterior: %w", err)
 			}
-			if p, ok := found[prev.ID]; ok {
-				prevHash = p.Hash
+			p, ok := found[prev.ID]
+			if !ok {
+				// O evento anterior existe sem prova legível (apagada ou estragada no banco): recomeçar a corrente
+				// com prevHash vazio deixaria apagar o histórico anterior sem rastro. Melhor não gravar.
+				return fmt.Errorf("%w: evento anterior %s sem prova legível", ErrBrokenChain, prev.ID)
 			}
+			prevHash = p.Hash
 			// A linha do tempo é ordenada por OccurredAt: ele nunca volta atrás no mesmo produto, mesmo que o
 			// relógio do servidor volte, senão a ordem da corrente e a da verificação divergiriam.
 			if !now.After(prev.OccurredAt) {

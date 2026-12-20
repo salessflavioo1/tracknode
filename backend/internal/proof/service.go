@@ -86,6 +86,13 @@ func (s *Service) Lookup(ctx context.Context, eventIDs []string) (map[string]Pro
 	if err != nil {
 		return nil, fmt.Errorf("buscar provas: %w", err)
 	}
+	// Prova com hash ilegível conta como ausente para quem lê (linha do tempo, elo da corrente): não há hash para
+	// mostrar nem para encadear. A verificação do evento dela dá Adulterado (Verify).
+	for id, p := range out {
+		if p.HashUnreadable {
+			delete(out, id)
+		}
+	}
 	return out, nil
 }
 
@@ -105,6 +112,13 @@ func (s *Service) RetryPending(ctx context.Context, limit int) (int, error) {
 	done := 0
 	var deferred error
 	for _, p := range pending {
+		if p.HashUnreadable {
+			// Não há o que registrar (e registrar um hash zerado seria mentir on-chain). Sai da frente da fila.
+			if err := s.repo.DeferRetry(ctx, p.EventID, s.now().Add(retryBackoff(p.OnChainAttempts))); err != nil {
+				return done, fmt.Errorf("adiar prova ilegível %s: %w", p.EventID, err)
+			}
+			continue
+		}
 		rctx, cancel := context.WithTimeout(ctx, registerTimeout)
 		tx, err := s.chain.Register(rctx, p.Hash)
 		cancel()
@@ -162,6 +176,11 @@ func (s *Service) Verify(ctx context.Context, current EventData) (Verification, 
 		return Verification{}, fmt.Errorf("buscar prova do evento %s: %w", current.EventID, err)
 	}
 	v := Verification{EventID: current.EventID}
+	if p.HashUnreadable {
+		// O hash gravado nem é um SHA-256: só existe assim se alguém mexeu no banco.
+		v.Seal = SealTampered
+		return v, nil
+	}
 	h, err := ComputeHash(p.CanonicalVersion, current)
 	if errors.Is(err, ErrInvalidEvent) {
 		// Os dados gravados nem formam uma prova válida (versão desconhecida, produto sem nome...): só existe

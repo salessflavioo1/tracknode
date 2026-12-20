@@ -103,6 +103,9 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", ErrProductNotFound.Error())
 	case errors.Is(err, ErrClientEventConflict):
 		httpx.Error(w, http.StatusConflict, "client_event_conflict", ErrClientEventConflict.Error())
+	case errors.Is(err, ErrBrokenChain):
+		// 4xx, não 5xx: a recusa é permanente, e o app trata 5xx como falha passageira e para a fila inteira.
+		httpx.Error(w, http.StatusConflict, "proof_chain_broken", ErrBrokenChain.Error())
 	default:
 		httpx.InternalError(w)
 	}

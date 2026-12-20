@@ -44,7 +44,7 @@ func (r *MySQLRepository) FindByEventID(ctx context.Context, eventID string) (Pr
 	if err != nil {
 		return Proof{}, fmt.Errorf("ler prova: %w", err)
 	}
-	return toProofMySQL(row)
+	return toProofMySQL(row), nil
 }
 
 // FindByEventIDs busca várias provas de uma vez (em lotes). Eventos sem prova ficam fora do mapa.
@@ -77,10 +77,7 @@ func (r *MySQLRepository) scanProofs(ctx context.Context, query string, args []a
 		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts, &row.CanonicalVersion); err != nil {
 			return fmt.Errorf("ler prova em lote: %w", err)
 		}
-		p, err := toProofMySQL(row)
-		if err != nil {
-			return err
-		}
+		p := toProofMySQL(row)
 		out[p.EventID] = p
 	}
 	if err := rows.Err(); err != nil {
@@ -96,11 +93,7 @@ func (r *MySQLRepository) ListPendingOnChain(ctx context.Context, now time.Time,
 	}
 	out := make([]Proof, 0, len(rows))
 	for _, row := range rows {
-		p, err := toProofMySQL(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
+		out = append(out, toProofMySQL(row))
 	}
 	return out, nil
 }
@@ -143,14 +136,12 @@ func (r *MySQLRepository) DeferRetry(ctx context.Context, eventID string, next t
 	return nil
 }
 
-func toProofMySQL(row dbmysql.Proof) (Proof, error) {
+// toProofMySQL não falha com hash ilegível: marca HashUnreadable, para a verificação dizer Adulterado em vez de erro.
+func toProofMySQL(row dbmysql.Proof) Proof {
 	h, err := ParseHash(row.Hash)
-	if err != nil {
-		return Proof{}, fmt.Errorf("hash gravado inválido no evento %s: %w", row.EventID, err)
-	}
 	return Proof{
-		EventID: row.EventID, Hash: h, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
+		EventID: row.EventID, Hash: h, HashUnreadable: err != nil, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
 		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
 		OnChainContract: row.OnChainContract.String, OnChainAttempts: int(row.OnChainAttempts),
-	}, nil
+	}
 }

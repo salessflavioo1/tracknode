@@ -14,6 +14,9 @@ var (
 	// ErrClientEventConflict: o clientEventId já identifica um evento de OUTRO produto. Repetir a chave
 	// só é idempotente para o mesmo produto; devolver o evento alheio faria o cliente achar que gravou.
 	ErrClientEventConflict = errors.New("clientEventId já usado em outro produto")
+	// ErrBrokenChain: o último evento do produto não tem prova legível (só acontece se alguém mexeu no banco).
+	// Create recusa, em vez de recomeçar a corrente de provas (ADR 0022). HTTP 409 proof_chain_broken.
+	ErrBrokenChain = errors.New("corrente de provas do produto quebrada")
 )
 
 type Status string

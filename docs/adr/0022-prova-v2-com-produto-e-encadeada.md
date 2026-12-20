@@ -36,7 +36,10 @@ Opção 3.
 ## Consequências
 - Ficam `Adulterado`:
   - editar no banco o nome, o SKU, a origem, o lote ou a descrição de um produto marca todos os eventos v2 dele;
-  - apagar ou trocar um evento do meio (com ou sem a prova) marca o evento seguinte.
+  - apagar ou trocar um evento do meio (com ou sem a prova) marca o evento seguinte;
+  - um hash de prova ilegível no banco (que não é um SHA-256 em hexadecimal) marca o evento dele e o seguinte. O repository não falha com ele: devolve a prova marcada (`HashUnreadable`); a verificação dá `Adulterado` em vez de erro 500, a leitura da linha do tempo trata essa prova como ausente (sem hash para mostrar nem para encadear) e o reenvio nunca a registra on-chain, só a adia.
+- Criar um evento quando o último evento do produto não tem prova legível (apagada ou ilegível) é recusado (`event.ErrBrokenChain`, resposta 409 `proof_chain_broken`) e nada é gravado. É 4xx de propósito: a recusa é permanente, e o app trata 5xx como falha passageira e pararia a fila offline inteira; com 409, o evento fica visível como não enviado e o resto da fila segue. Antes, a prova apagada fazia o evento novo recomeçar a corrente com `prevHash` vazio: quem apagasse depois os eventos anteriores deixaria o selo `Íntegro` só com o evento novo.
+- Testes: `TestProvaComHashIlegivel` e `TestCreateRecusaCorrenteQuebrada` (unitários), o caso "hash ilegível" do `TestRepositoryContrato` de `proof` e o de `TestContratoVerificacaoPublica` (HTTP), nos quatro bancos.
 - Limite conhecido: apagar só o último evento (e sua prova) não é detectado. Para fechar isso seria preciso ancorar a cabeça da corrente fora do banco (por exemplo, no `ProofRegistry`), o que fica para outra decisão.
 - Produtos com provas v1 e v2 misturadas: o primeiro evento v2 aponta para a prova v1 anterior, então a corrente começa ali. Os eventos v1 continuam sem cobrir o produto.
 - Uma futura rota de edição de produto precisa de decisão própria: com esta ADR, editar o cadastro invalida as provas v2.
