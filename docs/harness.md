@@ -7,15 +7,15 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 | Peça | Onde | O que faz |
 |---|---|---|
 | Regras | `AGENTS.md`, `CLAUDE.md` | Projeto no `AGENTS.md`; só o que é do Claude Code no `CLAUDE.md`. |
-| Skills | `.claude/skills/` | `go-idiomatico`, `frontend-fsd`, `testes-pragmaticos`. O Claude Code as carrega pela descrição. |
+| Skills | `.claude/skills/` | Lista e escopo no `CLAUDE.md`. O Claude Code as carrega pela descrição. |
 | Subagente | `.claude/agents/arquiteto-revisor.md` | Revisão de arquitetura (Opus, só leitura). Quando usar: `CLAUDE.md`. |
 | Permissões | `.claude/settings.json` | Lista `allow` de leitura e testes, `acceptEdits`, sem `ask` nem `deny`. Plugins sincronizados que falham na nuvem ficam desligados. Ajustes locais em `.claude/settings.local.json` (fora do Git). |
 | SessionStart | `.claude/hooks/protocolo-sessao.sh` | Na nuvem, chama o preparo. Depois só avisa (`[HARNESS — AVISOS]`): hooks do git ou gitleaks faltando, branch `main`. Nunca falha. |
-| PreToolUse | `.claude/hooks/aviso-pr.sh` | Só na abertura de PR, só avisa: `[REVISAO DE ARQUITETURA]` se o PR leva migration, `cmd/api`, `proof`, `auth` ou `contracts/src`; `[TESTE DE TELA]` se leva `frontend/src`. Bash comum sai sem abrir `node`. |
+| PreToolUse | `.claude/hooks/aviso-pr.sh` | Só na abertura de PR, só avisa: `[REVISAO DE ARQUITETURA]` se o PR leva migration, query ou `repository_*.go`, `cmd/api`, `proof`, `auth` ou `contracts/src`; `[TESTE DE TELA]` se leva `frontend/src`. Bash comum sai sem abrir `node`. |
 | pre-commit | `scripts/hooks/pre-commit` | Gitleaks no que está staged, com o `.gitleaks.toml`. |
 | pre-push | `scripts/hooks/pre-push` | Recusa push direto (ou remoção) de `hml` e `main`. |
 | Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git e grava PATH e espelho de imagens na hora; liga o `dockerd` e instala o gitleaks (`go install`, versão do `mise.toml`) em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
-| CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (ADR 0009). `cache.yml` grava na `hml` os caches de Go e Gradle. |
+| CI | `.github/workflows/ci.yml`, `cache.yml` | Só em PR para `hml`/`main`; Gitleaks sempre, cada parte só se mudou; `CI ok` é o check do merge (ADR 0009). `cache.yml` grava na `hml` os caches de Go e Gradle. Sem gatilho em outras branches (limite de minutos do plano gratuito); E2E e emulador ficam fora do Actions. |
 | Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `scripts/`, `docs/adr/` ou o config do `pnpm tela`. |
 
 ## Instalar

@@ -13,8 +13,8 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 
 ## Memória do projeto
 
-- O que o time sabe vive em arquivos versionados (ADR 0005): `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations, blockchain, app), `docs/api.md` (contrato HTTP), `docs/runbook.md` (deploy, rollback, backup, segredos) e `docs/adr/indice.md`.
-- Ordem de verdade: código > ADR que vale > documentos. Antes de editar um módulo, leia a seção dele em `docs/arquitetura.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança; módulo sem seção ganha a seção.
+- O que o time sabe vive em arquivos versionados (ADR 0005): `docs/arquitetura.md` (módulos, portas, contratos), `docs/regras-operacionais.md` (Coolify, migrations, blockchain), `docs/api.md` (contrato HTTP), `docs/runbook.md` (deploy, rollback, backup, segredos) e `docs/adr/indice.md`.
+- Ordem de verdade: código > ADR que vale > documentos; documento que diverge do código se corrige na hora (divergência com ADR que vale: siga a ADR e avise o responsável). Antes de editar um módulo, leia a seção dele em `docs/arquitetura.md`. Mudou módulo, porta, variável de ambiente, migration ou regra de operação: atualize o documento na mesma mudança; módulo sem seção ganha a seção.
 - Nenhum documento registra segredo, token, chave, IP de servidor ou URL de infraestrutura.
 - **ADRs:** uma por decisão do produto (arquitetura, contrato entre módulos, ferramenta, política). Leia o índice `docs/adr/indice.md` e abra só a ADR do assunto que vale. Decisão que muda vira ADR nova com `- Substitui: ADR NNNN`; a antiga não se edita, só a linha dela no índice muda (ADR 0021). Mudança no harness não vira ADR: vai para `docs/harness.md`.
 
@@ -25,7 +25,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 - **Camadas:** `handler` (HTTP) → `service` (regra de negócio) → `repository` (SQL). `handler` não tem regra de negócio; `repository` não decide regra de domínio.
 - **Interfaces pequenas no consumidor:** só o `service` declara interfaces, com os métodos que usa, para fronteira real (repository, gateway externo, outro módulo).
 - **Isolamento entre módulos:** um módulo não importa pacote interno de outro. Integração via portas/DTOs do consumidor, ligadas em `cmd/api`, a única raiz de composição.
-- **Multi-SGBD:** driver e dialeto só em `repository` e `db/`; o banco ativo é escolhido na partida, em `cmd/api`. `platform/` é só infraestrutura técnica, sem regra de negócio.
+- **Multi-SGBD:** driver e dialeto só em `repository` e `db/`; o banco ativo é escolhido na partida, em `cmd/api`. Edite só o `repository_pg.go`: o `_mysql.go` é derivado por `make sqlc` (ADR 0008). `platform/` é só infraestrutura técnica, sem regra de negócio.
 - **Serviços externos nunca bloqueiam nem mentem:** toda chamada externa tem prazo; falha externa não derruba a operação nem vira veredito falso (use "pendente/indisponível").
 - **Módulos:** `auth`, `product`, `event`, `proof` e `verification` (detalhe em `docs/arquitetura.md`).
 - **Prova on-chain:** `proof` declara a porta `ChainRegistry`; o adaptador go-ethereum fica em `proof/chain_eth.go`, usa o binding de `platform/ethereum/proofregistry` e é injetado em `cmd/api`. Nenhum `service` importa go-ethereum. `event` define a porta de que precisa para a prova e nunca importa `proof`.
@@ -63,7 +63,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 - Nunca versione chave privada, token, senha, `.env` real, dump de banco ou endereço/IP de infraestrutura. No Git, só `.env.example` e `.mcp.json.example` com placeholders.
 - MCPs são locais (`claude mcp add-json -s local`, a partir do `.mcp.json.example`); o `.mcp.json` fica fora do Git.
 - Nunca use `git add -f` para forçar arquivo ignorado nem `--no-verify` para pular hooks. Revise `git status` e `git diff --staged` antes de commitar. O pre-commit roda o Gitleaks.
-- **Produção:** MCPs e APIs de infraestrutura (Coolify) só para leitura, salvo pedido explícito do responsável (deploy, variável, restart, rollback). E2E contra ambiente remoto é só leitura por padrão (`E2E_ALLOW_WRITES=1` libera).
+- **Produção:** MCPs e APIs de infraestrutura (Coolify) só para leitura, salvo pedido explícito do responsável (deploy, variável, restart, rollback). E2E contra ambiente remoto é só leitura por padrão (`E2E_ALLOW_WRITES=1` libera, só em hml, nunca em prod).
 - Capturas de tela (`artifacts/screenshots/`) só com dados fictícios.
 
 ## Fluxo de branches
@@ -86,4 +86,4 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 
 - Tela nova ou mudada no que o usuário vê (layout, estrutura, estados, fluxo): desenhe (Open-Pencil local ou mockup HTML com `frontend/src/shared/styles/tokens.css`, sem dado real), mande a imagem na conversa e só codifique depois do "aprovado" do responsável. Pedido de ajuste volta ao desenho.
 - Mudança que não altera o que se vê (lógica, teste, esconder por permissão, bug, texto) vai direto.
-- Depois de implementar: `pnpm tela` e, se for tela nova, captura em `artifacts/screenshots/<fluxo>.png`. Playwright: prefira o snapshot de acessibilidade; screenshot só para conferir layout.
+- Tela nova: depois de implementar, captura em `artifacts/screenshots/<fluxo>.png` (o `pnpm tela` vale como em "Testes"). Playwright: prefira o snapshot de acessibilidade; screenshot só para conferir layout.

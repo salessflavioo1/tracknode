@@ -39,8 +39,9 @@ db-up:
 db-down:
 	docker compose -f docker-compose.test.yml --profile todos down -v
 
+# Gera o código do sqlc e deriva cada repository_mysql.go do repository_pg.go (ADR 0008).
 sqlc:
-	cd backend && sqlc generate
+	cd backend && sqlc generate && bash scripts/derive-mysql-repos.sh
 
 frontend-test:
 	cd frontend && pnpm typecheck && pnpm test && pnpm build

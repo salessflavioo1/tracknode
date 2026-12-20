@@ -1,36 +1,31 @@
 ---
 name: testes-pragmaticos
-description: Pirâmide de testes pragmática (70% unitários, 25% integração multi-SGBD e HTTP, 5% E2E com Playwright). Use antes de criar ou editar um teste — *_test.go em backend/, *.test.ts(x) em frontend/src, frontend/e2e ou contracts/test — e ao planejar ou revisar testes de uma mudança.
+description: Pirâmide de testes pragmática (70% unitários, 25% integração multi-SGBD e HTTP, 5% E2E com Playwright). Use antes de criar ou editar um teste — *_test.go em backend/, *.test.ts(x) em frontend/src, frontend/e2e, contracts/test ou mobile/app/src/test — e ao planejar ou revisar testes de uma mudança.
 ---
 
-# Pirâmide de Testes Pragmática
+# Testes no TrackNode
 
-Siga a distribuição **70 / 25 / 5** para maximizar confiança real com baixo custo de manutenção e execução rápida.
+A pirâmide (70/25/5) e o que cada nível cobre estão no `AGENTS.md` ("Testes"). Aqui fica como escrever cada um.
 
-## 1. ~70% — Testes Unitários (Rápidos e Sem Infra)
-- **Back-end (Go):**
-  - Teste exaustivamente a camada `service` (regras de negócio, transições de estado, erros esperados).
-  - Use **table-driven tests** idiomáticos do Go (`[]struct{ name string; ... }`) com `t.Run`.
-  - Implemente **fakes simples em memória** (structs pequenas no próprio arquivo `_test.go`) para satisfazer as interfaces definidas pelo `service`. Evite bibliotecas pesadas de mocking.
-- **Front-end (TypeScript):**
-  - Teste funções puras de transformação, validações e lógica de `Result` em `shared/`, `entities/` e `features/` sem subir navegador.
+## Back-end (Go)
+- `service`: table-driven com `t.Run` e fakes pequenos em memória no próprio `_test.go`, implementando as interfaces que o `service` declara. Sem biblioteca de mock.
+- `repository`: contra banco real, pela suíte `dbtest.Each` (`backend/internal/platform/dbtest`). Sem o banco no ar, o teste pula; com `CI=true`, falha. Confira constraints, transação e datas UTC com microssegundos; isole cada teste.
+- `handler`: `httptest.NewRequest` + `httptest.NewRecorder` com `service` fake; confira status, JSON e tradução de erro.
+- Rodar: `make db-up backend-test` (`TEST_DB_TODOS=1` quando mexer no dialeto MySQL, `AGENTS.md`).
 
-## 2. ~25% — Testes de Integração (Fronteiras Reais)
-- **Back-end — `repository` (Multi-SGBD):**
-  - Teste contra bancos reais, nunca SQL simulado em memória.
-  - A mesma suíte roda em cada banco ligado (`dbtest.Each`). Por padrão só o PostgreSQL 18; com `TEST_DB_TODOS=1`, também MySQL 8.0, MySQL 8.4 e MariaDB 11.8, obrigatório quando a mudança toca o dialeto MySQL (ADR 0013). Sem o banco, o teste pula com `t.Skip`; no CI (`CI=true`), falha.
-  - Valide migrations, queries, constraints de unicidade/chave estrangeira, transações e tipos (datas UTC com microssegundos).
-  - Isole cada teste com limpeza de tabelas ou transação revertida ao final.
-- **Back-end — `handler`:**
-  - Use `net/http/httptest` (`httptest.NewRequest` + `httptest.NewRecorder`) com um `service` fake/stub para validar códigos de status HTTP, serialização/desserialização JSON e tradução de erros de domínio.
+## Contrato e blockchain
+- `ProofRegistry`: `forge test` em `contracts/test` (`make contracts-test`).
+- Adaptador Go: EVM simulado do go-ethereum (`ethclient/simulated`); `service` de `proof` com fake da porta, incluindo "blockchain fora do ar". O `anvil` não entra nos testes automáticos.
+- Vetores fixos de `proof/canonical_test.go` não se editam para fazer passar.
 
-## 3. ~5% — Testes End-to-End (Caminhos Críticos)
-- **Playwright (`pnpm e2e` na pasta `frontend/`, com o back-end no ar):**
-  - Cubra **apenas os fluxos de ouro** ponta a ponta da aplicação (ex.: criar registro principal → executar transição crítica → confirmar persistência na tela).
-  - Não replique validações de campo ou bordas menores no E2E se já estiverem cobertas nos 70% unitários.
-  - Selecione elementos por papel acessível (`getByRole`, `getByLabel`, `getByText`), evitando seletores frágeis de CSS.
+## Front-end
+- Funções puras e `parse` com vitest, sem navegador; componente só quando a regra está na tela.
+- E2E (`pnpm e2e`, back-end no ar) só para os fluxos críticos da página `/v/{uuid}`, com seletor por papel (`getByRole`, `getByLabel`, `getByText`).
+- Mexeu em `frontend/src`: `pnpm tela` antes do PR.
 
-## 4. Critério de Conclusão
-- Toda nova regra de negócio no `service` exige seu teste unitário correspondente.
-- Toda nova query SQL relevante exige teste de integração no `repository` (PostgreSQL; os quatro bancos se tocar o dialeto MySQL).
-- Rode `make backend-test` (com `make db-up`) e `make frontend-test` antes de considerar a tarefa concluída; mexeu em `frontend/src`, rode também `pnpm tela`.
+## Mobile
+- Unitários JVM (`make mobile-test`) para regras puras, fila e dados; instrumentados só para Room, WorkManager e leitura de QR, em aparelho ou emulador (`mobile/README.md`).
+
+## Concluir
+- Regra nova no `service` tem teste unitário; query nova tem teste no `repository`; correção de bug vem com teste que falha sem ela.
+- Rode os alvos da parte que mudou (`make backend-test`, `frontend-test`, `contracts-test` ou `mobile-test`) e diga o que não rodou.

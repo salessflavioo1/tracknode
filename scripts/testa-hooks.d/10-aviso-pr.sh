@@ -13,6 +13,9 @@ ramo front frontend/src/pages/x/X.tsx
 ramo so-teste frontend/src/pages/x/X.test.tsx
 ramo migr backend/db/migrations/postgres/0009_x.up.sql
 ramo auth backend/internal/auth/service.go
+ramo repo backend/internal/product/repository_pg.go
+ramo query backend/db/queries/postgres/product.sql
+ramo repo-teste backend/internal/product/repository_integration_test.go
 ramo auth-teste backend/internal/auth/service_test.go
 ramo docs docs/api.md
 g checkout -q hml
@@ -33,6 +36,9 @@ ok "Bash comum nao chama node" '[ "$rc" = 0 ] && [ -z "$c" ]'; rm -rf "$fake"
 c=$(roda 'gh pr create --base hml --head migr'); ok "PR com migration lembra o revisor" 'tem "$c" "REVISAO DE ARQUITETURA"'
 c=$(roda 'gh api repos/o/r/pulls -f head=auth -f base=hml'); ok "PR de autorizacao por gh api lembra o revisor" 'tem "$c" "REVISAO DE ARQUITETURA"'
 c=$(roda 'gh pr create --base hml --head auth-teste'); ok "PR so com teste de auth nao lembra" '[ -z "$c" ]'
+c=$(roda 'gh pr create --base hml --head repo'); ok "PR com repository lembra o revisor" 'tem "$c" "REVISAO DE ARQUITETURA"'
+c=$(roda 'gh pr create --base hml --head query'); ok "PR com query SQL lembra o revisor" 'tem "$c" "REVISAO DE ARQUITETURA"'
+c=$(roda 'gh pr create --base hml --head repo-teste'); ok "PR so com teste de repository nao lembra" '[ -z "$c" ]'
 c=$(roda 'gh pr create --base hml --head front'); ok "PR com frontend pede pnpm tela" 'tem "$c" "TESTE DE TELA"'
 c=$(roda 'gh pr create --base hml --head so-teste'); ok "PR so com teste unitario do frontend nao pede" '[ -z "$c" ]'
 c=$(roda 'gh pr create --base hml --head docs'); ok "PR so de docs: nada" '[ -z "$c" ]'

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse de Bash e *create_pull_request (docs/harness.md). Só avisa, nunca recusa, e só na abertura de PR:
-#   - PR que leva migration, contrato entre módulos, proof, autorização ou o contrato Solidity: lembra de
+#   - PR que leva migration, query ou repository (multi-SGBD), contrato entre módulos, proof, autorização ou o
+#     contrato Solidity: lembra de
 #     passar a versão final pelo arquiteto-revisor ([REVISAO DE ARQUITETURA]);
 #   - PR que leva código do frontend: lembra do teste de tela leve ([TESTE DE TELA]).
 # Bash que não tem "gh pr create" nem "gh api" sai na hora, sem abrir node.
@@ -51,7 +52,7 @@ ARQS=$(g diff --name-only --no-renames "$bref...$href" || true)
 
 REVISAR=$(printf '%s\n' "$ARQS" | awk '
   /_test\.go$/ { next }
-  /^backend\/db\/migrations\// || /^backend\/cmd\/api\/.*\.go$/ || /^backend\/internal\/(proof|auth)\/.*\.go$/ || /^contracts\/src\// { print }' |
+  /^backend\/db\/(migrations|queries)\// || /^backend\/internal\/[^\/]+\/repository_[^\/]*\.go$/ || /^backend\/cmd\/api\/.*\.go$/ || /^backend\/internal\/(proof|auth)\/.*\.go$/ || /^contracts\/src\// { print }' |
   head -5 | paste -sd, - | sed 's/,/, /g')
 FRONT=$(printf '%s\n' "$ARQS" | awk '/^frontend\/src\// && !/\.test\.tsx?$/ { print; exit }')
 
