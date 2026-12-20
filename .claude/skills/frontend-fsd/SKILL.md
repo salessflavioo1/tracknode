@@ -5,9 +5,9 @@ description: TypeScript funcional, Feature-Sliced Design (FSD), React, Vite e Ta
 
 # Front-end Funcional & Feature-Sliced Design (FSD)
 
-## 0. Quando pedir o desenho (Stitch)
-- Tela nova, layout, componente novo ou fluxo novo: desenho no Stitch e "aprovado" do responsável antes de codificar (AGENTS.md, "Aprovação de design").
-- Lógica sem mudança visual (esconder botão por permissão, corrigir bug, trocar texto): implemente direto, sem Stitch. O aviso `[MCP DE DESIGN]` do hook, nesse caso, pode ser ignorado.
+## 0. Quando pedir o desenho
+- Tela nova, layout, componente novo ou fluxo novo: desenho (Open-Pencil ou mockup HTML) e "aprovado" do responsável antes de codificar (AGENTS.md, "Aprovação de design", ADR 0026).
+- Lógica sem mudança visual (esconder botão por permissão, corrigir bug, trocar texto): implemente direto, sem desenho.
 
 ## 1. Hierarquia Estrita do FSD
 As importações seguem **estritamente** a direção de cima para baixo:

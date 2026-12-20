@@ -3,6 +3,7 @@ package verification
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,9 +20,14 @@ type Events interface {
 	ListByProduct(ctx context.Context, productID string) ([]EventInfo, error)
 }
 
-// Verifier confere os dados atuais de um evento contra a prova gravada e o registro on-chain.
+// Verifier confere os dados atuais de um evento contra a prova gravada e o registro on-chain. Recebe o produto
+// como está hoje e o hash da prova do evento que hoje vem antes dele (vazio se é o primeiro): as provas v2 cobrem
+// os dois, então produto alterado ou evento apagado do meio da linha do tempo não conferem (ADR 0022).
 type Verifier interface {
-	Verify(ctx context.Context, e EventInfo) (Check, error)
+	Verify(ctx context.Context, p ProductInfo, e EventInfo, prevProofHash string) (Check, error)
+	// CheckSuccessor diz qual prova a blockchain registra como a seguinte à do evento (ADR 0028): é o que pega o
+	// último evento de um produto apagado do banco, que nenhum evento restante aponta.
+	CheckSuccessor(ctx context.Context, e EventInfo) (SuccessorCheck, error)
 }
 
 const (
@@ -75,13 +81,30 @@ func (s *Service) Verify(ctx context.Context, productID string) (Report, error) 
 	// Os eventos são conferidos em paralelo (com limite): com a rede lenta, o tempo é o de poucas consultas, não o
 	// de uma por evento. A ordem do relatório segue a da linha do tempo.
 	checks := make([]Check, len(events))
+	headBranched := false
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(verifyParallelism)
 	for i, e := range events {
+		prev, next := "", "" // events vem do mais recente para o mais antigo: o anterior de i é i+1, o seguinte i-1
+		if i+1 < len(events) {
+			prev = events[i+1].ProofHash
+		}
+		if i > 0 {
+			next = events[i-1].ProofHash
+		}
 		g.Go(func() error {
-			c, err := s.verifier.Verify(gctx, e)
+			c, err := s.verifier.Verify(gctx, p, e, prev)
 			if err != nil {
 				return fmt.Errorf("verificar evento %s: %w", e.ID, err)
+			}
+			branched, err := s.checkSuccessor(gctx, e, next, &c)
+			if err != nil {
+				return err
+			}
+			if branched && i == 0 {
+				headBranched = true // decidido depois de reler a linha do tempo
+			} else if branched {
+				c.Seal = SealTampered
 			}
 			checks[i] = c
 			return nil
@@ -90,6 +113,17 @@ func (s *Service) Verify(ctx context.Context, productID string) (Report, error) 
 	if err := g.Wait(); err != nil {
 		return Report{}, err
 	}
+	if headBranched {
+		// Antes de acusar o topo, relê a linha do tempo: um evento criado e registrado entre a leitura e a consulta
+		// é a sucessora legítima, não um evento apagado.
+		again, err := s.events.ListByProduct(ctx, productID)
+		if err != nil {
+			return Report{}, fmt.Errorf("reler eventos: %w", err)
+		}
+		if len(again) == 0 || again[0].ID == events[0].ID {
+			checks[0].Seal = SealTampered
+		}
+	}
 	rep := Report{Product: p, CheckedAt: s.now(), Events: make([]EventReport, len(events))}
 	for i, e := range events {
 		rep.Events[i] = EventReport{Event: e, Check: checks[i]}
@@ -97,6 +131,34 @@ func (s *Service) Verify(ctx context.Context, productID string) (Report, error) 
 	rep.Seal = overall(checks)
 	s.store(productID, rep)
 	return rep, nil
+}
+
+// checkSuccessor confere na blockchain a sucessora anotada para a prova do evento (ADR 0028) contra [next], o hash
+// da prova do evento seguinte na linha do tempo (vazio no mais recente). Outra sucessora registrada quer dizer que
+// um evento depois deste foi apagado, ou que um galho foi criado no lugar dele: devolve true (quem chama decide; no
+// topo, só depois de reler a linha do tempo). Sem sucessora registrada não há o que dizer: o evento seguinte pode
+// estar pendente. Rede fora: um selo íntegro cai para pendente, nunca para adulterado. Consulta sempre que a prova
+// local confere, mesmo com o registro do próprio evento pendente: a sucessora registrada basta como prova.
+func (s *Service) checkSuccessor(ctx context.Context, e EventInfo, next string, c *Check) (bool, error) {
+	if c.Seal == SealTampered || !c.LocalMatches {
+		return false, nil
+	}
+	sc, err := s.verifier.CheckSuccessor(ctx, e)
+	if err != nil {
+		return false, fmt.Errorf("conferir a sucessora do evento %s: %w", e.ID, err)
+	}
+	if sc.Unavailable {
+		if c.Seal == SealIntact {
+			c.Seal = SealPending
+		}
+		return false, nil
+	}
+	for _, s := range sc.Successors {
+		if !strings.EqualFold(s, next) {
+			return true, nil // qualquer contrato com outra sucessora basta
+		}
+	}
+	return false, nil
 }
 
 // overall devolve o pior veredito: um evento adulterado basta para o produto todo ser Adulterado.

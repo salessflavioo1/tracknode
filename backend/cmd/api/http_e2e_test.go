@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,7 +84,7 @@ func TestAPIPontaAPonta(t *testing.T) {
 		if ok, err := a.bootstrapAdmin(ctx, "admin@tracknode.example", "senha-do-admin-1234"); !ok || err != nil {
 			t.Fatalf("bootstrap: ok=%v err=%v", ok, err)
 		}
-		srv := httptest.NewServer(a.routes(slog.New(slog.NewTextHandler(io.Discard, nil)), routeOpts{}))
+		srv := httptest.NewServer(a.routes(routeOpts{}))
 		defer srv.Close()
 		c := client{t, srv}
 
@@ -271,3 +270,91 @@ func (c client) listUsers(token string) map[string]string {
 }
 
 func toStr(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// ADR 0027: um OPERATOR rebaixado a AUDITOR ou desativado não grava produto nem evento com o token
+// antigo; ler continua valendo enquanto o token durar.
+func TestOperadorRebaixadoOuDesativadoNaoGravaComTokenAntigo(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+		ctx := context.Background()
+		a := newTestApp(t, e, &memChain{set: map[proof.Hash]bool{}})
+		if ok, err := a.bootstrapAdmin(ctx, "admin@tracknode.example", "senha-do-admin-1234"); !ok || err != nil {
+			t.Fatalf("bootstrap: ok=%v err=%v", ok, err)
+		}
+		srv := httptest.NewServer(a.routes(routeOpts{}))
+		defer srv.Close()
+		c := client{t, srv}
+		root := c.login("admin@tracknode.example", "senha-do-admin-1234")["accessToken"].(string)
+		pid := c.expect(http.StatusCreated, "POST", "/api/v1/products", root, map[string]any{"name": "Café 250 g", "sku": "7891000100011"})["id"].(string)
+		evento := func(cid string) map[string]any {
+			return map[string]any{"status": "STORED", "clientEventId": cid, "recordedAt": "2026-12-05T11:32:10.123456Z"}
+		}
+
+		casos := []struct {
+			nome, email string
+			patch       map[string]any
+			quero       int
+		}{
+			{"rebaixado a auditor", "rebaixado@tracknode.example", map[string]any{"role": "AUDITOR"}, http.StatusForbidden},
+			{"desativado", "desativado@tracknode.example", map[string]any{"active": false}, http.StatusUnauthorized},
+		}
+		for i, cs := range casos {
+			t.Run(cs.nome, func(t *testing.T) {
+				u := c.expect(http.StatusCreated, "POST", "/api/v1/users", root, map[string]any{"email": cs.email, "password": "senha-do-admin-1234", "role": "OPERATOR"})
+				tok := c.login(cs.email, "senha-do-admin-1234")["accessToken"].(string)
+				c.expect(http.StatusOK, "PATCH", "/api/v1/users/"+u["id"].(string), root, cs.patch)
+				c.expect(cs.quero, "POST", "/api/v1/products", tok, map[string]any{"name": "Falso", "sku": "789100010002" + string(rune('0'+i))})
+				c.expect(cs.quero, "POST", "/api/v1/products/"+pid+"/events", tok, evento("c2000000-0000-4000-a000-00000000000"+string(rune('1'+i))))
+			})
+		}
+		_, lista := c.do("GET", "/api/v1/products/"+pid+"/events", root, nil)
+		if n := len(lista.([]any)); n != 0 { // o cadastro do produto não grava evento
+			t.Fatalf("eventos gravados com token antigo: %d eventos, quero 0", n)
+		}
+	})
+}
+
+// N1: o access token guarda o perfil por até 15 min. Um ADMIN desativado ou rebaixado nesse
+// intervalo não pode, com o token antigo, reativar ou promover a si mesmo nem criar outro ADMIN.
+func TestAdminDesativadoOuRebaixadoNaoUsaTokenAntigo(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+		ctx := context.Background()
+		a := newTestApp(t, e, &memChain{set: map[proof.Hash]bool{}})
+		if ok, err := a.bootstrapAdmin(ctx, "admin@tracknode.example", "senha-do-admin-1234"); !ok || err != nil {
+			t.Fatalf("bootstrap: ok=%v err=%v", ok, err)
+		}
+		srv := httptest.NewServer(a.routes(routeOpts{}))
+		defer srv.Close()
+		c := client{t, srv}
+		root := c.login("admin@tracknode.example", "senha-do-admin-1234")["accessToken"].(string)
+
+		novoAdmin := func(email string) (id, tok string) {
+			u := c.expect(http.StatusCreated, "POST", "/api/v1/users", root, map[string]any{"email": email, "password": "senha-do-admin-1234", "role": "ADMIN"})
+			return u["id"].(string), c.login(email, "senha-do-admin-1234")["accessToken"].(string)
+		}
+
+		t.Run("desativado", func(t *testing.T) {
+			id, tok := novoAdmin("desativado@tracknode.example")
+			c.expect(http.StatusOK, "PATCH", "/api/v1/users/"+id, root, map[string]any{"active": false})
+			c.expect(http.StatusUnauthorized, "PATCH", "/api/v1/users/"+id, tok, map[string]any{"active": true})
+			c.expect(http.StatusUnauthorized, "POST", "/api/v1/users", tok, map[string]any{"email": "cumplice1@tracknode.example", "password": "senha-do-admin-1234", "role": "ADMIN"})
+		})
+		t.Run("rebaixado", func(t *testing.T) {
+			id, tok := novoAdmin("rebaixado@tracknode.example")
+			c.expect(http.StatusOK, "PATCH", "/api/v1/users/"+id, root, map[string]any{"role": "OPERATOR"})
+			c.expect(http.StatusForbidden, "PATCH", "/api/v1/users/"+id, tok, map[string]any{"role": "ADMIN"})
+			c.expect(http.StatusForbidden, "POST", "/api/v1/users", tok, map[string]any{"email": "cumplice2@tracknode.example", "password": "senha-do-admin-1234", "role": "ADMIN"})
+			c.expect(http.StatusForbidden, "GET", "/api/v1/users", tok, nil)
+		})
+
+		_, lista := c.do("GET", "/api/v1/users", root, nil)
+		for _, v := range lista.([]any) {
+			u := obj(t, v)
+			if strings.HasPrefix(u["email"].(string), "cumplice") {
+				t.Fatalf("usuário criado com token antigo: %v", u)
+			}
+			if u["email"] == "desativado@tracknode.example" && u["active"] != false || u["email"] == "rebaixado@tracknode.example" && u["role"] != "OPERATOR" {
+				t.Fatalf("estado mudou com token antigo: %v", u)
+			}
+		}
+	})
+}

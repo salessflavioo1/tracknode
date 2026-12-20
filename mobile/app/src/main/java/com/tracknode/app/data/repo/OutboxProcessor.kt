@@ -30,7 +30,8 @@ class OutboxProcessor(private val api: TrackNodeApi, private val outbox: OutboxD
             when (val res = api.createEvent(item.productId, request)) {
                 is ApiResult.Ok -> outbox.delete(item.clientEventId)
                 is ApiResult.Failure -> when (val e = res.error) {
-                    is ApiError.SessionExpired, is ApiError.Storage -> return OutboxOutcome.NeedsLogin
+                    // OtherUserQueue só vem do login; aqui não acontece.
+                    is ApiError.SessionExpired, is ApiError.Storage, is ApiError.OtherUserQueue -> return OutboxOutcome.NeedsLogin
                     is ApiError.Network, is ApiError.InvalidResponse -> return OutboxOutcome.RetryLater
                     is ApiError.Http ->
                         if (e.isTransient()) {
@@ -54,5 +55,5 @@ class OutboxProcessor(private val api: TrackNodeApi, private val outbox: OutboxD
 fun ApiError.isTransient(): Boolean = when (this) {
     is ApiError.Network, is ApiError.InvalidResponse -> true
     is ApiError.Http -> status >= 500 || status == 429 || status == 408
-    is ApiError.SessionExpired, is ApiError.Storage -> false
+    is ApiError.SessionExpired, is ApiError.Storage, is ApiError.OtherUserQueue -> false
 }

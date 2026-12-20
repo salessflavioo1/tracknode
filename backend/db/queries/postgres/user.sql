@@ -10,5 +10,13 @@ SELECT * FROM users WHERE email = $1;
 -- name: ListUsers :many
 SELECT * FROM users ORDER BY email;
 
+-- name: GetUserForUpdate :one
+SELECT * FROM users WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: LockActiveAdmins :many
+-- NO KEY UPDATE: não bloqueia a checagem de chave estrangeira de refresh_tokens (FOR KEY SHARE), então
+-- um refresh do mesmo usuário em andamento não forma ciclo de travas com UpdateUser.
+SELECT id FROM users WHERE role = 'ADMIN' AND active = TRUE ORDER BY id FOR NO KEY UPDATE;
+
 -- name: UpdateUser :execrows
 UPDATE users SET password_hash = $1, role = $2, active = $3, updated_at = $4 WHERE id = $5;

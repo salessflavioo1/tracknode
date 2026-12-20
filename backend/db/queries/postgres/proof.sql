@@ -1,5 +1,5 @@
 -- name: InsertProof :exec
-INSERT INTO proofs (event_id, hash, created_at) VALUES ($1, $2, $3);
+INSERT INTO proofs (event_id, hash, created_at, canonical_version, prev_hash) VALUES ($1, $2, $3, $4, $5);
 
 -- name: GetProof :one
 SELECT * FROM proofs WHERE event_id = $1;

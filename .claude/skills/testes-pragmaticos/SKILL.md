@@ -18,7 +18,7 @@ Siga a distribuição **70 / 25 / 5** para maximizar confiança real com baixo c
 ## 2. ~25% — Testes de Integração (Fronteiras Reais)
 - **Back-end — `repository` (Multi-SGBD):**
   - Teste contra instâncias reais dos bancos suportados (**PostgreSQL LTS**, **MySQL 8.0**, **MySQL LTS** e **MariaDB LTS**) — nunca simule SQL em memória.
-  - Execute a mesma suíte contratual de repositório contra cada driver/dialeto configurado via variáveis de ambiente de teste (pulando com `t.Skip` apenas quando o banco alvo não estiver ativo no ambiente local).
+  - Execute a mesma suíte contratual de repositório contra cada driver/dialeto configurado via variáveis de ambiente de teste (pulando com `t.Skip` apenas quando o banco alvo não estiver ativo no ambiente local; no CI, com `CI=true`, o `dbtest` falha em vez de pular).
   - Valide migrations, queries, constraints de unicidade/chave estrangeira, transações e tipos (datas UTC com microssegundos).
   - Isole cada teste com limpeza de tabelas ou transação revertida ao final.
 - **Back-end — `handler`:**

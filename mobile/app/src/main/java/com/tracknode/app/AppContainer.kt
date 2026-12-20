@@ -39,10 +39,17 @@ class AppContainer(context: Context) {
     private val database = Room.databaseBuilder(appContext, AppDatabase::class.java, "tracknode.db").build()
 
     // A lambda só roda no login, quando o container já está montado (products existe).
-    private val localData: LocalDataGuard = LocalDataGuard(SharedPrefsLocalDataOwnerStore(appContext)) { products.wipeLocalData() }
+    private val localData: LocalDataGuard = LocalDataGuard(
+        SharedPrefsLocalDataOwnerStore(appContext),
+        queuedEvents = { database.outbox().all().size },
+    ) { products.wipeLocalData() }
 
     val sessionStore: SessionStore = KeystoreSessionStore(appContext)
-    val sessions: SessionManager = SessionManager(AuthApi(http, json), sessionStore, beforeSessionStart = localData::claim)
+    val sessions: SessionManager = SessionManager(
+        AuthApi(http, json), sessionStore,
+        othersQueued = localData::pendingFromOthers,
+        beforeSessionStart = localData::claim,
+    )
     val api: TrackNodeApi = TrackNodeApi(http, sessions, json)
 
     val outboxScheduler: OutboxScheduler = WorkManagerOutboxScheduler(appContext)

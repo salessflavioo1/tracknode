@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -23,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 
+	pdb "github.com/salessflavioo1/tracknode/backend/internal/platform/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/dbtest"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
 )
@@ -212,7 +212,7 @@ func newCTWorld(t *testing.T, e dbtest.Env) *ctWorld {
 	if ok, err := a.bootstrapAdmin(ctx, "admin@tracknode.example", w.adm); !ok || err != nil {
 		t.Fatalf("bootstrap: ok=%v err=%v", ok, err)
 	}
-	srv := httptest.NewServer(a.routes(slog.New(slog.NewTextHandler(io.Discard, nil)), routeOpts{}))
+	srv := httptest.NewServer(a.routes(routeOpts{}))
 	t.Cleanup(srv.Close)
 	w.c = ctClient{t: t, base: srv.URL, semEnvelope: map[string]bool{}}
 
@@ -794,17 +794,7 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			}
 		})
 
-		t.Run("blockchain fora do ar nunca vira veredito falso: continua 200 e PENDING, não TAMPERED", func(t *testing.T) {
-			c.t = t
-			w.chain.down = true
-			defer func() { w.chain.down = false }()
-			r := c.call("GET", pub(w.pid), "", nil)
-			if r.Status != 200 || r.Obj(t)["seal"] != "PENDING" {
-				t.Errorf("rede fora: %d seal=%v, quero 200 PENDING", r.Status, r.Obj(t)["seal"])
-			}
-		})
-
-		t.Run("íntegro só com registro on-chain conferido; adulterar vira TAMPERED", func(t *testing.T) {
+		t.Run("íntegro só com registro on-chain conferido; adulterar vira TAMPERED; rede fora vira PENDING", func(t *testing.T) {
 			c.t = t
 			if _, err := w.app.proofs.RetryPending(context.Background(), 50); err != nil {
 				t.Fatal(err)
@@ -812,13 +802,69 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "INTACT" {
 				t.Fatalf("depois do registro seal = %v, quero INTACT", got)
 			}
-			e.Exec(t, `UPDATE products SET name = ? WHERE id = ?`, "Café adulterado", w.pid) // dado do produto não entra na prova do evento
+			// prova v2 (ADR 0022): os dados do produto entram no hash do evento
+			var name string
+			if err := e.DB.QueryRow(pdb.Rebind(e.Dialect, `SELECT name FROM products WHERE id = ?`), w.pid).Scan(&name); err != nil {
+				t.Fatal(err)
+			}
+			e.Exec(t, `UPDATE products SET name = ? WHERE id = ?`, "Café adulterado", w.pid)
+			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "TAMPERED" {
+				t.Errorf("nome do produto editado direto no banco: seal = %v, quero TAMPERED", got)
+			}
+			e.Exec(t, `UPDATE products SET name = ? WHERE id = ?`, name, w.pid)
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "INTACT" {
-				t.Errorf("mudar só o nome do produto não altera a prova do evento; seal = %v", got)
+				t.Fatalf("nome restaurado: seal = %v, quero INTACT", got)
+			}
+			// Blockchain fora do ar nunca vira veredito falso: continua 200 e PENDING, não TAMPERED. Vem depois do
+			// INTACT porque a falha abre o disjuntor de leitura por alguns segundos (selo pendente nesse tempo).
+			w.chain.down = true
+			r := c.call("GET", pub(w.pid), "", nil)
+			w.chain.down = false
+			if r.Status != 200 || r.Obj(t)["seal"] != "PENDING" {
+				t.Errorf("rede fora: %d seal=%v, quero 200 PENDING", r.Status, r.Obj(t)["seal"])
 			}
 			e.Exec(t, `UPDATE events SET location = ? WHERE product_id = ?`, "Local falso", w.pid)
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "TAMPERED" {
 				t.Errorf("evento editado direto no banco: seal = %v, quero TAMPERED", got)
+			}
+		})
+
+		t.Run("hash de prova ilegível no banco vira TAMPERED, não 500", func(t *testing.T) {
+			c.t = t
+			ev := func(status string) string {
+				r := c.call("POST", "/api/v1/products/"+w.pid2+"/events", w.oper, ctEvent(uuid.NewString(), status))
+				if r.Status != 201 {
+					t.Fatalf("criar evento: %d %s", r.Status, r.Raw)
+				}
+				return r.Obj(t)["id"].(string)
+			}
+			primeiro, segundo := ev("ARRIVED_AT_HUB"), ev("STORED")
+			estraga := func(id string) {
+				e.Exec(t, `UPDATE proofs SET hash = ? WHERE event_id = ?`, strings.Repeat("z", 64), id)
+			}
+
+			estraga(primeiro)
+			r := c.call("GET", pub(w.pid2), "", nil)
+			if r.Status != 200 || r.Obj(t)["seal"] != "TAMPERED" {
+				t.Fatalf("hash ilegível: %d %s, quero 200 TAMPERED", r.Status, r.Raw)
+			}
+			for _, x := range r.Obj(t)["events"].([]any) {
+				if s := x.(map[string]any)["seal"]; s != "TAMPERED" {
+					t.Errorf("evento %v: seal = %v; o dele e o seguinte (pela corrente) são TAMPERED", x.(map[string]any)["id"], s)
+				}
+			}
+			if _, err := w.app.proofs.RetryPending(context.Background(), 50); err != nil {
+				t.Errorf("o reenvio não pode parar por uma prova ilegível: %v", err)
+			}
+
+			// Com a prova do último evento ilegível, um evento novo não recomeça a corrente: é recusado.
+			estraga(segundo)
+			r = c.call("POST", "/api/v1/products/"+w.pid2+"/events", w.oper, ctEvent(uuid.NewString(), "IN_TRANSIT"))
+			if r.Status != 409 || r.Obj(t)["error"].(map[string]any)["code"] != "proof_chain_broken" {
+				t.Errorf("evento sobre corrente quebrada: %d %s, quero 409 proof_chain_broken sem gravar", r.Status, r.Raw)
+			}
+			if n := len(c.call("GET", pub(w.pid2), "", nil).Obj(t)["events"].([]any)); n != 2 {
+				t.Errorf("eventos = %d, quero 2 (nada gravado)", n)
 			}
 		})
 	})
@@ -904,7 +950,7 @@ func TestContratoStatusDaBlockchainTemLimiteDe3s(t *testing.T) {
 		if _, err := a.bootstrapAdmin(context.Background(), "admin@tracknode.example", "senha-do-admin-1234"); err != nil {
 			t.Fatal(err)
 		}
-		srv := httptest.NewServer(a.routes(slog.New(slog.NewTextHandler(io.Discard, nil)), routeOpts{}))
+		srv := httptest.NewServer(a.routes(routeOpts{}))
 		defer srv.Close()
 		c := ctClient{t: t, base: srv.URL}
 		tok := c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "admin@tracknode.example", "password": "senha-do-admin-1234"}).Obj(t)["accessToken"].(string)
@@ -973,14 +1019,14 @@ func TestContrato429TemRetryAfterECodigo(t *testing.T) {
 	})
 }
 
-func TestContratoLimiteDeLoginPorEmailIgnoraCaixaEEspacos(t *testing.T) {
+func TestContratoLimiteDeLoginPorOrigemEEmail(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
-		// 10 por 15 min por e-mail "sem diferenciar maiúsculas", mesmo vindo de IPs diferentes. O proxy é confiável,
-		// então cada tentativa chega de um "cliente" diferente e só o limite por e-mail pode barrar.
+		// 10 senhas erradas por 15 min por par (origem, e-mail sem diferenciar maiúsculas). O proxy é confiável,
+		// então o X-Forwarded-For diz a origem. Quem erra de outra origem não trava o dono da conta.
 		trusted := abuseServer(t, e, routeOpts{RateLimit: true, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
 		c := ctClient{t: t, base: trusted.URL}
 		variants := []string{"admin@tracknode.example", "ADMIN@tracknode.example", "Admin@Tracknode.Example"}
-		for i := 0; i < loginPerEmail; i++ {
+		for i := 0; i < loginFailuresPerEmail; i++ {
 			ip := "198.51.100." + strconv.Itoa(i+1)
 			r := c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": variants[i%len(variants)], "password": "senha-errada-1234"}, "X-Forwarded-For", ip)
 			if r.Status != 401 {
@@ -988,8 +1034,8 @@ func TestContratoLimiteDeLoginPorEmailIgnoraCaixaEEspacos(t *testing.T) {
 			}
 		}
 		r := c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "aDmIn@tracknode.example", "password": "senha-do-admin-1234"}, "X-Forwarded-For", "198.51.100.99")
-		if r.Status != 429 || r.ErrCode() != "rate_limited" {
-			t.Errorf("11ª tentativa para o mesmo e-mail (caixa diferente, IP novo) = %d %s, quero 429", r.Status, r.Raw)
+		if r.Status != 200 {
+			t.Errorf("senhas erradas espalhadas por outras origens não podem travar o login certo: %d %s", r.Status, r.Raw)
 		}
 	})
 }

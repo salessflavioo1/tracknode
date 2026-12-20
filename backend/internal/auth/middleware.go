@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -35,17 +36,23 @@ func (s *Service) Authenticated() httpx.Middleware {
 	}
 }
 
-// RequireWrite deixa passar só quem pode escrever (ADMIN e OPERATOR). Use depois de Authenticated.
-func RequireWrite() httpx.Middleware {
-	return requireRole(func(r Role) bool { return r.CanWrite() })
+// RequireActiveWrite deixa passar só quem pode escrever (ADMIN e OPERATOR) agora, conferido no banco
+// a cada pedido: um usuário desativado ou rebaixado a AUDITOR não grava produto nem evento com o token
+// antigo (ADR 0027). Use depois de Authenticated.
+func (s *Service) RequireActiveWrite() httpx.Middleware {
+	return s.requireCurrentRole(func(r Role) bool { return r.CanWrite() })
 }
 
-// RequireAdmin deixa passar só o ADMIN. Use depois de Authenticated.
-func RequireAdmin() httpx.Middleware {
-	return requireRole(func(r Role) bool { return r == RoleAdmin })
+// RequireActiveAdmin deixa passar só quem é ADMIN ativo agora, conferido no banco a cada pedido: um
+// ADMIN desativado ou rebaixado não gere usuários com o token antigo (ADR 0027). Use depois de
+// Authenticated.
+func (s *Service) RequireActiveAdmin() httpx.Middleware {
+	return s.requireCurrentRole(func(r Role) bool { return r == RoleAdmin })
 }
 
-func requireRole(allowed func(Role) bool) httpx.Middleware {
+// requireCurrentRole relê o usuário no banco, porque o perfil do token pode estar até 15 min atrasado.
+// Conta inativa ou inexistente dá 401; perfil não permitido, 403. As claims seguem com o perfil atual.
+func (s *Service) requireCurrentRole(allowed func(Role) bool) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c, ok := ClaimsFrom(r.Context())
@@ -53,11 +60,21 @@ func requireRole(allowed func(Role) bool) httpx.Middleware {
 				unauthorized(w)
 				return
 			}
-			if !allowed(c.Role) {
+			u, err := s.repo.FindByID(r.Context(), c.UserID)
+			if errors.Is(err, ErrNotFound) || err == nil && !u.Active {
+				unauthorized(w)
+				return
+			}
+			if err != nil {
+				httpx.InternalError(w)
+				return
+			}
+			if !allowed(u.Role) {
 				httpx.Error(w, http.StatusForbidden, "forbidden", "Acesso negado")
 				return
 			}
-			next.ServeHTTP(w, r)
+			c.Role = u.Role
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey{}, c)))
 		})
 	}
 }

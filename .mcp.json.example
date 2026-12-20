@@ -1,13 +1,5 @@
 {
   "mcpServers": {
-    "memory": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-memory"],
-      "env": {
-        "MEMORY_FILE_PATH": "<CAMINHO_ABSOLUTO_DO_PROJETO>/.claude/knowledge-graph.jsonl"
-      }
-    },
     "playwright": {
       "type": "stdio",
       "command": "npx",

@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -79,7 +77,7 @@ func TestAssetlinksHandler(t *testing.T) {
 func TestAssetlinksNaRotaReal(t *testing.T) {
 	a := &app{}
 	// Os cabeçalhos de segurança vêm da composição de main.go, não de routes().
-	routes := a.routes(nilLogger(), routeOpts{AndroidLink: &AndroidLink{Package: "com.tracknode.app", Fingerprints: []string{fpA}}})
+	routes := a.routes(routeOpts{AndroidLink: &AndroidLink{Package: "com.tracknode.app", Fingerprints: []string{fpA}}})
 	srv := httptest.NewServer(httpserver.SecurityHeaders(httpserver.SecurityOptions{})(routes))
 	defer srv.Close()
 	res, err := http.Get(srv.URL + "/.well-known/assetlinks.json")
@@ -97,5 +95,3 @@ func TestAssetlinksNaRotaReal(t *testing.T) {
 		t.Fatal("deveria passar pelos cabeçalhos de segurança como as demais rotas")
 	}
 }
-
-func nilLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }

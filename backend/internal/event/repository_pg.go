@@ -59,6 +59,33 @@ func (r *PGRepository) ListByProduct(ctx context.Context, productID string) ([]E
 	return out, nil
 }
 
+func (r *PGRepository) ListByProductPage(ctx context.Context, productID string, p Page) ([]Event, error) {
+	var (
+		rows []dbpg.Event
+		err  error
+	)
+	if p.After == nil {
+		rows, err = r.q(ctx).ListEventsByProductFirst(ctx, dbpg.ListEventsByProductFirstParams{ProductID: productID, Limit: int32(p.Limit)})
+	} else {
+		rows, err = r.q(ctx).ListEventsByProductAfter(ctx, dbpg.ListEventsByProductAfterParams{
+			ProductID: productID, AfterAt: p.After.At, AfterID: p.After.ID, Limit: int32(p.Limit),
+		})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("listar página de eventos do produto: %w", err)
+	}
+	out := make([]Event, len(rows))
+	for i, row := range rows {
+		out[i] = toEventPG(row)
+	}
+	return out, nil
+}
+
+func (r *PGRepository) LatestByProductForUpdate(ctx context.Context, productID string) (Event, error) {
+	row, err := r.q(ctx).LatestEventByProductForUpdate(ctx, productID)
+	return fromPG(row, err)
+}
+
 func fromPG(row dbpg.Event, err error) (Event, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound

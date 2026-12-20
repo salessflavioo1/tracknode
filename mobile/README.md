@@ -12,7 +12,7 @@ Kotlin · Jetpack Compose (Material 3) · Room · WorkManager · CameraX + ML Ki
 ./gradlew :app:assembleDebug       # APK de debug (aponta para http://10.0.2.2:8080/, a API do host vista do emulador)
 ./gradlew :app:assembleRelease     # release minificado (R8); a assinatura é configurada fora do repositório
 ```
-A URL da API vem de `gradle.properties` (`tracknode.apiBaseUrl.debug` e `.release`); o domínio do App Link do QR, de `-PappLinkHost=...`. Nada de segredo vai no repositório.
+A URL da API de debug vem de `gradle.properties` (`tracknode.apiBaseUrl.debug`); o domínio do App Link do QR, de `-PappLinkHost=...`. O build release não tem padrão: exige `-Ptracknode.apiBaseUrl.release=https://...` e `-PappLinkHost=...`, senão para no `preReleaseBuild`. Nada de segredo vai no repositório.
 
 Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale com `./gradlew :app:installDebug -Ptracknode.apiBaseUrl.debug=http://localhost:8080/`. Use `localhost`: HTTP puro com `127.0.0.1` é bloqueado pela configuração de rede do app.
 

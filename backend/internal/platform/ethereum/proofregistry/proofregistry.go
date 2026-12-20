@@ -35,8 +35,8 @@ var (
 
 // ProofRegistryMetaData contains all meta data concerning the ProofRegistry contract.
 var ProofRegistryMetaData = &bind.MetaData{
-	ABI: "[{\"type\":\"constructor\",\"inputs\":[{\"name\":\"owner_\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"exists\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[{\"name\":\"\",\"type\":\"bool\",\"internalType\":\"bool\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"owner\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"register\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"registeredAt\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"event\",\"name\":\"ProofRegistered\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"indexed\":true,\"internalType\":\"bytes32\"},{\"name\":\"registrar\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"timestamp\",\"type\":\"uint256\",\"indexed\":false,\"internalType\":\"uint256\"}],\"anonymous\":false},{\"type\":\"error\",\"name\":\"AlreadyRegistered\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}]},{\"type\":\"error\",\"name\":\"EmptyHash\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"NotOwner\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"ZeroOwner\",\"inputs\":[]}]",
-	Bin: "0x60a0604052348015600e575f5ffd5b506040516102e13803806102e1833981016040819052602b916061565b6001600160a01b038116605157604051639905827b60e01b815260040160405180910390fd5b6001600160a01b0316608052608c565b5f602082840312156070575f5ffd5b81516001600160a01b03811681146085575f5ffd5b9392505050565b6080516102376100aa5f395f818160b6015261011001526102375ff3fe608060405234801561000f575f5ffd5b506004361061004a575f3560e01c806338a699a41461004e5780633dd8a007146100845780638da5cb5b146100b1578063e1fa8e84146100f0575b5f5ffd5b61006f61005c3660046101ea565b5f90815260208190526040902054151590565b60405190151581526020015b60405180910390f35b6100a36100923660046101ea565b5f9081526020819052604090205490565b60405190815260200161007b565b6100d87f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b03909116815260200161007b565b6101036100fe3660046101ea565b610105565b005b336001600160a01b037f0000000000000000000000000000000000000000000000000000000000000000161461014e576040516330cd747160e01b815260040160405180910390fd5b8061016c57604051631c37cddf60e21b815260040160405180910390fd5b5f818152602081905260409020541561019f57604051633be57b3960e11b81526004810182905260240160405180910390fd5b5f818152602081815260409182902042908190559151918252339183917f6979dae16feac53541a63b91de904f762731ce0f18bdbc8d6a6b7b1a506bed14910160405180910390a350565b5f602082840312156101fa575f5ffd5b503591905056fea264697066735822122025ab4b1290be20760d05504cb64f78745cf6e8a5c09789bd852c42c3d566df8e64736f6c634300081c0033",
+	ABI: "[{\"type\":\"constructor\",\"inputs\":[{\"name\":\"owner_\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"exists\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[{\"name\":\"\",\"type\":\"bool\",\"internalType\":\"bool\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"owner\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"address\",\"internalType\":\"address\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"register\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"registerLinked\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"prev\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"registeredAt\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"successorOf\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[{\"name\":\"\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"stateMutability\":\"view\"},{\"type\":\"event\",\"name\":\"ProofLinked\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"indexed\":true,\"internalType\":\"bytes32\"},{\"name\":\"prev\",\"type\":\"bytes32\",\"indexed\":true,\"internalType\":\"bytes32\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"ProofRegistered\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"indexed\":true,\"internalType\":\"bytes32\"},{\"name\":\"registrar\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"timestamp\",\"type\":\"uint256\",\"indexed\":false,\"internalType\":\"uint256\"}],\"anonymous\":false},{\"type\":\"error\",\"name\":\"AlreadyRegistered\",\"inputs\":[{\"name\":\"hash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}]},{\"type\":\"error\",\"name\":\"EmptyHash\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"NotOwner\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"SelfLink\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"ZeroOwner\",\"inputs\":[]}]",
+	Bin: "0x60a0604052348015600e575f5ffd5b506040516103d83803806103d8833981016040819052602b916061565b6001600160a01b038116605157604051639905827b60e01b815260040160405180910390fd5b6001600160a01b0316608052608c565b5f602082840312156070575f5ffd5b81516001600160a01b03811681146085575f5ffd5b9392505050565b60805161032e6100aa5f395f818160e101526101e7015261032e5ff3fe608060405234801561000f575f5ffd5b5060043610610060575f3560e01c8063048fa5a01461006457806338a699a4146100795780633dd8a007146100af5780638da5cb5b146100dc578063aaa8ab211461011b578063e1fa8e841461013a575b5f5ffd5b6100776100723660046102c1565b61014d565b005b61009a6100873660046102e1565b5f90815260208190526040902054151590565b60405190151581526020015b60405180910390f35b6100ce6100bd3660046102e1565b5f9081526020819052604090205490565b6040519081526020016100a6565b6101037f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b0390911681526020016100a6565b6100ce6101293660046102e1565b5f9081526001602052604090205490565b6100776101483660046102e1565b6101d0565b80820361016d5760405163724037c160e11b815260040160405180910390fd5b610176826101dc565b80156101cc575f8181526001602052604090205461019f575f8181526001602052604090208290555b604051819083907f73de424a4ffd1107e03ff6aceafd3c98758863b16f4b79006752eb510d7498ae905f90a35b5050565b6101d9816101dc565b50565b336001600160a01b037f00000000000000000000000000000000000000000000000000000000000000001614610225576040516330cd747160e01b815260040160405180910390fd5b8061024357604051631c37cddf60e21b815260040160405180910390fd5b5f818152602081905260409020541561027657604051633be57b3960e11b81526004810182905260240160405180910390fd5b5f818152602081815260409182902042908190559151918252339183917f6979dae16feac53541a63b91de904f762731ce0f18bdbc8d6a6b7b1a506bed14910160405180910390a350565b5f5f604083850312156102d2575f5ffd5b50508035926020909101359150565b5f602082840312156102f1575f5ffd5b503591905056fea2646970667358221220102d418d04f29dc52705f6711c3574e7a78cc2106b7aba8ed90532df6bb424c964736f6c634300081c0033",
 }
 
 // ProofRegistryABI is the input ABI used to generate the binding from.
@@ -299,6 +299,37 @@ func (_ProofRegistry *ProofRegistryCallerSession) RegisteredAt(hash [32]byte) (*
 	return _ProofRegistry.Contract.RegisteredAt(&_ProofRegistry.CallOpts, hash)
 }
 
+// SuccessorOf is a free data retrieval call binding the contract method 0xaaa8ab21.
+//
+// Solidity: function successorOf(bytes32 hash) view returns(bytes32)
+func (_ProofRegistry *ProofRegistryCaller) SuccessorOf(opts *bind.CallOpts, hash [32]byte) ([32]byte, error) {
+	var out []interface{}
+	err := _ProofRegistry.contract.Call(opts, &out, "successorOf", hash)
+
+	if err != nil {
+		return *new([32]byte), err
+	}
+
+	out0 := *abi.ConvertType(out[0], new([32]byte)).(*[32]byte)
+
+	return out0, err
+
+}
+
+// SuccessorOf is a free data retrieval call binding the contract method 0xaaa8ab21.
+//
+// Solidity: function successorOf(bytes32 hash) view returns(bytes32)
+func (_ProofRegistry *ProofRegistrySession) SuccessorOf(hash [32]byte) ([32]byte, error) {
+	return _ProofRegistry.Contract.SuccessorOf(&_ProofRegistry.CallOpts, hash)
+}
+
+// SuccessorOf is a free data retrieval call binding the contract method 0xaaa8ab21.
+//
+// Solidity: function successorOf(bytes32 hash) view returns(bytes32)
+func (_ProofRegistry *ProofRegistryCallerSession) SuccessorOf(hash [32]byte) ([32]byte, error) {
+	return _ProofRegistry.Contract.SuccessorOf(&_ProofRegistry.CallOpts, hash)
+}
+
 // Register is a paid mutator transaction binding the contract method 0xe1fa8e84.
 //
 // Solidity: function register(bytes32 hash) returns()
@@ -318,6 +349,184 @@ func (_ProofRegistry *ProofRegistrySession) Register(hash [32]byte) (*types.Tran
 // Solidity: function register(bytes32 hash) returns()
 func (_ProofRegistry *ProofRegistryTransactorSession) Register(hash [32]byte) (*types.Transaction, error) {
 	return _ProofRegistry.Contract.Register(&_ProofRegistry.TransactOpts, hash)
+}
+
+// RegisterLinked is a paid mutator transaction binding the contract method 0x048fa5a0.
+//
+// Solidity: function registerLinked(bytes32 hash, bytes32 prev) returns()
+func (_ProofRegistry *ProofRegistryTransactor) RegisterLinked(opts *bind.TransactOpts, hash [32]byte, prev [32]byte) (*types.Transaction, error) {
+	return _ProofRegistry.contract.Transact(opts, "registerLinked", hash, prev)
+}
+
+// RegisterLinked is a paid mutator transaction binding the contract method 0x048fa5a0.
+//
+// Solidity: function registerLinked(bytes32 hash, bytes32 prev) returns()
+func (_ProofRegistry *ProofRegistrySession) RegisterLinked(hash [32]byte, prev [32]byte) (*types.Transaction, error) {
+	return _ProofRegistry.Contract.RegisterLinked(&_ProofRegistry.TransactOpts, hash, prev)
+}
+
+// RegisterLinked is a paid mutator transaction binding the contract method 0x048fa5a0.
+//
+// Solidity: function registerLinked(bytes32 hash, bytes32 prev) returns()
+func (_ProofRegistry *ProofRegistryTransactorSession) RegisterLinked(hash [32]byte, prev [32]byte) (*types.Transaction, error) {
+	return _ProofRegistry.Contract.RegisterLinked(&_ProofRegistry.TransactOpts, hash, prev)
+}
+
+// ProofRegistryProofLinkedIterator is returned from FilterProofLinked and is used to iterate over the raw logs and unpacked data for ProofLinked events raised by the ProofRegistry contract.
+type ProofRegistryProofLinkedIterator struct {
+	Event *ProofRegistryProofLinked // Event containing the contract specifics and raw log
+
+	contract *bind.BoundContract // Generic contract to use for unpacking event data
+	event    string              // Event name to use for unpacking event data
+
+	logs chan types.Log        // Log channel receiving the found contract events
+	sub  ethereum.Subscription // Subscription for errors, completion and termination
+	done bool                  // Whether the subscription completed delivering logs
+	fail error                 // Occurred error to stop iteration
+}
+
+// Next advances the iterator to the subsequent event, returning whether there
+// are any more events found. In case of a retrieval or parsing error, false is
+// returned and Error() can be queried for the exact failure.
+func (it *ProofRegistryProofLinkedIterator) Next() bool {
+	// If the iterator failed, stop iterating
+	if it.fail != nil {
+		return false
+	}
+	// If the iterator completed, deliver directly whatever's available
+	if it.done {
+		select {
+		case log := <-it.logs:
+			it.Event = new(ProofRegistryProofLinked)
+			if err := it.contract.UnpackLog(it.Event, it.event, log); err != nil {
+				it.fail = err
+				return false
+			}
+			it.Event.Raw = log
+			return true
+
+		default:
+			return false
+		}
+	}
+	// Iterator still in progress, wait for either a data or an error event
+	select {
+	case log := <-it.logs:
+		it.Event = new(ProofRegistryProofLinked)
+		if err := it.contract.UnpackLog(it.Event, it.event, log); err != nil {
+			it.fail = err
+			return false
+		}
+		it.Event.Raw = log
+		return true
+
+	case err := <-it.sub.Err():
+		it.done = true
+		it.fail = err
+		return it.Next()
+	}
+}
+
+// Error returns any retrieval or parsing error occurred during filtering.
+func (it *ProofRegistryProofLinkedIterator) Error() error {
+	return it.fail
+}
+
+// Close terminates the iteration process, releasing any pending underlying
+// resources.
+func (it *ProofRegistryProofLinkedIterator) Close() error {
+	it.sub.Unsubscribe()
+	return nil
+}
+
+// ProofRegistryProofLinked represents a ProofLinked event raised by the ProofRegistry contract.
+type ProofRegistryProofLinked struct {
+	Hash [32]byte
+	Prev [32]byte
+	Raw  types.Log // Blockchain specific contextual infos
+}
+
+// FilterProofLinked is a free log retrieval operation binding the contract event 0x73de424a4ffd1107e03ff6aceafd3c98758863b16f4b79006752eb510d7498ae.
+//
+// Solidity: event ProofLinked(bytes32 indexed hash, bytes32 indexed prev)
+func (_ProofRegistry *ProofRegistryFilterer) FilterProofLinked(opts *bind.FilterOpts, hash [][32]byte, prev [][32]byte) (*ProofRegistryProofLinkedIterator, error) {
+
+	var hashRule []interface{}
+	for _, hashItem := range hash {
+		hashRule = append(hashRule, hashItem)
+	}
+	var prevRule []interface{}
+	for _, prevItem := range prev {
+		prevRule = append(prevRule, prevItem)
+	}
+
+	logs, sub, err := _ProofRegistry.contract.FilterLogs(opts, "ProofLinked", hashRule, prevRule)
+	if err != nil {
+		return nil, err
+	}
+	return &ProofRegistryProofLinkedIterator{contract: _ProofRegistry.contract, event: "ProofLinked", logs: logs, sub: sub}, nil
+}
+
+// WatchProofLinked is a free log subscription operation binding the contract event 0x73de424a4ffd1107e03ff6aceafd3c98758863b16f4b79006752eb510d7498ae.
+//
+// Solidity: event ProofLinked(bytes32 indexed hash, bytes32 indexed prev)
+func (_ProofRegistry *ProofRegistryFilterer) WatchProofLinked(opts *bind.WatchOpts, sink chan<- *ProofRegistryProofLinked, hash [][32]byte, prev [][32]byte) (event.Subscription, error) {
+
+	var hashRule []interface{}
+	for _, hashItem := range hash {
+		hashRule = append(hashRule, hashItem)
+	}
+	var prevRule []interface{}
+	for _, prevItem := range prev {
+		prevRule = append(prevRule, prevItem)
+	}
+
+	logs, sub, err := _ProofRegistry.contract.WatchLogs(opts, "ProofLinked", hashRule, prevRule)
+	if err != nil {
+		return nil, err
+	}
+	return event.NewSubscription(func(quit <-chan struct{}) error {
+		defer sub.Unsubscribe()
+		for {
+			select {
+			case log := <-logs:
+				// New log arrived, parse the event and forward to the user
+				event := new(ProofRegistryProofLinked)
+				if err := _ProofRegistry.contract.UnpackLog(event, "ProofLinked", log); err != nil {
+					// If the signature doesn't match, skip this log.
+					if errors.Is(err, bind.ErrEventSignatureMismatch) {
+						continue
+					}
+					return err
+				}
+				event.Raw = log
+
+				select {
+				case sink <- event:
+				case err := <-sub.Err():
+					return err
+				case <-quit:
+					return nil
+				}
+			case err := <-sub.Err():
+				return err
+			case <-quit:
+				return nil
+			}
+		}
+	}), nil
+}
+
+// ParseProofLinked is a log parse operation binding the contract event 0x73de424a4ffd1107e03ff6aceafd3c98758863b16f4b79006752eb510d7498ae.
+//
+// Solidity: event ProofLinked(bytes32 indexed hash, bytes32 indexed prev)
+func (_ProofRegistry *ProofRegistryFilterer) ParseProofLinked(log types.Log) (*ProofRegistryProofLinked, error) {
+	event := new(ProofRegistryProofLinked)
+	if err := _ProofRegistry.contract.UnpackLog(event, "ProofLinked", log); err != nil {
+		return nil, err
+	}
+	event.Raw = log
+	return event, nil
 }
 
 // ProofRegistryProofRegisteredIterator is returned from FilterProofRegistered and is used to iterate over the raw logs and unpacked data for ProofRegistered events raised by the ProofRegistry contract.

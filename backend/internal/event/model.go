@@ -14,6 +14,9 @@ var (
 	// ErrClientEventConflict: o clientEventId já identifica um evento de OUTRO produto. Repetir a chave
 	// só é idempotente para o mesmo produto; devolver o evento alheio faria o cliente achar que gravou.
 	ErrClientEventConflict = errors.New("clientEventId já usado em outro produto")
+	// ErrBrokenChain: o último evento do produto não tem prova legível (só acontece se alguém mexeu no banco).
+	// Create recusa, em vez de recomeçar a corrente de provas (ADR 0022). HTTP 409 proof_chain_broken.
+	ErrBrokenChain = errors.New("corrente de provas do produto quebrada")
 )
 
 type Status string
@@ -93,4 +96,29 @@ type ProofInput struct {
 	OccurredAt  time.Time
 	LatitudeE5  *int64
 	LongitudeE5 *int64
+	// Product é o cadastro do produto no momento do evento; entra na prova (ADR 0022).
+	Product ProductSnapshot
+	// PrevHash é o hash da prova do evento anterior do mesmo produto (vazio no primeiro): liga as provas em corrente.
+	PrevHash string
+}
+
+// ProductSnapshot são os dados do cadastro do produto que a prova cobre (texto ausente = vazio).
+type ProductSnapshot struct {
+	Name        string
+	SKU         string
+	Origin      string
+	LotCode     string
+	Description string
+}
+
+// Page pede uma página da linha do tempo: até Limit eventos, depois do cursor After (nil = do mais recente).
+type Page struct {
+	Limit int
+	After *Cursor
+}
+
+// Cursor é a posição do último item de uma página (ordem: OccurredAt e ID, decrescentes).
+type Cursor struct {
+	At time.Time
+	ID string
 }

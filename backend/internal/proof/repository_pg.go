@@ -20,7 +20,10 @@ func NewPGRepository(m *db.Manager) *PGRepository { return &PGRepository{m: m} }
 func (r *PGRepository) q(ctx context.Context) *dbpg.Queries { return dbpg.New(r.m.Executor(ctx)) }
 
 func (r *PGRepository) Save(ctx context.Context, p Proof) error {
-	err := r.q(ctx).InsertProof(ctx, dbpg.InsertProofParams{EventID: p.EventID, Hash: p.Hash.Hex(), CreatedAt: p.CreatedAt})
+	err := r.q(ctx).InsertProof(ctx, dbpg.InsertProofParams{
+		EventID: p.EventID, Hash: p.Hash.Hex(), CreatedAt: p.CreatedAt, CanonicalVersion: int16(p.CanonicalVersion),
+		PrevHash: prevHashColumn(p.PrevHash),
+	})
 	if db.IsUniqueViolation(err) {
 		return ErrConflict
 	}
@@ -38,7 +41,7 @@ func (r *PGRepository) FindByEventID(ctx context.Context, eventID string) (Proof
 	if err != nil {
 		return Proof{}, fmt.Errorf("ler prova: %w", err)
 	}
-	return toProofPG(row)
+	return toProofPG(row), nil
 }
 
 // FindByEventIDs busca várias provas de uma vez (em lotes). Eventos sem prova ficam fora do mapa.
@@ -47,7 +50,7 @@ func (r *PGRepository) FindByEventIDs(ctx context.Context, ids []string) (map[st
 	out := make(map[string]Proof, len(ids))
 	for start := 0; start < len(ids); start += lookupChunk {
 		chunk := ids[start:min(start+lookupChunk, len(ids))]
-		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts FROM proofs WHERE event_id IN (`+
+		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, canonical_version, prev_hash FROM proofs WHERE event_id IN (`+
 			strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)`)
 		args := make([]any, len(chunk))
 		for i, id := range chunk {
@@ -68,13 +71,10 @@ func (r *PGRepository) scanProofs(ctx context.Context, query string, args []any,
 	defer rows.Close()
 	for rows.Next() {
 		var row dbpg.Proof
-		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts); err != nil {
+		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts, &row.CanonicalVersion, &row.PrevHash); err != nil {
 			return fmt.Errorf("ler prova em lote: %w", err)
 		}
-		p, err := toProofPG(row)
-		if err != nil {
-			return err
-		}
+		p := toProofPG(row)
 		out[p.EventID] = p
 	}
 	if err := rows.Err(); err != nil {
@@ -90,11 +90,7 @@ func (r *PGRepository) ListPendingOnChain(ctx context.Context, now time.Time, li
 	}
 	out := make([]Proof, 0, len(rows))
 	for _, row := range rows {
-		p, err := toProofPG(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
+		out = append(out, toProofPG(row))
 	}
 	return out, nil
 }
@@ -137,14 +133,15 @@ func (r *PGRepository) DeferRetry(ctx context.Context, eventID string, next time
 	return nil
 }
 
-func toProofPG(row dbpg.Proof) (Proof, error) {
+// A conversão não falha com hash ilegível: marca HashUnreadable, para a verificação dizer Adulterado em vez de erro.
+func toProofPG(row dbpg.Proof) Proof {
 	h, err := ParseHash(row.Hash)
-	if err != nil {
-		return Proof{}, fmt.Errorf("hash gravado inválido no evento %s: %w", row.EventID, err)
-	}
+	// prev_hash ilegível fica zerado: o registro on-chain só deixa de marcar a anterior; a corrente da forma
+	// canônica (que usa o hash do evento anterior lido da prova dele) é que acusa a adulteração.
+	prev, _ := ParseHash(row.PrevHash.String)
 	return Proof{
-		EventID: row.EventID, Hash: h, CreatedAt: row.CreatedAt.UTC(),
+		EventID: row.EventID, Hash: h, HashUnreadable: err != nil, PrevHash: prev, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
 		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
 		OnChainContract: row.OnChainContract.String, OnChainAttempts: int(row.OnChainAttempts),
-	}, nil
+	}
 }

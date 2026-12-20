@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log/slog"
 	"net/http"
 	"net/netip"
 	"time"
@@ -24,15 +23,17 @@ type routeOpts struct {
 
 // Limites por janela. Login é o mais apertado: tentativa de senha é o ataque mais barato.
 const (
-	loginPerIP    = 10 // por minuto
-	loginPerEmail = 10 // por 15 minutos, contra adivinhação distribuída entre muitos IPs
-	refreshPerIP  = 30 // por minuto
-	publicPerIP   = 60 // por minuto
+	loginPerIP = 10 // por minuto
+	// senhas erradas por 15 minutos, por par (IP ou bloco IPv6 /64, e-mail); só a falha conta, então
+	// ninguém trava o login de outra pessoa a partir de outra origem
+	loginFailuresPerEmail = 10
+	refreshPerIP          = 30 // por minuto
+	publicPerIP           = 60 // por minuto
 )
 
 // routes monta o roteador. Leitura exige login; escrita exige ADMIN ou OPERATOR;
 // só a verificação pública e o login/refresh/logout dispensam token.
-func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
+func (a *app) routes(opts routeOpts) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -47,7 +48,7 @@ func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
 		authOpts = append(authOpts,
 			auth.WithLoginGuard(httpx.RateLimit(httpx.NewRateLimiter(loginPerIP, time.Minute), ip)),
 			auth.WithRefreshGuard(httpx.RateLimit(httpx.NewRateLimiter(refreshPerIP, time.Minute), ip)),
-			auth.WithEmailLimiter(httpx.NewRateLimiter(loginPerEmail, 15*time.Minute)),
+			auth.WithLoginFailureLimiter(httpx.NewRateLimiter(loginFailuresPerEmail, 15*time.Minute), ip),
 		)
 		publicGuard = httpx.RateLimit(httpx.NewRateLimiter(publicPerIP, time.Minute), ip)
 	}
@@ -56,7 +57,7 @@ func (a *app) routes(log *slog.Logger, opts routeOpts) http.Handler {
 	authHandler.Register(mux)
 	guards := authHandler.Guards()
 	read := guards.Authenticated
-	write := func(next http.Handler) http.Handler { return guards.Authenticated(auth.RequireWrite()(next)) }
+	write := guards.Write // perfil conferido no banco a cada gravação (ADR 0027)
 
 	product.NewHandler(a.products).Register(mux, read, write)
 	event.NewHandler(a.events).Register(mux, read, write)

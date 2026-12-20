@@ -14,7 +14,9 @@ func TestBindingBateComOContratoFixadoNoForge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selectors := map[string]string{"register": "e1fa8e84", "exists": "38a699a4", "registeredAt": "3dd8a007", "owner": "8da5cb5b"}
+	// registerLinked e successorOf: registro encadeado (ADR 0028). As quatro primeiras não mudam.
+	selectors := map[string]string{"register": "e1fa8e84", "exists": "38a699a4", "registeredAt": "3dd8a007", "owner": "8da5cb5b",
+		"registerLinked": "048fa5a0", "successorOf": "aaa8ab21"}
 	if len(abi.Methods) != len(selectors) {
 		t.Errorf("o binding tem %d funções, o contrato fixado tem %d (nada de remover/alterar registro): %v", len(abi.Methods), len(selectors), abi.Methods)
 	}
@@ -29,8 +31,12 @@ func TestBindingBateComOContratoFixadoNoForge(t *testing.T) {
 		}
 	}
 	ev, ok := abi.Events["ProofRegistered"]
-	if !ok || len(abi.Events) != 1 {
-		t.Fatalf("eventos do binding = %v, quero só ProofRegistered", abi.Events)
+	if !ok || len(abi.Events) != 2 {
+		t.Fatalf("eventos do binding = %v, quero ProofRegistered e ProofLinked", abi.Events)
+	}
+	if linked, ok := abi.Events["ProofLinked"]; !ok || linked.ID.Hex() != "0x73de424a4ffd1107e03ff6aceafd3c98758863b16f4b79006752eb510d7498ae" ||
+		!linked.Inputs[0].Indexed || !linked.Inputs[1].Indexed {
+		t.Errorf("ProofLinked = %+v, quero ProofLinked(bytes32 indexed hash, bytes32 indexed prev)", linked)
 	}
 	const topic0 = "0x6979dae16feac53541a63b91de904f762731ce0f18bdbc8d6a6b7b1a506bed14"
 	if ev.ID.Hex() != topic0 {
@@ -44,7 +50,7 @@ func TestBindingBateComOContratoFixadoNoForge(t *testing.T) {
 			t.Errorf("entrada %d (%s): indexed = %v, quero %v", i, ev.Inputs[i].Name, ev.Inputs[i].Indexed, wantIndexed)
 		}
 	}
-	for _, name := range []string{"AlreadyRegistered", "EmptyHash", "NotOwner", "ZeroOwner"} {
+	for _, name := range []string{"AlreadyRegistered", "EmptyHash", "NotOwner", "ZeroOwner", "SelfLink"} {
 		if _, ok := abi.Errors[name]; !ok {
 			t.Errorf("erro %s ausente no binding", name)
 		}

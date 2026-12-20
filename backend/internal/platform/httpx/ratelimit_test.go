@@ -49,6 +49,56 @@ func TestRateLimiterBaldeDeFichas(t *testing.T) {
 	}
 }
 
+func TestRateLimiterBlockedNaoConsome(t *testing.T) {
+	l := NewRateLimiter(2, time.Minute) // recupera 1 ficha a cada 30 s
+	now := fixedClock(l, time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC))
+	for i := 0; i < 10; i++ {
+		if blocked, _ := l.Blocked("a"); blocked {
+			t.Fatal("consultar não pode gastar ficha")
+		}
+	}
+	l.Allow("a")
+	l.Allow("a")
+	blocked, retry := l.Blocked("a")
+	if !blocked || retry < 29*time.Second || retry > 31*time.Second {
+		t.Fatalf("sem fichas: blocked=%v retry=%v, quero true e ~30s", blocked, retry)
+	}
+	*now = now.Add(31 * time.Second)
+	if blocked, _ := l.Blocked("a"); blocked {
+		t.Fatal("a ficha recuperada deveria liberar")
+	}
+}
+
+func TestLimitKeyAgrupaIPv6Por64(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"203.0.113.7", "203.0.113.7"},
+		{"2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"},
+		{"2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"},
+		{"2001:db8:1:3::1", "2001:db8:1:3::/64"},
+		{"nao-e-ip", "nao-e-ip"},
+	} {
+		if got := LimitKey(tc.in); got != tc.want {
+			t.Errorf("LimitKey(%q) = %q, quero %q", tc.in, got, tc.want)
+		}
+	}
+	// o limite por IP segura quem troca de endereço dentro do mesmo /64
+	l := NewRateLimiter(1, time.Minute)
+	h := RateLimit(l, ByIP(nil))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	do := func(addr string) int {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = "[" + addr + "]:1"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if do("2001:db8::1") != 204 || do("2001:db8::2") != 429 {
+		t.Fatal("endereços do mesmo /64 deveriam dividir o balde")
+	}
+	if do("2001:db8:0:1::1") != 204 {
+		t.Fatal("outro /64 tem balde próprio")
+	}
+}
+
 func TestRateLimiterMemoriaLimitada(t *testing.T) {
 	l := NewRateLimiter(1, time.Minute)
 	l.maxKeys = 50
@@ -141,6 +191,9 @@ func TestCORS(t *testing.T) {
 		}
 		if w.Header().Get("Access-Control-Allow-Credentials") != "" {
 			t.Fatal("sem cookies, não deve haver Allow-Credentials")
+		}
+		if !strings.Contains(w.Header().Get("Access-Control-Expose-Headers"), NextCursorHeader) {
+			t.Fatalf("o cursor da próxima página precisa ser legível pelo navegador: %v", w.Header())
 		}
 	})
 	t.Run("preflight é respondido sem chegar ao handler", func(t *testing.T) {

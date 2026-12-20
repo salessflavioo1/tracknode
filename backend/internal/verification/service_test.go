@@ -32,10 +32,26 @@ type fakeVerifier struct {
 	calls     int
 	active    int
 	maxActive int
+	prevOf    map[string]string // id do evento → elo anterior recebido
+	product   ProductInfo
+	successor map[string]SuccessorCheck // id do evento → o que a blockchain diz da sucessora
+	succErr   error
+	succOf    []string // eventos cuja sucessora foi consultada
 }
 
-func (f *fakeVerifier) Verify(ctx context.Context, e EventInfo) (Check, error) {
+func (f *fakeVerifier) CheckSuccessor(_ context.Context, e EventInfo) (SuccessorCheck, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.succOf = append(f.succOf, e.ID)
+	return f.successor[e.ID], f.succErr
+}
+
+func (f *fakeVerifier) Verify(ctx context.Context, p ProductInfo, e EventInfo, prev string) (Check, error) {
+	f.mu.Lock()
+	if f.prevOf == nil {
+		f.prevOf = map[string]string{}
+	}
+	f.prevOf[e.ID], f.product = prev, p
 	f.calls++
 	f.active++
 	f.maxActive = max(f.maxActive, f.active)
@@ -52,7 +68,76 @@ func (f *fakeVerifier) Verify(ctx context.Context, e EventInfo) (Check, error) {
 			return Check{}, ctx.Err()
 		}
 	}
-	return Check{Seal: f.bySeal[e.ID]}, f.err
+	s := f.bySeal[e.ID]
+	return Check{Seal: s, LocalMatches: s == SealIntact || s == SealPending, OnChainChecked: s == SealIntact}, f.err
+}
+
+// eventosQueMudam devolve [first] na primeira leitura e [then] nas seguintes (um evento novo chegando no meio).
+type eventosQueMudam struct {
+	first, then []EventInfo
+	reads       int
+}
+
+func (f *eventosQueMudam) ListByProduct(context.Context, string) ([]EventInfo, error) {
+	f.reads++
+	if f.reads == 1 {
+		return f.first, nil
+	}
+	return f.then, nil
+}
+
+// ADR 0028: a sucessora anotada on-chain de cada evento tem de ser o evento seguinte da linha do tempo (nenhum, no topo).
+func TestFimDaCorrenteConferidoNaBlockchain(t *testing.T) {
+	e2, e1 := EventInfo{ID: "e2", ProofHash: "h2"}, EventInfo{ID: "e1", ProofHash: "h1"}
+	seals := map[string]Seal{"e1": SealIntact, "e2": SealIntact}
+	tests := []struct {
+		name      string
+		successor map[string]SuccessorCheck
+		then      []EventInfo // a linha do tempo na releitura
+		want      [2]Seal     // topo (e2), anterior (e1)
+	}{
+		{"corrente certa: íntegro", map[string]SuccessorCheck{"e1": {Successors: []string{"H2"}}}, nil, [2]Seal{SealIntact, SealIntact}},
+		{"seguinte ainda pendente on-chain: íntegro", map[string]SuccessorCheck{}, nil, [2]Seal{SealIntact, SealIntact}},
+		{"sucessora do topo e nenhum evento novo: o último foi apagado",
+			map[string]SuccessorCheck{"e1": {Successors: []string{"h2"}}, "e2": {Successors: []string{"h3"}}}, []EventInfo{e2, e1}, [2]Seal{SealTampered, SealIntact}},
+		{"sucessora do topo é um evento que chegou depois da leitura: íntegro",
+			map[string]SuccessorCheck{"e1": {Successors: []string{"h2"}}, "e2": {Successors: []string{"h3"}}}, []EventInfo{{ID: "e3"}, e2, e1}, [2]Seal{SealIntact, SealIntact}},
+		// Troca de contrato: o legado tem a sucessora apagada, o atual a do evento novo; uma divergente basta.
+		{"contratos com sucessoras diferentes", map[string]SuccessorCheck{"e1": {Successors: []string{"h2", "h-apagado"}}}, nil, [2]Seal{SealIntact, SealTampered}},
+		// e1 tinha uma sucessora (apagada) e um evento novo, e2, apontou de novo para e1: o galho acusa e1.
+		{"galho no meio: outra sucessora registrada", map[string]SuccessorCheck{"e1": {Successors: []string{"h-apagado"}}}, nil, [2]Seal{SealIntact, SealTampered}},
+		{"rede fora na consulta: pendente, nunca adulterado",
+			map[string]SuccessorCheck{"e1": {Unavailable: true}, "e2": {Unavailable: true}}, nil, [2]Seal{SealPending, SealPending}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			v := &fakeVerifier{bySeal: seals, successor: tc.successor}
+			svc := NewService(&fakeProducts{}, &eventosQueMudam{first: []EventInfo{e2, e1}, then: tc.then}, v).WithCacheTTL(0)
+			r, err := svc.Verify(context.Background(), "p1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := [2]Seal{r.Events[0].Check.Seal, r.Events[1].Check.Seal}; got != tc.want {
+				t.Fatalf("selos (topo, anterior) = %v, quero %v", got, tc.want)
+			}
+			if len(v.succOf) != 2 {
+				t.Fatalf("sucessora consultada em %v, quero nos dois eventos", v.succOf)
+			}
+		})
+	}
+	t.Run("prova local que não confere não consulta a blockchain; pendente consulta", func(t *testing.T) {
+		v := &fakeVerifier{bySeal: map[string]Seal{"e2": SealTampered, "e1": SealPending}, successor: map[string]SuccessorCheck{"e1": {Successors: []string{"h-apagado"}}}}
+		r, _ := NewService(&fakeProducts{}, fakeEvents{[]EventInfo{e2, e1}}, v).Verify(context.Background(), "p1")
+		if r.Seal != SealTampered || len(v.succOf) != 1 || v.succOf[0] != "e1" || r.Events[1].Check.Seal != SealTampered {
+			t.Fatalf("selo=%s consultas=%v e1=%s", r.Seal, v.succOf, r.Events[1].Check.Seal)
+		}
+	})
+	t.Run("erro de quem consulta vira erro, não veredito", func(t *testing.T) {
+		v := &fakeVerifier{bySeal: seals, succErr: errors.New("cliente desistiu")}
+		if _, err := NewService(&fakeProducts{}, fakeEvents{[]EventInfo{e2, e1}}, v).Verify(context.Background(), "p1"); err == nil {
+			t.Fatal("quero erro")
+		}
+	})
 }
 
 func TestEventosVerificadosEmParaleloComLimiteEMantendoAOrdem(t *testing.T) {

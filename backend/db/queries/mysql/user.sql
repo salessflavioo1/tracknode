@@ -10,5 +10,11 @@ SELECT * FROM users WHERE email = ?;
 -- name: ListUsers :many
 SELECT * FROM users ORDER BY email;
 
+-- name: GetUserForUpdate :one
+SELECT * FROM users WHERE id = ? FOR UPDATE;
+
+-- name: LockActiveAdmins :many
+SELECT id FROM users WHERE role = 'ADMIN' AND active = TRUE ORDER BY id FOR UPDATE;
+
 -- name: UpdateUser :execrows
 UPDATE users SET password_hash = ?, role = ?, active = ?, updated_at = ? WHERE id = ?;

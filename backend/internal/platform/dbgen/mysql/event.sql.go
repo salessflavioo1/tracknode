@@ -100,12 +100,144 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) error 
 	return err
 }
 
+const latestEventByProductForUpdate = `-- name: LatestEventByProductForUpdate :one
+SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, created_at, client_event_id FROM events WHERE product_id = ? ORDER BY occurred_at DESC, id DESC LIMIT 1 FOR UPDATE
+`
+
+// Último evento do produto com leitura travada, dentro da transação de criação (READ COMMITTED em
+// todo banco): o elo da corrente de provas aponta para o último evento confirmado (ADR 0022).
+func (q *Queries) LatestEventByProductForUpdate(ctx context.Context, productID string) (Event, error) {
+	row := q.db.QueryRowContext(ctx, latestEventByProductForUpdate, productID)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.ProductID,
+		&i.Status,
+		&i.Stage,
+		&i.Location,
+		&i.Description,
+		&i.OccurredAt,
+		&i.RecordedAt,
+		&i.LatitudeE5,
+		&i.LongitudeE5,
+		&i.AccuracyCm,
+		&i.CreatedAt,
+		&i.ClientEventID,
+	)
+	return i, err
+}
+
 const listEventsByProduct = `-- name: ListEventsByProduct :many
 SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, created_at, client_event_id FROM events WHERE product_id = ? ORDER BY occurred_at DESC, id DESC
 `
 
 func (q *Queries) ListEventsByProduct(ctx context.Context, productID string) ([]Event, error) {
 	rows, err := q.db.QueryContext(ctx, listEventsByProduct, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProductID,
+			&i.Status,
+			&i.Stage,
+			&i.Location,
+			&i.Description,
+			&i.OccurredAt,
+			&i.RecordedAt,
+			&i.LatitudeE5,
+			&i.LongitudeE5,
+			&i.AccuracyCm,
+			&i.CreatedAt,
+			&i.ClientEventID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventsByProductAfter = `-- name: ListEventsByProductAfter :many
+SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, created_at, client_event_id FROM events
+WHERE product_id = ?
+  AND (occurred_at < ? OR (occurred_at = ? AND id < ?))
+ORDER BY occurred_at DESC, id DESC LIMIT ?
+`
+
+type ListEventsByProductAfterParams struct {
+	ProductID string
+	AfterAt   time.Time
+	AfterID   string
+	Limit     int32
+}
+
+func (q *Queries) ListEventsByProductAfter(ctx context.Context, arg ListEventsByProductAfterParams) ([]Event, error) {
+	rows, err := q.db.QueryContext(ctx, listEventsByProductAfter,
+		arg.ProductID,
+		arg.AfterAt,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProductID,
+			&i.Status,
+			&i.Stage,
+			&i.Location,
+			&i.Description,
+			&i.OccurredAt,
+			&i.RecordedAt,
+			&i.LatitudeE5,
+			&i.LongitudeE5,
+			&i.AccuracyCm,
+			&i.CreatedAt,
+			&i.ClientEventID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventsByProductFirst = `-- name: ListEventsByProductFirst :many
+SELECT id, product_id, status, stage, location, description, occurred_at, recorded_at, latitude_e5, longitude_e5, accuracy_cm, created_at, client_event_id FROM events WHERE product_id = ?
+ORDER BY occurred_at DESC, id DESC LIMIT ?
+`
+
+type ListEventsByProductFirstParams struct {
+	ProductID string
+	Limit     int32
+}
+
+// Paginação por cursor (occurred_at, id), mais recente primeiro.
+func (q *Queries) ListEventsByProductFirst(ctx context.Context, arg ListEventsByProductFirstParams) ([]Event, error) {
+	rows, err := q.db.QueryContext(ctx, listEventsByProductFirst, arg.ProductID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}

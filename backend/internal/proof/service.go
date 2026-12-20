@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -26,7 +27,13 @@ type Repository interface {
 // ChainRegistry é a porta para o contrato ProofRegistry. O adaptador
 // go-ethereum implementa isto; o service nunca conhece Ethereum.
 type ChainRegistry interface {
-	Register(ctx context.Context, h Hash) (txHash string, err error)
+	// Register grava h e, se prev não é zero e o contrato tem o registro encadeado, marca prev como tendo
+	// sucessora (ADR 0028). Num contrato sem ele, só grava h.
+	Register(ctx context.Context, h Hash, prev Hash) (txHash string, err error)
+	// SuccessorsOf devolve as sucessoras anotadas para h (a primeira prova registrada que apontou para h como a
+	// anterior), uma por contrato com registro encadeado que tiver alguma; vazio = nenhuma. Sem contrato com
+	// registro encadeado configurado, devolve ErrLinksUnsupported.
+	SuccessorsOf(ctx context.Context, h Hash) ([]Hash, error)
 	// Exists consulta o hash no contrato informado (vazio = prova antiga: atual e legados).
 	// Contrato desconhecido devolve ErrUnknownContract.
 	Exists(ctx context.Context, contract string, h Hash) (bool, error)
@@ -42,10 +49,18 @@ type ChainInfo struct {
 	CurrentBlock     uint64
 }
 
+// Timeline diz, pela linha do tempo atual do banco, o hash da prova do evento anterior ao informado (vazio se ele é
+// o primeiro ou se o anterior não tem prova legível). O reenvio só anota on-chain o elo que ela confirma (ADR 0028):
+// um prev_hash trocado no banco marcaria para sempre a prova de outro evento, talvez de outro produto.
+type Timeline interface {
+	PrevProofHash(ctx context.Context, eventID string) (string, error)
+}
+
 type Service struct {
-	repo  Repository
-	chain ChainRegistry // nil = integração desligada: toda prova fica pendente
-	now   func() time.Time
+	repo     Repository
+	timeline Timeline      // nil = nenhum elo é anotado on-chain (registra como antes)
+	chain    ChainRegistry // nil = integração desligada: toda prova fica pendente
+	now      func() time.Time
 	// failures conta as tentativas de registro que falharam desde que o processo subiu (não é persistido).
 	failures atomic.Int64
 	// reads é o disjuntor das consultas de Verify (ver breaker.go).
@@ -63,14 +78,42 @@ func NewService(repo Repository, chain ChainRegistry) *Service {
 	return &Service{repo: repo, chain: chain, now: func() time.Time { return time.Now().UTC() }}
 }
 
+// WithTimeline liga a linha do tempo que confirma o elo antes do registro encadeado. Chame antes do reenvio começar.
+func (s *Service) WithTimeline(t Timeline) *Service {
+	s.timeline = t
+	return s
+}
+
+// linkFor devolve o anterior a anotar on-chain para a prova: o PrevHash gravado, só se a linha do tempo de agora
+// confirmar que é a prova do evento imediatamente anterior. Senão, zero (registra sem elo).
+func (s *Service) linkFor(ctx context.Context, p Proof) (Hash, error) {
+	if p.PrevHash == (Hash{}) || s.timeline == nil {
+		return Hash{}, nil
+	}
+	want, err := s.timeline.PrevProofHash(ctx, p.EventID)
+	if err != nil {
+		return Hash{}, fmt.Errorf("conferir elo da prova %s: %w", p.EventID, err)
+	}
+	if !strings.EqualFold(want, p.PrevHash.Hex()) {
+		return Hash{}, nil
+	}
+	return p.PrevHash, nil
+}
+
 // Record calcula e grava a prova local. Nunca fala com a blockchain:
 // o evento não pode falhar porque a rede Ethereum está fora.
 func (s *Service) Record(ctx context.Context, e EventData) (Proof, error) {
-	h, err := ComputeHash(e)
+	h, err := ComputeHash(currentCanonical, e)
 	if err != nil {
 		return Proof{}, err
 	}
-	p := Proof{EventID: e.EventID, Hash: h, CreatedAt: s.now()}
+	p := Proof{EventID: e.EventID, Hash: h, CanonicalVersion: currentCanonical, CreatedAt: s.now()}
+	if e.PrevHash != "" {
+		// A canonização já validou o formato; guardado para o registro on-chain marcar a anterior (ADR 0028).
+		if p.PrevHash, err = ParseHash(e.PrevHash); err != nil {
+			return Proof{}, fmt.Errorf("%w: hash do evento anterior: %v", ErrInvalidEvent, err)
+		}
+	}
 	if err := s.repo.Save(ctx, p); err != nil {
 		return Proof{}, fmt.Errorf("gravar prova do evento %s: %w", e.EventID, err)
 	}
@@ -85,6 +128,13 @@ func (s *Service) Lookup(ctx context.Context, eventIDs []string) (map[string]Pro
 	out, err := s.repo.FindByEventIDs(ctx, eventIDs)
 	if err != nil {
 		return nil, fmt.Errorf("buscar provas: %w", err)
+	}
+	// Prova com hash ilegível conta como ausente para quem lê (linha do tempo, elo da corrente): não há hash para
+	// mostrar nem para encadear. A verificação do evento dela dá Adulterado (Verify).
+	for id, p := range out {
+		if p.HashUnreadable {
+			delete(out, id)
+		}
 	}
 	return out, nil
 }
@@ -105,8 +155,19 @@ func (s *Service) RetryPending(ctx context.Context, limit int) (int, error) {
 	done := 0
 	var deferred error
 	for _, p := range pending {
+		if p.HashUnreadable {
+			// Não há o que registrar (e registrar um hash zerado seria mentir on-chain). Sai da frente da fila.
+			if err := s.repo.DeferRetry(ctx, p.EventID, s.now().Add(retryBackoff(p.OnChainAttempts))); err != nil {
+				return done, fmt.Errorf("adiar prova ilegível %s: %w", p.EventID, err)
+			}
+			continue
+		}
+		prev, err := s.linkFor(ctx, p)
+		if err != nil {
+			return done, err
+		}
 		rctx, cancel := context.WithTimeout(ctx, registerTimeout)
-		tx, err := s.chain.Register(rctx, p.Hash)
+		tx, err := s.chain.Register(rctx, p.Hash, prev)
 		cancel()
 		if err != nil {
 			regErr := fmt.Errorf("registrar prova %s on-chain: %w", p.EventID, err)
@@ -145,6 +206,50 @@ func retryBackoff(attempts int) time.Duration {
 	return min(d, retryBackoffMax)
 }
 
+// CheckSuccessor consulta na blockchain qual prova registrada aponta para a prova deste evento como a anterior
+// (ADR 0028). Quem verifica compara com o evento seguinte da linha do tempo (nenhum, no mais recente). Sem blockchain, sem prova legível ou sem contrato com registro encadeado, não há o que dizer: SuccessorCheck vazio.
+// Rede fora ou lenta: Unavailable, nunca um veredito.
+func (s *Service) CheckSuccessor(ctx context.Context, eventID string) (SuccessorCheck, error) {
+	if s.chain == nil {
+		return SuccessorCheck{}, nil
+	}
+	p, err := s.repo.FindByEventID(ctx, eventID)
+	if errors.Is(err, ErrNotFound) {
+		return SuccessorCheck{}, nil
+	}
+	if err != nil {
+		return SuccessorCheck{}, fmt.Errorf("buscar prova do evento %s: %w", eventID, err)
+	}
+	if p.HashUnreadable {
+		return SuccessorCheck{}, nil
+	}
+	ticket, ok := s.reads.acquire(s.now(), time.Now())
+	if !ok {
+		return SuccessorCheck{Unavailable: true}, nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, existsTimeout)
+	next, err := s.chain.SuccessorsOf(cctx, p.Hash)
+	cancel()
+	outcome := readOK
+	switch {
+	case errors.Is(err, ErrLinksUnsupported): // a rede respondeu
+	case err != nil && ctx.Err() != nil:
+		outcome = readAbandoned
+	case err != nil:
+		outcome = readFailed
+	}
+	s.reads.release(ticket, outcome, s.now(), time.Now())
+	switch {
+	case errors.Is(err, ErrLinksUnsupported):
+		return SuccessorCheck{}, nil
+	case err != nil && ctx.Err() != nil:
+		return SuccessorCheck{}, fmt.Errorf("consultar sucessora on-chain: %w", ctx.Err())
+	case err != nil:
+		return SuccessorCheck{Unavailable: true}, nil
+	}
+	return SuccessorCheck{Successors: next}, nil
+}
+
 // chainReachable diz se a rede responde agora (mesmo limite da tela de status).
 func (s *Service) chainReachable(ctx context.Context) bool {
 	cctx, cancel := context.WithTimeout(ctx, inspectTimeout)
@@ -153,17 +258,30 @@ func (s *Service) chainReachable(ctx context.Context) bool {
 	return err == nil
 }
 
-// Verify confere os dados atuais do evento contra a prova gravada e o registro on-chain.
+// Verify confere os dados atuais do evento contra a prova gravada e o registro on-chain. A prova é recalculada na
+// versão com que foi gravada; na v2, com os dados atuais do produto e o hash do evento que hoje vem antes dele
+// (current.PrevHash), de modo que produto alterado ou evento apagado do meio da corrente viram TAMPERED.
 func (s *Service) Verify(ctx context.Context, current EventData) (Verification, error) {
 	p, err := s.repo.FindByEventID(ctx, current.EventID)
 	if err != nil {
 		return Verification{}, fmt.Errorf("buscar prova do evento %s: %w", current.EventID, err)
 	}
-	h, err := ComputeHash(current)
+	v := Verification{EventID: current.EventID}
+	if p.HashUnreadable {
+		// O hash gravado nem é um SHA-256: só existe assim se alguém mexeu no banco.
+		v.Seal = SealTampered
+		return v, nil
+	}
+	h, err := ComputeHash(p.CanonicalVersion, current)
+	if errors.Is(err, ErrInvalidEvent) {
+		// Os dados gravados nem formam uma prova válida (versão desconhecida, produto sem nome...): só existe
+		// assim se alguém mexeu no banco.
+		v.Seal = SealTampered
+		return v, nil
+	}
 	if err != nil {
 		return Verification{}, err
 	}
-	v := Verification{EventID: current.EventID}
 	if h != p.Hash {
 		v.Seal = SealTampered
 		return v, nil

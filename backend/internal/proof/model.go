@@ -14,6 +14,9 @@ var (
 	// ErrUnknownContract: a prova foi registrada num contrato que o adaptador não consulta (nem o atual
 	// nem um legado configurado). Não prova adulteração: o selo fica pendente.
 	ErrUnknownContract = errors.New("prova registrada em contrato não configurado")
+	// ErrLinksUnsupported: nenhum contrato configurado tem o registro encadeado (registerLinked/successorOf, ADR
+	// 0028), ou seja, o contrato novo ainda não foi publicado. Não dá para saber se há sucessora; não é adulteração.
+	ErrLinksUnsupported = errors.New("contrato sem registro encadeado")
 )
 
 // Hash é o SHA-256 da serialização canônica de um evento.
@@ -46,15 +49,39 @@ type EventData struct {
 	OccurredAt  time.Time
 	LatitudeE5  *int64
 	LongitudeE5 *int64
+	// Product e PrevHash só entram na canonização v2 (ADR 0022).
+	Product ProductData
+	// PrevHash é o hash hexadecimal da prova do evento imediatamente anterior do mesmo produto, vazio no primeiro.
+	// Na criação, é o do último evento gravado; na verificação, o do evento que de fato vem antes na linha do
+	// tempo atual. Um evento apagado do meio muda esse valor e o hash deixa de conferir.
+	PrevHash string
+}
+
+// ProductData são os dados do cadastro do produto cobertos pela prova v2 (texto ausente = vazio).
+type ProductData struct {
+	Name        string
+	SKU         string
+	Origin      string
+	LotCode     string
+	Description string
 }
 
 // Proof é a prova gravada no banco. OnChainTxHash vazio significa prova pendente.
 type Proof struct {
-	EventID       string
-	Hash          Hash
-	CreatedAt     time.Time
-	OnChainTxHash string
-	OnChainAt     *time.Time
+	EventID string
+	Hash    Hash
+	// HashUnreadable: o hash gravado no banco não é um SHA-256 em hexadecimal (Hash fica zerado). Só existe se
+	// alguém mexeu no banco: a verificação dá Adulterado, a prova sai das consultas de leitura (Lookup) e o
+	// reenvio nunca a registra on-chain.
+	HashUnreadable bool
+	// PrevHash é o hash da prova anterior do mesmo produto (zero no primeiro evento, nas provas v1 e nas anteriores
+	// à migration 0006). O registro on-chain o usa para marcar a anterior como tendo sucessora (ADR 0028).
+	PrevHash Hash
+	// CanonicalVersion é a versão da canonização com que Hash foi calculado (CanonicalV1 ou CanonicalV2).
+	CanonicalVersion int
+	CreatedAt        time.Time
+	OnChainTxHash    string
+	OnChainAt        *time.Time
 	// OnChainContract identifica o contrato do registro; vazio nas provas registradas antes de ele ser gravado.
 	OnChainContract string
 	// OnChainAttempts conta as tentativas de registro adiadas por falha da própria prova.
@@ -68,6 +95,14 @@ const (
 	SealPending  Seal = "PENDING"
 	SealTampered Seal = "TAMPERED"
 )
+
+// SuccessorCheck diz quais provas a blockchain registra como a seguinte a esta (ADR 0028), uma por contrato com
+// registro encadeado. Vazio = nenhuma, ou nenhum contrato com o registro encadeado. Unavailable = a rede não
+// respondeu (não dá para confirmar nem negar).
+type SuccessorCheck struct {
+	Successors  []Hash
+	Unavailable bool
+}
 
 // Verification é o resultado que alimenta o selo de integridade.
 type Verification struct {

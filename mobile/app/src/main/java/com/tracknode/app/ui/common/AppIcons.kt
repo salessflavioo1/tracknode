@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 import com.tracknode.app.domain.Seal
 
 /**
- * Ícones de traço (24×24, 2 px, pontas arredondadas) do desenho aprovado no Paper. Ficam aqui, desenhados à mão,
+ * Ícones de traço (24×24, 2 px, pontas arredondadas) do protótipo aprovado (`docs/prototipo/`). Ficam aqui, desenhados à mão,
  * para não puxar o pacote inteiro de ícones estendidos só por meia dúzia de formas.
  */
 object AppIcons {
