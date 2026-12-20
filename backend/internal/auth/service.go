@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,9 +162,13 @@ type UserPatch struct {
 }
 
 // UpdateUser aplica a mudança inteira numa só transação: ou tudo grava, ou nada. Regras:
-//   - quem edita (actorID) não desativa nem rebaixa a própria conta;
+//   - quem edita (actorID) precisa ser, dentro da transação, um administrador ativo; senão,
+//     ErrForbidden. O perfil do token pode estar até 15 min atrasado, e um ADMIN recém-desativado
+//     ou rebaixado não pode reativar nem promover a si mesmo;
+//   - quem edita não desativa nem rebaixa a própria conta;
 //   - o sistema nunca fica sem administrador ativo. Os administradores ativos são travados antes
-//     do usuário, sempre nessa ordem, então dois rebaixamentos simultâneos não passam juntos;
+//     do usuário, sempre nessa ordem, então dois rebaixamentos simultâneos não passam juntos, e
+//     ninguém rebaixa quem edita enquanto a edição corre;
 //   - desativar ou trocar a senha encerra todas as sessões do usuário.
 func (s *Service) UpdateUser(ctx context.Context, actorID, id string, p UserPatch) (User, error) {
 	if p.Role == nil && p.Active == nil && p.Password == nil {
@@ -190,13 +195,12 @@ func (s *Service) UpdateUser(ctx context.Context, actorID, id string, p UserPatc
 
 	var out User
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		var admins []string
-		if demotes {
-			ids, err := s.repo.LockActiveAdmins(ctx)
-			if err != nil {
-				return err
-			}
-			admins = ids
+		admins, err := s.repo.LockActiveAdmins(ctx)
+		if err != nil {
+			return fmt.Errorf("travar administradores: %w", err)
+		}
+		if !slices.Contains(admins, actorID) {
+			return ErrForbidden
 		}
 		u, err := s.repo.FindByIDForUpdate(ctx, id)
 		if err != nil {

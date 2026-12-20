@@ -270,3 +270,49 @@ func (c client) listUsers(token string) map[string]string {
 }
 
 func toStr(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// N1: o access token guarda o perfil por até 15 min. Um ADMIN desativado ou rebaixado nesse
+// intervalo não pode, com o token antigo, reativar ou promover a si mesmo nem criar outro ADMIN.
+func TestAdminDesativadoOuRebaixadoNaoUsaTokenAntigo(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+		ctx := context.Background()
+		a := newTestApp(t, e, &memChain{set: map[proof.Hash]bool{}})
+		if ok, err := a.bootstrapAdmin(ctx, "admin@tracknode.example", "senha-do-admin-1234"); !ok || err != nil {
+			t.Fatalf("bootstrap: ok=%v err=%v", ok, err)
+		}
+		srv := httptest.NewServer(a.routes(routeOpts{}))
+		defer srv.Close()
+		c := client{t, srv}
+		root := c.login("admin@tracknode.example", "senha-do-admin-1234")["accessToken"].(string)
+
+		novoAdmin := func(email string) (id, tok string) {
+			u := c.expect(http.StatusCreated, "POST", "/api/v1/users", root, map[string]any{"email": email, "password": "senha-do-admin-1234", "role": "ADMIN"})
+			return u["id"].(string), c.login(email, "senha-do-admin-1234")["accessToken"].(string)
+		}
+
+		t.Run("desativado", func(t *testing.T) {
+			id, tok := novoAdmin("desativado@tracknode.example")
+			c.expect(http.StatusOK, "PATCH", "/api/v1/users/"+id, root, map[string]any{"active": false})
+			c.expect(http.StatusUnauthorized, "PATCH", "/api/v1/users/"+id, tok, map[string]any{"active": true})
+			c.expect(http.StatusUnauthorized, "POST", "/api/v1/users", tok, map[string]any{"email": "cumplice1@tracknode.example", "password": "senha-do-admin-1234", "role": "ADMIN"})
+		})
+		t.Run("rebaixado", func(t *testing.T) {
+			id, tok := novoAdmin("rebaixado@tracknode.example")
+			c.expect(http.StatusOK, "PATCH", "/api/v1/users/"+id, root, map[string]any{"role": "OPERATOR"})
+			c.expect(http.StatusForbidden, "PATCH", "/api/v1/users/"+id, tok, map[string]any{"role": "ADMIN"})
+			c.expect(http.StatusForbidden, "POST", "/api/v1/users", tok, map[string]any{"email": "cumplice2@tracknode.example", "password": "senha-do-admin-1234", "role": "ADMIN"})
+			c.expect(http.StatusForbidden, "GET", "/api/v1/users", tok, nil)
+		})
+
+		_, lista := c.do("GET", "/api/v1/users", root, nil)
+		for _, v := range lista.([]any) {
+			u := obj(t, v)
+			if strings.HasPrefix(u["email"].(string), "cumplice") {
+				t.Fatalf("usuário criado com token antigo: %v", u)
+			}
+			if u["email"] == "desativado@tracknode.example" && u["active"] != false || u["email"] == "rebaixado@tracknode.example" && u["role"] != "OPERATOR" {
+				t.Fatalf("estado mudou com token antigo: %v", u)
+			}
+		}
+	})
+}

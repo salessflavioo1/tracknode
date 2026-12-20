@@ -9,7 +9,7 @@ Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`
 | `POST /auth/refresh` `{refreshToken}` | público | 200 sessão nova (o refresh é de uso único) · 401 `invalid_refresh_token` |
 | `POST /auth/logout` `{refreshToken}` | público | 204 (idempotente) |
 | `GET /auth/me` | qualquer perfil | 200 usuário |
-| `GET /users` · `POST /users` · `PATCH /users/{id}` | ADMIN | 200/201 · 409 `email_conflict` · 422. O `PATCH` `{role?, active?, password?}` grava tudo ou nada; 422 ao desativar ou rebaixar a própria conta ou o último ADMIN ativo |
+| `GET /users` · `POST /users` · `PATCH /users/{id}` | ADMIN, **conferido no banco a cada pedido** (ADR 0027) | 200/201 · 409 `email_conflict` · 422 · 401 se a conta foi desativada · 403 `forbidden` se já não é ADMIN, mesmo com token emitido antes da mudança. O `PATCH` `{role?, active?, password?}` grava tudo ou nada; 422 ao desativar ou rebaixar a própria conta ou o último ADMIN ativo |
 | `GET /products?lot=&limit=&cursor=` · `GET /products/{id}` · `GET /lookup/sku/{sku}` | qualquer perfil | 200 · 404 · 400 `bad_request` (limit/cursor). A lista é paginada (ver "Paginação"), do mais recente para o mais antigo |
 | `POST /products` | ADMIN, OPERATOR | 201 · 409 `sku_conflict` · 422 |
 | `GET /products/{id}/events?limit=&cursor=` | qualquer perfil | 200, mais recente primeiro, com `transactionHash` e `onChainTxHash` (`null` = pendente), paginado (ver "Paginação") · 400 `bad_request` (limit/cursor) |

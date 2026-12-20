@@ -16,7 +16,7 @@ const maxBody = 16 << 10
 // Guards são as guardas que cmd/api monta com este mesmo módulo.
 type Guards struct {
 	Authenticated httpx.Middleware
-	Admin         httpx.Middleware // Authenticated + RequireAdmin
+	Admin         httpx.Middleware // Authenticated + RequireActiveAdmin (perfil conferido no banco)
 }
 
 // Handler traduz HTTP para o service. Não tem regra de negócio.
@@ -66,7 +66,7 @@ func (h *Handler) Guards() Guards {
 	authn := h.svc.Authenticated()
 	return Guards{
 		Authenticated: authn,
-		Admin:         func(next http.Handler) http.Handler { return authn(RequireAdmin()(next)) },
+		Admin:         func(next http.Handler) http.Handler { return authn(h.svc.RequireActiveAdmin()(next)) },
 	}
 }
 
@@ -252,6 +252,8 @@ func (h *Handler) userError(w http.ResponseWriter, err error) bool {
 		httpx.Error(w, http.StatusConflict, "email_conflict", ErrEmailConflict.Error())
 	case errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, "not_found", ErrNotFound.Error())
+	case errors.Is(err, ErrForbidden):
+		httpx.Error(w, http.StatusForbidden, "forbidden", "Acesso negado")
 	default:
 		httpx.InternalError(w)
 	}

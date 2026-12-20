@@ -2,7 +2,7 @@
 |---|---|---|---|
 | 0001 | Stack mobile, blockchain e prova | vale | |
 | 0002 | `database/sql` + `sqlc` por dialeto | vale | |
-| 0003 | Sessão: JWT curto + refresh opaco | vale | |
+| 0003 | Sessão: JWT curto + refresh opaco | vale | em parte: autorização da gestão de usuários → 0027 |
 | 0004 | Redes Ethereum por ambiente | proposta | |
 | 0005 | Memória do projeto versionada no repositório | vale | |
 | 0006 | Verificação pública resiliente à rede | vale | |
@@ -23,6 +23,7 @@
 | 0021 | Índice de ADRs com estado; substituir em vez de remendar; ADR só para decisão | vale | |
 | 0022 | Prova v2: dados do produto e encadeamento por produto | vale | |
 | 0023 | Paginação por cursor nas listas de produtos e de eventos | vale | |
-| 0024 | Gestão de usuários: PATCH tudo ou nada e o último ADMIN | vale | |
+| 0024 | Gestão de usuários: PATCH tudo ou nada e o último ADMIN | vale | em parte: concorrência e perfil no token → 0027 |
 | 0025 | Harness enxuto: só a trava de revisão recusa, hook leve e testes do harness no CI | vale | |
 | 0026 | Design por Open-Pencil ou mockup HTML, sem o Stitch | vale | |
+| 0027 | Gestão de usuários confere o perfil no banco, não no token | vale | |

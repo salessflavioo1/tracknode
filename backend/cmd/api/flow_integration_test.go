@@ -263,6 +263,8 @@ func TestFluxoEventosSimultaneosFormamCorrenteValida(t *testing.T) {
 }
 
 // Dois administradores que se rebaixam ao mesmo tempo: um passa, o outro é recusado, e sobra um ADMIN ativo.
+// Quem perde a corrida já não é ADMIN quando ganha a trava: recebe ErrForbidden (ADR 0027); ErrInvalid
+// (último ADMIN) também é aceito, para o caso de a recusa vir da regra do último administrador.
 func TestFluxoRebaixamentosSimultaneosNuncaDeixamSemAdmin(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
@@ -293,7 +295,7 @@ func TestFluxoRebaixamentosSimultaneosNuncaDeixamSemAdmin(t *testing.T) {
 		for _, err := range errs {
 			if err == nil {
 				ok++
-			} else if !errors.Is(err, auth.ErrInvalid) {
+			} else if !errors.Is(err, auth.ErrForbidden) && !errors.Is(err, auth.ErrInvalid) {
 				t.Fatalf("erro inesperado: %v", err)
 			}
 		}

@@ -92,6 +92,7 @@ func newSessFixture(t *testing.T) *sessFixture {
 	}
 	svc.now = func() time.Time { return f.clock }
 	f.svc = svc
+	f.repo.semeiaAdmin()
 	f.user, err = svc.CreateUser(context.Background(), "op@b.example", goodPass, RoleOperator)
 	if err != nil {
 		t.Fatal(err)
