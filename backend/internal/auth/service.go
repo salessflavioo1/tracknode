@@ -20,6 +20,9 @@ type Repository interface {
 	List(ctx context.Context) ([]User, error)
 	// Update grava senha, perfil e situação; devolve ErrNotFound se o usuário não existe.
 	Update(ctx context.Context, u User) error
+	// FindByIDForUpdate e LockActiveAdmins travam as linhas lidas até o fim da transação.
+	FindByIDForUpdate(ctx context.Context, id string) (User, error)
+	LockActiveAdmins(ctx context.Context) ([]string, error)
 }
 
 // PasswordHasher esconde o algoritmo de hash (bcrypt hoje) do service.
@@ -150,58 +153,83 @@ func (s *Service) List(ctx context.Context) ([]User, error) {
 	return us, nil
 }
 
-func (s *Service) SetRole(ctx context.Context, id string, role Role) (User, error) {
-	if !role.Valid() {
-		return User{}, fmt.Errorf("%w: perfil %q desconhecido", ErrInvalid, role)
-	}
-	return s.update(ctx, id, func(u *User) error { u.Role = role; return nil })
+// UserPatch traz só os campos a mudar (nil = manter).
+type UserPatch struct {
+	Role     *Role
+	Active   *bool
+	Password *string
 }
 
-func (s *Service) SetActive(ctx context.Context, id string, active bool) (User, error) {
-	u, err := s.update(ctx, id, func(u *User) error { u.Active = active; return nil })
-	if err != nil {
-		return User{}, err
+// UpdateUser aplica a mudança inteira numa só transação: ou tudo grava, ou nada. Regras:
+//   - quem edita (actorID) não desativa nem rebaixa a própria conta;
+//   - o sistema nunca fica sem administrador ativo. Os administradores ativos são travados antes
+//     do usuário, sempre nessa ordem, então dois rebaixamentos simultâneos não passam juntos;
+//   - desativar ou trocar a senha encerra todas as sessões do usuário.
+func (s *Service) UpdateUser(ctx context.Context, actorID, id string, p UserPatch) (User, error) {
+	if p.Role == nil && p.Active == nil && p.Password == nil {
+		return User{}, fmt.Errorf("%w: informe role, active ou password", ErrInvalid)
 	}
-	if !active {
-		if err := s.sessions.RevokeUserSessions(ctx, id, s.now()); err != nil {
-			return User{}, fmt.Errorf("revogar sessões do usuário desativado: %w", err)
+	if p.Role != nil && !p.Role.Valid() {
+		return User{}, fmt.Errorf("%w: perfil %q desconhecido", ErrInvalid, *p.Role)
+	}
+	demotes := p.Active != nil && !*p.Active || p.Role != nil && *p.Role != RoleAdmin
+	if actorID == id && demotes {
+		return User{}, fmt.Errorf("%w: você não pode desativar nem rebaixar a própria conta", ErrInvalid)
+	}
+	hash := ""
+	if p.Password != nil {
+		if err := validatePassword(*p.Password); err != nil {
+			return User{}, err
 		}
+		h, err := s.hasher.Hash(*p.Password) // fora da transação: o bcrypt é lento
+		if err != nil {
+			return User{}, fmt.Errorf("gerar hash da senha: %w", err)
+		}
+		hash = h
 	}
-	return u, nil
-}
 
-func (s *Service) SetPassword(ctx context.Context, id, password string) (User, error) {
-	if err := validatePassword(password); err != nil {
+	var out User
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		var admins []string
+		if demotes {
+			ids, err := s.repo.LockActiveAdmins(ctx)
+			if err != nil {
+				return err
+			}
+			admins = ids
+		}
+		u, err := s.repo.FindByIDForUpdate(ctx, id)
+		if err != nil {
+			return fmt.Errorf("buscar usuário: %w", err)
+		}
+		if demotes && u.Role == RoleAdmin && u.Active && len(admins) <= 1 {
+			return fmt.Errorf("%w: é o último administrador ativo", ErrInvalid)
+		}
+		if p.Role != nil {
+			u.Role = *p.Role
+		}
+		if p.Active != nil {
+			u.Active = *p.Active
+		}
+		if p.Password != nil {
+			u.PasswordHash = hash
+		}
+		u.UpdatedAt = s.now()
+		if err := s.repo.Update(ctx, u); err != nil {
+			return fmt.Errorf("atualizar usuário: %w", err)
+		}
+		if p.Password != nil || p.Active != nil && !*p.Active {
+			if err := s.sessions.RevokeUserSessions(ctx, id, u.UpdatedAt); err != nil {
+				return fmt.Errorf("revogar sessões do usuário: %w", err)
+			}
+		}
+		out = u
+		return nil
+	})
+	if err != nil {
 		return User{}, err
 	}
-	hash, err := s.hasher.Hash(password)
-	if err != nil {
-		return User{}, fmt.Errorf("gerar hash da senha: %w", err)
-	}
-	u, err := s.update(ctx, id, func(u *User) error { u.PasswordHash = hash; return nil })
-	if err != nil {
-		return User{}, err
-	}
-	// trocar a senha encerra todas as sessões abertas
-	if err := s.sessions.RevokeUserSessions(ctx, id, s.now()); err != nil {
-		return User{}, fmt.Errorf("revogar sessões após troca de senha: %w", err)
-	}
-	return u, nil
-}
-
-func (s *Service) update(ctx context.Context, id string, change func(*User) error) (User, error) {
-	u, err := s.repo.FindByID(ctx, id)
-	if err != nil {
-		return User{}, fmt.Errorf("buscar usuário: %w", err)
-	}
-	if err := change(&u); err != nil {
-		return User{}, err
-	}
-	u.UpdatedAt = s.now()
-	if err := s.repo.Update(ctx, u); err != nil {
-		return User{}, fmt.Errorf("atualizar usuário: %w", err)
-	}
-	return u, nil
+	return out, nil
 }
 
 func normalizeEmail(raw string) (string, error) {

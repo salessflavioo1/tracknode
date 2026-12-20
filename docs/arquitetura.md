@@ -4,7 +4,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 
 ## Composição (`backend/cmd/api`)
 
-- Única raiz de composição. Os adaptadores `eventProducts` e `eventProofs` ligam `event` a `product` e `proof`; `newApp` escolhe os repositories pelo dialeto de `DB_DRIVER`. `proofDataFromEvent` reconstrói o `EventData` do banco para verificar.
+- Única raiz de composição. Os adaptadores `eventProducts` e `eventProofs` ligam `event` a `product` e `proof`; `newApp` escolhe os repositories pelo dialeto de `DB_DRIVER`. `proofData` é a única função que monta o `proof.EventData` (evento + retrato do produto + hash anterior), usada para criar (`eventProofs.Record`) e para verificar (`verificationVerifier`).
 - Config só por variáveis de ambiente (`cmd/api/config.go`): `HTTP_ADDR`, `DB_DRIVER`, `DB_DSN`, `AUTO_MIGRATE`, `AUTH_JWT_SECRET`, `AUTH_ACCESS_TTL`, `AUTH_REFRESH_TTL`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` (semeia o 1º admin), `ETH_RPC_URL`, `ETH_CONTRACT_ADDRESS`, `ETH_PRIVATE_KEY`, `ETH_CHAIN_ID`, `ETH_LEGACY_CONTRACTS`, `PROOF_RETRY_INTERVAL`, `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS`, `RATE_LIMIT`, `HSTS_MAX_AGE`, `ANDROID_APP_PACKAGE`. Modelo em `backend/.env.example`.
 - Blockchain é opcional como um todo; ligada, exige contrato, chave e chain id. `ETH_CHAIN_ID` é obrigatório quando `ETH_RPC_URL` existe (sem padrão de mainnet) e é conferido contra o RPC na partida (`checkChainID`, 5 s; RPC inalcançável não impede a partida).
 - Ordem dos middlewares em `main.go`, de fora para dentro: Recovery → SecurityHeaders → LimitBodyMiddleware (1 MiB) → `routes()` (CORS sobre o mux, depois auth e limite de taxa por rota).
@@ -16,19 +16,25 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Perfis `ADMIN`/`OPERATOR`/`AUDITOR` (`AUDITOR` só lê). Porta `PasswordHasher` (bcrypt custo 12, máx. 72 bytes); senha mínima de 12 caracteres.
 - `Authenticate` devolve sempre `ErrInvalidCredentials` (inexistente, errada ou inativo) e gasta um `Verify` com hash de referência quando o e-mail não existe.
 - Sessão conforme ADR 0003; autorização por perfil nas rotas em `cmd/api/routes.go`.
+- `Service.UpdateUser(ctx, actorID, id, UserPatch)` aplica perfil, situação e senha numa só transação (tudo ou nada). Regras no service: ninguém desativa nem rebaixa a própria conta; o último ADMIN ativo não pode ser desativado nem rebaixado (os ADMINs ativos são travados com `LockActiveAdmins` antes do usuário, sempre nessa ordem, então rebaixamentos simultâneos não passam juntos); desativar ou trocar a senha revoga as sessões.
+- Limite de senhas erradas no handler (`WithLoginFailureLimiter`): por par (origem, e-mail), só a falha consome ficha; a origem vem de `cmd/api` (IP, IPv6 agrupado por /64).
 
 ### `product`
 - Produtos e lotes. `Service.ApplyStatus` é a ponta que `event` usa via adaptador. SKU único (`ErrSKUConflict`). Campos opcionais usam string vazia, gravada como NULL.
+- Não há rota de edição do cadastro: nome, SKU, origem, lote e descrição entram na prova v2 dos eventos (ADR 0022). `GET /products` é paginado por cursor (ADR 0023).
 
 ### `event`
 - `Create` grava evento, muda o status do produto e grava a prova local **na mesma transação**; idempotente por `clientEventId` (inclusive na corrida: duplicate no insert devolve o vencedor). A chave é global, mas só é idempotente no mesmo produto: se o evento existente é de outro produto, `ErrClientEventConflict` (HTTP 409 `client_event_conflict`), sem gravar nada, nas duas pontas (conferência prévia e corrida).
-- Portas declaradas no service: `Repository`, `TxRunner`, `Products` (`ApplyStatus`), `Proofs` (`Record`, `Lookup`). Nunca importa `product` nem `proof`.
+- Portas declaradas no service: `Repository`, `TxRunner`, `Products` (`ApplyStatus`, que devolve o `ProductSnapshot` usado na prova), `Proofs` (`Record`, `Lookup`). Nunca importa `product` nem `proof`.
+- Corrente de provas (ADR 0022): dentro da transação, `Create` trava o último evento do produto (`LatestByProductForUpdate`), busca o hash da prova dele e o passa como `PrevHash`; o `OccurredAt` novo é sempre posterior ao do anterior (+1 µs se o relógio voltou).
+- `GET` da lista é paginado por cursor (`ListByProductPage`, ADR 0023); a verificação pública usa `ListByProduct`, com a lista inteira.
 - A tabela de transições status → (etapa, status do produto) fica em `model.go` e espelha o protótipo (10 status). Coordenadas em graus×1e5 (`int64`), precisão em cm.
 - `OccurredAt` é o instante do servidor em µs e entra na prova; `RecordedAt` é o do aparelho.
 - UUIDs são normalizados para a forma canônica minúscula (ADR 0008).
 
 ### `proof`
-- Prova SHA-256 e registro on-chain. `Canonical(EventData)` gera JSON compacto de ordem fixa (v=1, timestamps UTC em micros, coordenadas em graus×1e5). Mudar a canonização exige nova `canonicalVersion` **e ADR**; o vetor fixo em `canonical_test.go` não se edita para "fazer passar".
+- Prova SHA-256 e registro on-chain. `Canonical(version, EventData)` gera JSON compacto de ordem fixa (timestamps UTC em micros, coordenadas em graus×1e5). A v1 cobre só o evento; a v2 (atual, ADR 0022) cobre também nome, SKU, origem, lote e descrição do produto e o hash da prova anterior do mesmo produto. Cada prova grava `canonical_version` e é verificada na própria versão; versão desconhecida ou entrada inválida vira `TAMPERED`. Mudar a canonização exige nova versão **e ADR**; os vetores fixos em `canonical_test.go` não se editam para "fazer passar".
+- Limite conhecido da corrente: apagar só o último evento de um produto (com a prova) não é detectado.
 - `Service.Record` grava só a prova local e nunca chama a blockchain.
 - Porta `ChainRegistry` (`Register`, `Exists(ctx, contract, h)`, `Inspect`, `Contract`), implementada por `EthRegistry` em `chain_eth.go`, único arquivo que importa go-ethereum.
 - `Verify` devolve `INTACT`/`PENDING`/`TAMPERED`. Prazos, disjuntor de leitura (`readBreaker` em `breaker.go`), backoff do `RetryPending` (`DeferRetry`) e a transação em voo (`inflight` em `chain_eth.go`): ADR 0006; os valores estão nas constantes do código (`service.go`, `breaker.go`).
@@ -40,14 +46,14 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Testes: fakes no service e EVM simulado do go-ethereum para o adaptador (inclui o caso sem minerador automático).
 
 ### `verification`
-- Relatório público de integridade por produto. Portas: `Products`, `Events`, `Verifier` (ligadas em `cmd/api` por adaptadores). Selo geral = o pior dos eventos (TAMPERED > PENDING > INTACT; NONE se não há eventos). Evento sem prova no banco conta como TAMPERED.
+- Relatório público de integridade por produto. Portas: `Products`, `Events`, `Verifier` (ligadas em `cmd/api` por adaptadores). `Verifier.Verify` recebe o produto, o evento e o hash da prova do evento anterior como está hoje no banco (a lista vem do mais recente para o mais antigo). Selo geral = o pior dos eventos (TAMPERED > PENDING > INTACT; NONE se não há eventos). Evento sem prova no banco conta como TAMPERED.
 - Cache por produto e verificação dos eventos em paralelo: ADR 0006 (item 4); ajustes em `WithCacheTTL` e `verifyParallelism`.
 - Rota `GET /api/v1/public/verifications/{productId}`: sem autenticação e sem dados de usuários.
 
 ## Plataforma (`backend/internal/platform/`)
 
 ### `db`
-- `Open` por dialeto (`postgres` | `mysql`/`mariadb` com UTC, `parseTime`, `ClientFoundRows`); `Manager.WithinTx` guarda a transação no context (aninhada reaproveita); `Migrate` embutido; `Rebind`; `IsUniqueViolation`/`IsForeignKeyViolation`. ADR 0002.
+- `Open` por dialeto (`postgres` | `mysql`/`mariadb` com UTC, `parseTime`, `ClientFoundRows`); `Manager.WithinTx` guarda a transação no context (aninhada reaproveita) e abre sempre em READ COMMITTED, igual ao padrão do PostgreSQL (no MySQL/MariaDB, REPEATABLE READ dava foto antiga depois de esperar trava; ADR 0022); `Migrate` embutido; `Rebind`; `IsUniqueViolation`/`IsForeignKeyViolation`. ADR 0002.
 - O sqlc gera `dbgen/pg` e `dbgen/mysql`. **Edite só o `repository_pg.go`**: o `_mysql.go` é derivado por `backend/scripts/derive-mysql-repos.sh`, e MySQL/MariaDB usam colação binária (ADR 0008).
 - Testes de repository rodam via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`). Por padrão, só no postgres 18, o banco da hml e da produção. Com `TEST_DB_TODOS=1` rodam também em mysql 8.0, mysql 8.4 e mariadb 11.8, no perfil `todos` do compose (ADR 0013). As imagens vêm do Docker Hub; `TEST_DB_IMAGE_PREFIX` (opcional) troca o registro, por exemplo `mirror.gcr.io/library/` em sessões na nuvem (ver `docs/regras-operacionais.md`, seção 2).
 
@@ -62,8 +68,8 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Leitura exige login; escrita (`POST` products/events) só `ADMIN` e `OPERATOR`; usuários só `ADMIN`; login/refresh/logout e verificação pública dispensam token (ADR 0003).
 - Rota de SKU: `GET /api/v1/lookup/sku/{sku}` (`/products/by-sku/{sku}` colidia com `/products/{id}/events` no `ServeMux`).
 - `POST events` devolve o evento com `transactionHash` (hash da prova) e `onChainTxHash` nulo enquanto pendente.
-- Limite de taxa (`httpx.RateLimiter`, balde de fichas em memória): login 10/min por IP + 10/15 min por e-mail; refresh e logout 30/min por IP (balde comum); verificação pública 60/min por IP. Resposta 429 com `Retry-After`. A política é ligada em `cmd/api/routes.go`; os módulos não a conhecem. `RATE_LIMIT=false` desliga.
-- IP do cliente: `httpx.ClientIP` só confia em `X-Forwarded-For` se a conexão vier de proxy listado em `TRUSTED_PROXIES` (usa o último hop não confiável); sem proxies declarados o cabeçalho é ignorado.
+- Limite de taxa (`httpx.RateLimiter`, balde de fichas em memória): login 10/min por IP + 10 senhas erradas/15 min por par (IP, e-mail), contando só as falhas; refresh e logout 30/min por IP (balde comum); verificação pública 60/min por IP. Resposta 429 com `Retry-After`. A política é ligada em `cmd/api/routes.go`; os módulos não a conhecem. `RATE_LIMIT=false` desliga.
+- IP do cliente: `httpx.ClientIP` só confia em `X-Forwarded-For` se a conexão vier de proxy listado em `TRUSTED_PROXIES` (usa o último hop não confiável); sem proxies declarados o cabeçalho é ignorado. Para os limites, `httpx.ByIP` agrupa IPv6 por /64 (`LimitKey`): quem tem um bloco /64 troca de endereço a cada pedido.
 - CORS opcional (`CORS_ALLOWED_ORIGINS`, origens exatas, sem curinga, sem credenciais), desligado por padrão.
 - Limitação conhecida: os limites são em memória, por instância. Com várias instâncias, mover para o proxy ou para armazenamento compartilhado.
 

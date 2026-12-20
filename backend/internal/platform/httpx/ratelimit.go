@@ -140,7 +140,41 @@ func TooManyRequests(w http.ResponseWriter, retry time.Duration) {
 	Error(w, http.StatusTooManyRequests, "rate_limited", "Muitas tentativas. Aguarde um pouco e tente de novo.")
 }
 
-// ByIP devolve a função de chave que usa o IP do cliente (com a regra de proxies confiáveis).
+// ByIP devolve a função de chave de limite: o IP do cliente (com a regra de proxies confiáveis),
+// com IPv6 agrupado por /64.
 func ByIP(trusted []netip.Prefix) func(*http.Request) string {
-	return func(r *http.Request) string { return ClientIP(r, trusted) }
+	return func(r *http.Request) string { return LimitKey(ClientIP(r, trusted)) }
+}
+
+// LimitKey agrupa IPv6 pelo prefixo /64: quem recebe um bloco /64 (comum em qualquer VPS) troca de
+// endereço a cada pedido, então o endereço inteiro não serviria de chave. IPv4 fica como está.
+func LimitKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is6() || a.Is4In6() {
+		return ip
+	}
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
+
+// Blocked diz se a chave está sem fichas agora, sem consumir nenhuma. Junto com Allow, permite contar
+// só as tentativas que falharam (Allow depois da falha) e barrar antes de tentar (Blocked).
+func (l *RateLimiter) Blocked(key string) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b, ok := l.buckets[key]
+	if !ok {
+		return false, 0
+	}
+	tokens := b.tokens
+	if elapsed := l.now().Sub(b.last).Seconds(); elapsed > 0 {
+		tokens = math.Min(l.burst, tokens+elapsed*l.rate)
+	}
+	if tokens >= 1 {
+		return false, 0
+	}
+	return true, time.Duration((1 - tokens) / l.rate * float64(time.Second))
 }

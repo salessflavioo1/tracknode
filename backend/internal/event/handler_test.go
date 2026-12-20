@@ -14,17 +14,20 @@ import (
 )
 
 type fakeAPI struct {
-	got CreateInput
-	ev  Event
-	err error
+	got  CreateInput
+	ev   Event
+	err  error
+	page Page
+	next *Cursor
 }
 
 func (f *fakeAPI) Create(_ context.Context, in CreateInput) (Event, error) {
 	f.got = in
 	return f.ev, f.err
 }
-func (f *fakeAPI) ListByProduct(context.Context, string) ([]Event, error) {
-	return []Event{f.ev}, f.err
+func (f *fakeAPI) ListByProductPage(_ context.Context, _ string, p Page) ([]Event, *Cursor, error) {
+	f.page = p
+	return []Event{f.ev}, f.next, f.err
 }
 
 func serve(api *fakeAPI) http.Handler {

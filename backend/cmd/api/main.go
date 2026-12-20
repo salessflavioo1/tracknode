@@ -80,7 +80,7 @@ func run(log *slog.Logger) error {
 	// De fora para dentro: Recovery → SecurityHeaders → teto de corpo → roteador (CORS, limite de
 	// taxa e autenticação por rota). Recovery e cabeçalhos por fora cobrem qualquer resposta de erro.
 	handler := httpx.Chain(
-		a.routes(log, routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink}),
+		a.routes(routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink}),
 		httpserver.Recovery(log),
 		httpserver.SecurityHeaders(httpserver.SecurityOptions{HSTSMaxAge: cfg.HSTSMaxAge}),
 		httpserver.LimitBodyMiddleware(maxRequestBody),

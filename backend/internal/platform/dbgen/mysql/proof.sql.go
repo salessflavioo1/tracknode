@@ -46,7 +46,7 @@ func (q *Queries) DeferProofRetry(ctx context.Context, arg DeferProofRetryParams
 }
 
 const getProof = `-- name: GetProof :one
-SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at FROM proofs WHERE event_id = ?
+SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at, canonical_version FROM proofs WHERE event_id = ?
 `
 
 func (q *Queries) GetProof(ctx context.Context, eventID string) (Proof, error) {
@@ -61,27 +61,34 @@ func (q *Queries) GetProof(ctx context.Context, eventID string) (Proof, error) {
 		&i.OnChainContract,
 		&i.OnChainAttempts,
 		&i.OnChainNextAt,
+		&i.CanonicalVersion,
 	)
 	return i, err
 }
 
 const insertProof = `-- name: InsertProof :exec
-INSERT INTO proofs (event_id, hash, created_at) VALUES (?, ?, ?)
+INSERT INTO proofs (event_id, hash, created_at, canonical_version) VALUES (?, ?, ?, ?)
 `
 
 type InsertProofParams struct {
-	EventID   string
-	Hash      string
-	CreatedAt time.Time
+	EventID          string
+	Hash             string
+	CreatedAt        time.Time
+	CanonicalVersion int16
 }
 
 func (q *Queries) InsertProof(ctx context.Context, arg InsertProofParams) error {
-	_, err := q.db.ExecContext(ctx, insertProof, arg.EventID, arg.Hash, arg.CreatedAt)
+	_, err := q.db.ExecContext(ctx, insertProof,
+		arg.EventID,
+		arg.Hash,
+		arg.CreatedAt,
+		arg.CanonicalVersion,
+	)
 	return err
 }
 
 const listPendingProofs = `-- name: ListPendingProofs :many
-SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at FROM proofs
+SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, on_chain_next_at, canonical_version FROM proofs
 WHERE on_chain_tx_hash IS NULL AND (on_chain_next_at IS NULL OR on_chain_next_at <= ?)
 ORDER BY created_at, event_id LIMIT ?
 `
@@ -109,6 +116,7 @@ func (q *Queries) ListPendingProofs(ctx context.Context, arg ListPendingProofsPa
 			&i.OnChainContract,
 			&i.OnChainAttempts,
 			&i.OnChainNextAt,
+			&i.CanonicalVersion,
 		); err != nil {
 			return nil, err
 		}

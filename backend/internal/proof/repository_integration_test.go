@@ -29,7 +29,7 @@ func TestRepositoryContrato(t *testing.T) {
 			e.SeedEvent(t, id, pid)
 		}
 		t0 := time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC)
-		h, _ := ComputeHash(sampleEvent())
+		h, _ := ComputeHash(CanonicalV2, sampleEvent())
 
 		for i, id := range ids {
 			if err := repo.Save(ctx, Proof{EventID: id, Hash: h, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}); err != nil {

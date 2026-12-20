@@ -45,6 +45,18 @@ type Product struct {
 	UpdatedAt     time.Time
 }
 
+// Page pede uma página da lista: até Limit produtos, depois do cursor After (nil = dos mais recentes).
+type Page struct {
+	Limit int
+	After *Cursor
+}
+
+// Cursor é a posição do último item de uma página (ordem: CreatedAt e ID, decrescentes).
+type Cursor struct {
+	At time.Time
+	ID string
+}
+
 type CreateInput struct {
 	Name        string
 	SKU         string

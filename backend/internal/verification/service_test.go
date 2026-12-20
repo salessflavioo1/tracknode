@@ -32,10 +32,16 @@ type fakeVerifier struct {
 	calls     int
 	active    int
 	maxActive int
+	prevOf    map[string]string // id do evento → elo anterior recebido
+	product   ProductInfo
 }
 
-func (f *fakeVerifier) Verify(ctx context.Context, e EventInfo) (Check, error) {
+func (f *fakeVerifier) Verify(ctx context.Context, p ProductInfo, e EventInfo, prev string) (Check, error) {
 	f.mu.Lock()
+	if f.prevOf == nil {
+		f.prevOf = map[string]string{}
+	}
+	f.prevOf[e.ID], f.product = prev, p
 	f.calls++
 	f.active++
 	f.maxActive = max(f.maxActive, f.active)

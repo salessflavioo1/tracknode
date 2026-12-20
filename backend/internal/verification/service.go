@@ -19,9 +19,11 @@ type Events interface {
 	ListByProduct(ctx context.Context, productID string) ([]EventInfo, error)
 }
 
-// Verifier confere os dados atuais de um evento contra a prova gravada e o registro on-chain.
+// Verifier confere os dados atuais de um evento contra a prova gravada e o registro on-chain. Recebe o produto
+// como está hoje e o hash da prova do evento que hoje vem antes dele (vazio se é o primeiro): as provas v2 cobrem
+// os dois, então produto alterado ou evento apagado do meio da linha do tempo não conferem (ADR 0022).
 type Verifier interface {
-	Verify(ctx context.Context, e EventInfo) (Check, error)
+	Verify(ctx context.Context, p ProductInfo, e EventInfo, prevProofHash string) (Check, error)
 }
 
 const (
@@ -78,8 +80,12 @@ func (s *Service) Verify(ctx context.Context, productID string) (Report, error) 
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(verifyParallelism)
 	for i, e := range events {
+		prev := "" // events vem do mais recente para o mais antigo: o anterior de i é i+1
+		if i+1 < len(events) {
+			prev = events[i+1].ProofHash
+		}
 		g.Go(func() error {
-			c, err := s.verifier.Verify(gctx, e)
+			c, err := s.verifier.Verify(gctx, p, e, prev)
 			if err != nil {
 				return fmt.Errorf("verificar evento %s: %w", e.ID, err)
 			}

@@ -20,7 +20,9 @@ func NewPGRepository(m *db.Manager) *PGRepository { return &PGRepository{m: m} }
 func (r *PGRepository) q(ctx context.Context) *dbpg.Queries { return dbpg.New(r.m.Executor(ctx)) }
 
 func (r *PGRepository) Save(ctx context.Context, p Proof) error {
-	err := r.q(ctx).InsertProof(ctx, dbpg.InsertProofParams{EventID: p.EventID, Hash: p.Hash.Hex(), CreatedAt: p.CreatedAt})
+	err := r.q(ctx).InsertProof(ctx, dbpg.InsertProofParams{
+		EventID: p.EventID, Hash: p.Hash.Hex(), CreatedAt: p.CreatedAt, CanonicalVersion: int16(p.CanonicalVersion),
+	})
 	if db.IsUniqueViolation(err) {
 		return ErrConflict
 	}
@@ -47,7 +49,7 @@ func (r *PGRepository) FindByEventIDs(ctx context.Context, ids []string) (map[st
 	out := make(map[string]Proof, len(ids))
 	for start := 0; start < len(ids); start += lookupChunk {
 		chunk := ids[start:min(start+lookupChunk, len(ids))]
-		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts FROM proofs WHERE event_id IN (`+
+		query := db.Rebind(db.Postgres, `SELECT event_id, hash, created_at, on_chain_tx_hash, on_chain_at, on_chain_contract, on_chain_attempts, canonical_version FROM proofs WHERE event_id IN (`+
 			strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)`)
 		args := make([]any, len(chunk))
 		for i, id := range chunk {
@@ -68,7 +70,7 @@ func (r *PGRepository) scanProofs(ctx context.Context, query string, args []any,
 	defer rows.Close()
 	for rows.Next() {
 		var row dbpg.Proof
-		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts); err != nil {
+		if err := rows.Scan(&row.EventID, &row.Hash, &row.CreatedAt, &row.OnChainTxHash, &row.OnChainAt, &row.OnChainContract, &row.OnChainAttempts, &row.CanonicalVersion); err != nil {
 			return fmt.Errorf("ler prova em lote: %w", err)
 		}
 		p, err := toProofPG(row)
@@ -143,7 +145,7 @@ func toProofPG(row dbpg.Proof) (Proof, error) {
 		return Proof{}, fmt.Errorf("hash gravado inválido no evento %s: %w", row.EventID, err)
 	}
 	return Proof{
-		EventID: row.EventID, Hash: h, CreatedAt: row.CreatedAt.UTC(),
+		EventID: row.EventID, Hash: h, CanonicalVersion: int(row.CanonicalVersion), CreatedAt: row.CreatedAt.UTC(),
 		OnChainTxHash: row.OnChainTxHash.String, OnChainAt: db.TimePtr(row.OnChainAt),
 		OnChainContract: row.OnChainContract.String, OnChainAttempts: int(row.OnChainAttempts),
 	}, nil

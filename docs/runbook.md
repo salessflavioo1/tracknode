@@ -21,6 +21,8 @@ Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **d
 
 No Coolify, abra a app → *Rollback* e escolha a imagem anterior (ou use a ferramenta `rollback_application`). As migrations são só para frente: um rollback de código que dependa de coluna removida exige uma nova migration, não voltar o banco.
 
+Atenção, prova v2 (ADR 0022, migration `0005`): uma imagem anterior a ela não conhece `proofs.canonical_version` e recalcula toda prova como v1, então a página pública mostra como **Adulterado** todo evento criado na v2. Os dados não mudam: voltar para a imagem atual devolve o selo certo. Só faça esse rollback se for indispensável e por pouco tempo.
+
 ## 3. Backup e restauração
 
 - Cada banco tem um backup agendado **diário às 03:00**, gravado no disco da própria VPS (retenção: hml 7 cópias/14 dias, prod 14 cópias/30 dias).

@@ -81,7 +81,7 @@ func TestEthRegistryRegistraEConsulta(t *testing.T) {
 	reg, _ := newSimulatedRegistry(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 
 	if ok, err := reg.Exists(ctx, "", h); err != nil || ok {
 		t.Fatalf("antes do registro: ok=%v err=%v", ok, err)
@@ -102,7 +102,7 @@ func TestEthRegistryRegisterRepetidoDevolveATransacaoOriginal(t *testing.T) {
 	reg, _ := newSimulatedRegistry(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 
 	first, err := reg.Register(ctx, h)
 	if err != nil {
@@ -121,7 +121,7 @@ func TestEthRegistryContratoLegadoContinuaVerificavel(t *testing.T) {
 	old, sim := newSimulatedRegistry(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 	if _, err := old.Register(ctx, h); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestEthRegistryInspect(t *testing.T) {
 
 func TestEthRegistryPrazoVencidoNaoReenviaATransacao(t *testing.T) {
 	reg, sim := newSimulatedRegistryMining(t, false)
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 	from := reg.auth.From
 	nonceBefore, err := sim.Client().PendingNonceAt(context.Background(), from)
 	if err != nil {
@@ -244,7 +244,7 @@ func TestEthRegistryTransacaoPerdidaEReenviadaDepoisDoTTL(t *testing.T) {
 	inflightTTL = time.Millisecond
 	t.Cleanup(func() { inflightTTL = old })
 	reg, sim := newSimulatedRegistryMining(t, false)
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 	nonceBefore, _ := sim.Client().PendingNonceAt(context.Background(), reg.auth.From)
 
 	short, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)

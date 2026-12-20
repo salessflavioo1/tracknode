@@ -41,6 +41,21 @@ func (r *MySQLRepository) FindByID(ctx context.Context, id string) (User, error)
 	return fromMySQL(row, err)
 }
 
+// FindByIDForUpdate lê o usuário travando a linha até o fim da transação.
+func (r *MySQLRepository) FindByIDForUpdate(ctx context.Context, id string) (User, error) {
+	row, err := r.q(ctx).GetUserForUpdate(ctx, id)
+	return fromMySQL(row, err)
+}
+
+// LockActiveAdmins trava as linhas dos administradores ativos e devolve seus ids.
+func (r *MySQLRepository) LockActiveAdmins(ctx context.Context) ([]string, error) {
+	ids, err := r.q(ctx).LockActiveAdmins(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("travar administradores ativos: %w", err)
+	}
+	return ids, nil
+}
+
 func (r *MySQLRepository) FindByEmail(ctx context.Context, email string) (User, error) {
 	row, err := r.q(ctx).GetUserByEmail(ctx, email)
 	return fromMySQL(row, err)

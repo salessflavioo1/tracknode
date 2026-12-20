@@ -22,6 +22,7 @@ Regras que valem para qualquer sessão (local ou na nuvem) e que não cabem no `
 - Mudança destrutiva (apagar ou renomear coluna, mudar tipo) quebra o rollback de código e precisa de backup manual antes (*Backup now* no Coolify) e de pedido explícito do responsável.
 - Schema, queries e migrations mudam juntos com o `sqlc generate` (`make sqlc`). Repositories MySQL são derivados dos `_pg.go` pelo script; edite só o `_pg.go`.
 - `AUTO_MIGRATE=false` existe para operar migrations por fora; hoje nenhum ambiente o usa.
+- Toda transação da API roda em READ COMMITTED (`platform/db.Manager.WithinTx`, ADR 0022). Num MySQL/MariaDB próprio, o binlog não pode estar em `STATEMENT` (escrever em READ COMMITTED dá erro 1665); `ROW` (padrão do MySQL 8.x) ou `MIXED` (padrão da MariaDB) funcionam. Origem: revisão de arquitetura da prova v2, 2026-12-20.
 
 ## 2b. CI (ADR 0009)
 

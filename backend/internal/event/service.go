@@ -19,6 +19,11 @@ type Repository interface {
 	FindByID(ctx context.Context, id string) (Event, error)
 	// ListByProduct devolve do mais recente para o mais antigo.
 	ListByProduct(ctx context.Context, productID string) ([]Event, error)
+	// ListByProductPage devolve uma página, do mais recente para o mais antigo.
+	ListByProductPage(ctx context.Context, productID string, p Page) ([]Event, error)
+	// LatestByProductForUpdate devolve o evento mais recente do produto com leitura travada (o último confirmado)
+	// ou ErrNotFound. Só faz sentido dentro de WithinTx.
+	LatestByProductForUpdate(ctx context.Context, productID string) (Event, error)
 }
 
 // TxRunner roda fn numa transação que os repositories dos três módulos compartilham pelo ctx.
@@ -27,9 +32,10 @@ type TxRunner interface {
 }
 
 // Products é a porta para o módulo de produtos. A implementação devolve ErrProductNotFound
-// quando o produto não existe e deve rodar na transação do ctx.
+// quando o produto não existe e deve rodar na transação do ctx. ApplyStatus trava a linha do produto até o fim
+// da transação (UPDATE), o que põe em fila as criações de evento do mesmo produto, e devolve o cadastro.
 type Products interface {
-	ApplyStatus(ctx context.Context, productID, productStatus string) error
+	ApplyStatus(ctx context.Context, productID, productStatus string) (ProductSnapshot, error)
 }
 
 // Proofs é a porta para o módulo de prova. Record grava a prova local na transação do ctx
@@ -77,10 +83,32 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 			return fmt.Errorf("conferir clientEventId: %w", err)
 		}
 
-		if err := s.products.ApplyStatus(ctx, in.ProductID, tr.ProductStatus); err != nil {
+		snap, err := s.products.ApplyStatus(ctx, in.ProductID, tr.ProductStatus)
+		if err != nil {
 			return fmt.Errorf("atualizar produto: %w", err)
 		}
+		// Corrente de provas (ADR 0022): com a linha do produto já travada, o último evento é estável até o commit.
 		now := s.now()
+		prevHash := ""
+		prev, err := s.repo.LatestByProductForUpdate(ctx, in.ProductID)
+		switch {
+		case err == nil:
+			found, err := s.proofs.Lookup(ctx, []string{prev.ID})
+			if err != nil {
+				return fmt.Errorf("buscar prova do evento anterior: %w", err)
+			}
+			if p, ok := found[prev.ID]; ok {
+				prevHash = p.Hash
+			}
+			// A linha do tempo é ordenada por OccurredAt: ele nunca volta atrás no mesmo produto, mesmo que o
+			// relógio do servidor volte, senão a ordem da corrente e a da verificação divergiriam.
+			if !now.After(prev.OccurredAt) {
+				now = prev.OccurredAt.Add(time.Microsecond)
+			}
+		case errors.Is(err, ErrNotFound):
+		default:
+			return fmt.Errorf("buscar evento anterior: %w", err)
+		}
 		e := Event{
 			ID: uuid.NewString(), ProductID: in.ProductID, Status: in.Status, Stage: tr.Stage,
 			Location: in.Location, Description: in.Description, OccurredAt: now, RecordedAt: in.RecordedAt.UTC().Truncate(time.Microsecond),
@@ -93,6 +121,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 		if err := s.proofs.Record(ctx, ProofInput{
 			EventID: e.ID, ProductID: e.ProductID, Status: string(e.Status), Location: e.Location, Description: e.Description,
 			OccurredAt: e.OccurredAt, LatitudeE5: e.LatitudeE5, LongitudeE5: e.LongitudeE5,
+			Product: snap, PrevHash: prevHash,
 		}); err != nil {
 			return fmt.Errorf("gravar prova: %w", err)
 		}
@@ -139,6 +168,42 @@ func (s *Service) ListByProduct(ctx context.Context, productID string) ([]Event,
 	if err != nil {
 		return nil, fmt.Errorf("listar eventos: %w", err)
 	}
+	return s.withProofs(ctx, events)
+}
+
+// Limites de página da listagem HTTP. A verificação pública usa ListByProduct, que precisa da corrente inteira.
+const (
+	DefaultPageLimit = 100
+	MaxPageLimit     = 500
+)
+
+// ListByProductPage devolve uma página da linha do tempo (mais recente primeiro) com a prova de cada evento, e o
+// cursor da próxima página (nil se esta foi a última).
+func (s *Service) ListByProductPage(ctx context.Context, productID string, p Page) ([]Event, *Cursor, error) {
+	if p.Limit <= 0 {
+		p.Limit = DefaultPageLimit
+	}
+	p.Limit = min(p.Limit, MaxPageLimit)
+	want := p.Limit
+	p.Limit++ // um a mais diz se há próxima página
+	events, err := s.repo.ListByProductPage(ctx, productID, p)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listar eventos: %w", err)
+	}
+	var next *Cursor
+	if len(events) > want {
+		events = events[:want]
+		last := events[want-1]
+		next = &Cursor{At: last.OccurredAt, ID: last.ID}
+	}
+	events, err = s.withProofs(ctx, events)
+	if err != nil {
+		return nil, nil, err
+	}
+	return events, next, nil
+}
+
+func (s *Service) withProofs(ctx context.Context, events []Event) ([]Event, error) {
 	ids := make([]string, len(events))
 	for i, e := range events {
 		ids[i] = e.ID

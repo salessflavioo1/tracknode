@@ -1,9 +1,12 @@
 package auth
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 )
@@ -21,7 +24,14 @@ type Handler struct {
 	svc          *Service
 	loginGuard   httpx.Middleware
 	refreshGuard httpx.Middleware
-	emailLimiter httpx.KeyLimiter
+	failures     FailureLimiter
+	failureKey   func(*http.Request) string
+}
+
+// FailureLimiter conta tentativas que falharam: Blocked consulta sem consumir, Allow consome uma.
+type FailureLimiter interface {
+	Blocked(key string) (bool, time.Duration)
+	Allow(key string) (bool, time.Duration)
 }
 
 // HandlerOption ajusta limites de abuso sem o handler conhecer a política (vem de cmd/api).
@@ -35,9 +45,11 @@ func WithRefreshGuard(mw httpx.Middleware) HandlerOption {
 	return func(h *Handler) { h.refreshGuard = mw }
 }
 
-// WithEmailLimiter limita as tentativas de login por e-mail, contra senha adivinhada a partir de muitos IPs.
-func WithEmailLimiter(l httpx.KeyLimiter) HandlerOption {
-	return func(h *Handler) { h.emailLimiter = l }
+// WithLoginFailureLimiter limita as senhas erradas por par (origem, e-mail). Só a falha conta: login
+// certo não gasta ficha, e quem está em outra origem não trava a conta alheia. origin dá a origem
+// da requisição (ex.: IP do cliente, IPv6 agrupado por /64).
+func WithLoginFailureLimiter(l FailureLimiter, origin func(*http.Request) string) HandlerOption {
+	return func(h *Handler) { h.failures, h.failureKey = l, origin }
 }
 
 func NewHandler(svc *Service, opts ...HandlerOption) *Handler {
@@ -105,14 +117,21 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, err)
 		return
 	}
-	if h.emailLimiter != nil {
-		if ok, retry := h.emailLimiter.Allow("login:" + strings.ToLower(strings.TrimSpace(in.Email))); !ok {
+	key := ""
+	if h.failures != nil {
+		// o e-mail entra como SHA-256: o corpo aceita até 16 KiB, e a chave fica na memória do limitador
+		sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(in.Email))))
+		key = "login:" + h.failureKey(r) + "|" + hex.EncodeToString(sum[:])
+		if blocked, retry := h.failures.Blocked(key); blocked {
 			httpx.TooManyRequests(w, retry)
 			return
 		}
 	}
 	sess, err := h.svc.Login(r.Context(), in.Email, in.Password)
 	if errors.Is(err, ErrInvalidCredentials) {
+		if h.failures != nil {
+			h.failures.Allow(key)
+		}
 		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", ErrInvalidCredentials.Error())
 		return
 	}
@@ -202,10 +221,9 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, toUserJSON(u))
 }
 
-// updateUser aplica só os campos enviados (role, active, password). O admin não pode
-// desativar nem rebaixar a si mesmo: evita ficar sem nenhum administrador.
+// updateUser aplica só os campos enviados (role, active, password), tudo ou nada; as regras
+// (não rebaixar a si, último administrador) ficam no service.
 func (h *Handler) updateUser(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
 	var in struct {
 		Role     *Role   `json:"role"`
 		Active   *bool   `json:"active"`
@@ -215,35 +233,10 @@ func (h *Handler) updateUser(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, err)
 		return
 	}
-	if in.Role == nil && in.Active == nil && in.Password == nil {
-		httpx.Error(w, http.StatusUnprocessableEntity, "invalid", "Informe role, active ou password")
+	me, _ := ClaimsFrom(r.Context())
+	u, err := h.svc.UpdateUser(r.Context(), me.UserID, r.PathValue("id"), UserPatch{Role: in.Role, Active: in.Active, Password: in.Password})
+	if h.userError(w, err) {
 		return
-	}
-	if me, _ := ClaimsFrom(r.Context()); me.UserID == id && (in.Active != nil && !*in.Active || in.Role != nil && *in.Role != RoleAdmin) {
-		httpx.Error(w, http.StatusUnprocessableEntity, "invalid", "Você não pode desativar nem rebaixar a própria conta")
-		return
-	}
-	var (
-		u   User
-		err error
-	)
-	if in.Role != nil {
-		u, err = h.svc.SetRole(r.Context(), id, *in.Role)
-		if h.userError(w, err) {
-			return
-		}
-	}
-	if in.Active != nil {
-		u, err = h.svc.SetActive(r.Context(), id, *in.Active)
-		if h.userError(w, err) {
-			return
-		}
-	}
-	if in.Password != nil {
-		u, err = h.svc.SetPassword(r.Context(), id, *in.Password)
-		if h.userError(w, err) {
-			return
-		}
 	}
 	httpx.JSON(w, http.StatusOK, toUserJSON(u))
 }

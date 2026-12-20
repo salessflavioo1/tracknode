@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -22,7 +21,7 @@ func abuseServer(t *testing.T, e dbtest.Env, opts routeOpts) *httptest.Server {
 	if _, err := a.bootstrapAdmin(context.Background(), "admin@tracknode.example", "senha-do-admin-1234"); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(a.routes(slog.New(slog.NewTextHandler(io.Discard, nil)), opts))
+	srv := httptest.NewServer(a.routes(opts))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -72,22 +71,21 @@ func TestCabecalhoForjadoNaoBurlaOLimiteDeIP(t *testing.T) {
 	})
 }
 
-func TestLoginTemLimitePorEmailMesmoTrocandoDeIP(t *testing.T) {
+func TestSenhasErradasDeOutraOrigemNaoTravamODonoDaConta(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
-		// o proxy (127.0.0.1) é confiável: cada tentativa vem de um "IP de cliente" diferente,
-		// então o limite por IP nunca dispara, mas o do e-mail sim.
+		// o proxy (127.0.0.1) é confiável, então o X-Forwarded-For diz a origem de cada tentativa
 		srv := abuseServer(t, e, routeOpts{RateLimit: true, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
-		for i := 1; i <= loginPerEmail; i++ {
-			if status, _ := attempt(t, srv, "Admin@TrackNode.example", "senha-errada-1234", fmt.Sprintf("198.51.100.%d", i)); status != http.StatusUnauthorized {
+		const attacker, owner = "198.51.100.66", "203.0.113.10"
+		for i := 1; i <= loginFailuresPerEmail; i++ {
+			if status, _ := attempt(t, srv, "Admin@TrackNode.example", "senha-errada-1234", attacker); status != http.StatusUnauthorized {
 				t.Fatalf("tentativa %d = %d, quero 401", i, status)
 			}
 		}
-		if status, _ := attempt(t, srv, "admin@tracknode.example", "senha-do-admin-1234", "198.51.100.200"); status != http.StatusTooManyRequests {
-			t.Fatalf("o e-mail (sem diferenciar maiúsculas) deveria estar travado: status %d", status)
+		if status, _ := attempt(t, srv, "admin@tracknode.example", "senha-do-admin-1234", attacker); status != http.StatusTooManyRequests {
+			t.Fatalf("a origem que errou deveria estar barrada: status %d", status)
 		}
-		// outro e-mail, outro IP: segue livre
-		if status, _ := attempt(t, srv, "outro@x.example", "senha-errada-1234", "198.51.100.201"); status != http.StatusUnauthorized {
-			t.Fatalf("outro e-mail não deve ser afetado: %d", status)
+		if status, _ := attempt(t, srv, "admin@tracknode.example", "senha-do-admin-1234", owner); status != http.StatusOK {
+			t.Fatalf("o dono da conta, em outra origem, não pode ser travado: status %d", status)
 		}
 	})
 }

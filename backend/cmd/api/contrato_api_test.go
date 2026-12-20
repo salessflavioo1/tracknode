@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -23,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 
+	pdb "github.com/salessflavioo1/tracknode/backend/internal/platform/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/dbtest"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
 )
@@ -212,7 +212,7 @@ func newCTWorld(t *testing.T, e dbtest.Env) *ctWorld {
 	if ok, err := a.bootstrapAdmin(ctx, "admin@tracknode.example", w.adm); !ok || err != nil {
 		t.Fatalf("bootstrap: ok=%v err=%v", ok, err)
 	}
-	srv := httptest.NewServer(a.routes(slog.New(slog.NewTextHandler(io.Discard, nil)), routeOpts{}))
+	srv := httptest.NewServer(a.routes(routeOpts{}))
 	t.Cleanup(srv.Close)
 	w.c = ctClient{t: t, base: srv.URL, semEnvelope: map[string]bool{}}
 
@@ -812,9 +812,18 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "INTACT" {
 				t.Fatalf("depois do registro seal = %v, quero INTACT", got)
 			}
-			e.Exec(t, `UPDATE products SET name = ? WHERE id = ?`, "Café adulterado", w.pid) // dado do produto não entra na prova do evento
+			// prova v2 (ADR 0022): os dados do produto entram no hash do evento
+			var name string
+			if err := e.DB.QueryRow(pdb.Rebind(e.Dialect, `SELECT name FROM products WHERE id = ?`), w.pid).Scan(&name); err != nil {
+				t.Fatal(err)
+			}
+			e.Exec(t, `UPDATE products SET name = ? WHERE id = ?`, "Café adulterado", w.pid)
+			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "TAMPERED" {
+				t.Errorf("nome do produto editado direto no banco: seal = %v, quero TAMPERED", got)
+			}
+			e.Exec(t, `UPDATE products SET name = ? WHERE id = ?`, name, w.pid)
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "INTACT" {
-				t.Errorf("mudar só o nome do produto não altera a prova do evento; seal = %v", got)
+				t.Fatalf("nome restaurado: seal = %v, quero INTACT", got)
 			}
 			e.Exec(t, `UPDATE events SET location = ? WHERE product_id = ?`, "Local falso", w.pid)
 			if got := c.call("GET", pub(w.pid), "", nil).Obj(t)["seal"]; got != "TAMPERED" {
@@ -904,7 +913,7 @@ func TestContratoStatusDaBlockchainTemLimiteDe3s(t *testing.T) {
 		if _, err := a.bootstrapAdmin(context.Background(), "admin@tracknode.example", "senha-do-admin-1234"); err != nil {
 			t.Fatal(err)
 		}
-		srv := httptest.NewServer(a.routes(slog.New(slog.NewTextHandler(io.Discard, nil)), routeOpts{}))
+		srv := httptest.NewServer(a.routes(routeOpts{}))
 		defer srv.Close()
 		c := ctClient{t: t, base: srv.URL}
 		tok := c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "admin@tracknode.example", "password": "senha-do-admin-1234"}).Obj(t)["accessToken"].(string)
@@ -973,14 +982,14 @@ func TestContrato429TemRetryAfterECodigo(t *testing.T) {
 	})
 }
 
-func TestContratoLimiteDeLoginPorEmailIgnoraCaixaEEspacos(t *testing.T) {
+func TestContratoLimiteDeLoginPorOrigemEEmail(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
-		// 10 por 15 min por e-mail "sem diferenciar maiúsculas", mesmo vindo de IPs diferentes. O proxy é confiável,
-		// então cada tentativa chega de um "cliente" diferente e só o limite por e-mail pode barrar.
+		// 10 senhas erradas por 15 min por par (origem, e-mail sem diferenciar maiúsculas). O proxy é confiável,
+		// então o X-Forwarded-For diz a origem. Quem erra de outra origem não trava o dono da conta.
 		trusted := abuseServer(t, e, routeOpts{RateLimit: true, TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
 		c := ctClient{t: t, base: trusted.URL}
 		variants := []string{"admin@tracknode.example", "ADMIN@tracknode.example", "Admin@Tracknode.Example"}
-		for i := 0; i < loginPerEmail; i++ {
+		for i := 0; i < loginFailuresPerEmail; i++ {
 			ip := "198.51.100." + strconv.Itoa(i+1)
 			r := c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": variants[i%len(variants)], "password": "senha-errada-1234"}, "X-Forwarded-For", ip)
 			if r.Status != 401 {
@@ -988,8 +997,8 @@ func TestContratoLimiteDeLoginPorEmailIgnoraCaixaEEspacos(t *testing.T) {
 			}
 		}
 		r := c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "aDmIn@tracknode.example", "password": "senha-do-admin-1234"}, "X-Forwarded-For", "198.51.100.99")
-		if r.Status != 429 || r.ErrCode() != "rate_limited" {
-			t.Errorf("11ª tentativa para o mesmo e-mail (caixa diferente, IP novo) = %d %s, quero 429", r.Status, r.Raw)
+		if r.Status != 200 {
+			t.Errorf("senhas erradas espalhadas por outras origens não podem travar o login certo: %d %s", r.Status, r.Raw)
 		}
 	})
 }

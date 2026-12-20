@@ -14,7 +14,7 @@ const maxBody = 16 << 10
 
 type api interface {
 	Create(ctx context.Context, in CreateInput) (Event, error)
-	ListByProduct(ctx context.Context, productID string) ([]Event, error)
+	ListByProductPage(ctx context.Context, productID string, p Page) ([]Event, *Cursor, error)
 }
 
 type Handler struct{ svc api }
@@ -109,10 +109,22 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	events, err := h.svc.ListByProduct(r.Context(), r.PathValue("id"))
+	pq, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	page := Page{Limit: pq.Limit}
+	if pq.HasAfter {
+		page.After = &Cursor{At: pq.AfterAt, ID: pq.AfterID}
+	}
+	events, next, err := h.svc.ListByProductPage(r.Context(), r.PathValue("id"), page)
 	if err != nil {
 		httpx.InternalError(w)
 		return
+	}
+	if next != nil {
+		httpx.SetNextCursor(w, next.At, next.ID)
 	}
 	out := make([]eventJSON, len(events))
 	for i, e := range events {

@@ -46,15 +46,32 @@ type EventData struct {
 	OccurredAt  time.Time
 	LatitudeE5  *int64
 	LongitudeE5 *int64
+	// Product e PrevHash só entram na canonização v2 (ADR 0022).
+	Product ProductData
+	// PrevHash é o hash hexadecimal da prova do evento imediatamente anterior do mesmo produto, vazio no primeiro.
+	// Na criação, é o do último evento gravado; na verificação, o do evento que de fato vem antes na linha do
+	// tempo atual. Um evento apagado do meio muda esse valor e o hash deixa de conferir.
+	PrevHash string
+}
+
+// ProductData são os dados do cadastro do produto cobertos pela prova v2 (texto ausente = vazio).
+type ProductData struct {
+	Name        string
+	SKU         string
+	Origin      string
+	LotCode     string
+	Description string
 }
 
 // Proof é a prova gravada no banco. OnChainTxHash vazio significa prova pendente.
 type Proof struct {
-	EventID       string
-	Hash          Hash
-	CreatedAt     time.Time
-	OnChainTxHash string
-	OnChainAt     *time.Time
+	EventID string
+	Hash    Hash
+	// CanonicalVersion é a versão da canonização com que Hash foi calculado (CanonicalV1 ou CanonicalV2).
+	CanonicalVersion int
+	CreatedAt        time.Time
+	OnChainTxHash    string
+	OnChainAt        *time.Time
 	// OnChainContract identifica o contrato do registro; vazio nas provas registradas antes de ele ser gravado.
 	OnChainContract string
 	// OnChainAttempts conta as tentativas de registro adiadas por falha da própria prova.

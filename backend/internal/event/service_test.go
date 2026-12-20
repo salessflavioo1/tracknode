@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,35 @@ func (r *fakeRepo) ListByProduct(_ context.Context, pid string) ([]Event, error)
 			out = append(out, e)
 		}
 	}
+	// Mesma ordem do banco: OccurredAt e ID decrescentes.
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].OccurredAt.Equal(out[j].OccurredAt) {
+			return out[i].OccurredAt.After(out[j].OccurredAt)
+		}
+		return out[i].ID > out[j].ID
+	})
 	return out, nil
+}
+func (r *fakeRepo) ListByProductPage(ctx context.Context, pid string, p Page) ([]Event, error) {
+	all, _ := r.ListByProduct(ctx, pid)
+	var out []Event
+	for _, e := range all {
+		if p.After != nil && !(e.OccurredAt.Before(p.After.At) || (e.OccurredAt.Equal(p.After.At) && e.ID < p.After.ID)) {
+			continue
+		}
+		out = append(out, e)
+		if len(out) == p.Limit {
+			break
+		}
+	}
+	return out, nil
+}
+func (r *fakeRepo) LatestByProductForUpdate(ctx context.Context, pid string) (Event, error) {
+	all, _ := r.ListByProduct(ctx, pid)
+	if len(all) == 0 {
+		return Event{}, ErrNotFound
+	}
+	return all[0], nil
 }
 
 type fakeTx struct{ calls int }
@@ -64,9 +93,14 @@ type fakeProducts struct {
 	called []string
 }
 
-func (p *fakeProducts) ApplyStatus(_ context.Context, id, status string) error {
+var snapshot = ProductSnapshot{Name: "Café Especial", SKU: "CAF-001", Origin: "Cerrado Mineiro", LotCode: "L-2026-12"}
+
+func (p *fakeProducts) ApplyStatus(_ context.Context, id, status string) (ProductSnapshot, error) {
 	p.called = append(p.called, id+"="+status)
-	return p.err
+	if p.err != nil {
+		return ProductSnapshot{}, p.err
+	}
+	return snapshot, nil
 }
 
 type fakeProofs struct {

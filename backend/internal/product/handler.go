@@ -15,7 +15,7 @@ type api interface {
 	Create(ctx context.Context, in CreateInput) (Product, error)
 	Get(ctx context.Context, id string) (Product, error)
 	FindBySKU(ctx context.Context, sku string) (Product, error)
-	List(ctx context.Context, lot string) ([]Product, error)
+	List(ctx context.Context, lot string, p Page) ([]Product, *Cursor, error)
 }
 
 type Handler struct{ svc api }
@@ -75,10 +75,22 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	ps, err := h.svc.List(r.Context(), r.URL.Query().Get("lot"))
+	pq, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	page := Page{Limit: pq.Limit}
+	if pq.HasAfter {
+		page.After = &Cursor{At: pq.AfterAt, ID: pq.AfterID}
+	}
+	ps, next, err := h.svc.List(r.Context(), r.URL.Query().Get("lot"), page)
 	if err != nil {
 		httpx.InternalError(w)
 		return
+	}
+	if next != nil {
+		httpx.SetNextCursor(w, next.At, next.ID)
 	}
 	out := make([]productJSON, len(ps))
 	for i, p := range ps {

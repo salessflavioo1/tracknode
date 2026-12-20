@@ -66,11 +66,11 @@ func NewService(repo Repository, chain ChainRegistry) *Service {
 // Record calcula e grava a prova local. Nunca fala com a blockchain:
 // o evento não pode falhar porque a rede Ethereum está fora.
 func (s *Service) Record(ctx context.Context, e EventData) (Proof, error) {
-	h, err := ComputeHash(e)
+	h, err := ComputeHash(currentCanonical, e)
 	if err != nil {
 		return Proof{}, err
 	}
-	p := Proof{EventID: e.EventID, Hash: h, CreatedAt: s.now()}
+	p := Proof{EventID: e.EventID, Hash: h, CanonicalVersion: currentCanonical, CreatedAt: s.now()}
 	if err := s.repo.Save(ctx, p); err != nil {
 		return Proof{}, fmt.Errorf("gravar prova do evento %s: %w", e.EventID, err)
 	}
@@ -153,17 +153,25 @@ func (s *Service) chainReachable(ctx context.Context) bool {
 	return err == nil
 }
 
-// Verify confere os dados atuais do evento contra a prova gravada e o registro on-chain.
+// Verify confere os dados atuais do evento contra a prova gravada e o registro on-chain. A prova é recalculada na
+// versão com que foi gravada; na v2, com os dados atuais do produto e o hash do evento que hoje vem antes dele
+// (current.PrevHash), de modo que produto alterado ou evento apagado do meio da corrente viram TAMPERED.
 func (s *Service) Verify(ctx context.Context, current EventData) (Verification, error) {
 	p, err := s.repo.FindByEventID(ctx, current.EventID)
 	if err != nil {
 		return Verification{}, fmt.Errorf("buscar prova do evento %s: %w", current.EventID, err)
 	}
-	h, err := ComputeHash(current)
+	v := Verification{EventID: current.EventID}
+	h, err := ComputeHash(p.CanonicalVersion, current)
+	if errors.Is(err, ErrInvalidEvent) {
+		// Os dados gravados nem formam uma prova válida (versão desconhecida, produto sem nome...): só existe
+		// assim se alguém mexeu no banco.
+		v.Seal = SealTampered
+		return v, nil
+	}
 	if err != nil {
 		return Verification{}, err
 	}
-	v := Verification{EventID: current.EventID}
 	if h != p.Hash {
 		v.Seal = SealTampered
 		return v, nil

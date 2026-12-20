@@ -47,15 +47,23 @@ func (r *MySQLRepository) FindBySKU(ctx context.Context, sku string) (Product, e
 	return fromMySQL(row, err)
 }
 
-func (r *MySQLRepository) List(ctx context.Context, lot string) ([]Product, error) {
+func (r *MySQLRepository) List(ctx context.Context, lot string, p Page) ([]Product, error) {
 	var (
 		rows []dbmysql.Product
 		err  error
 	)
-	if lot == "" {
-		rows, err = r.q(ctx).ListProducts(ctx)
-	} else {
-		rows, err = r.q(ctx).ListProductsByLot(ctx, db.NullString(lot))
+	limit := int32(p.Limit)
+	switch {
+	case lot == "" && p.After == nil:
+		rows, err = r.q(ctx).ListProducts(ctx, limit)
+	case lot == "":
+		rows, err = r.q(ctx).ListProductsAfter(ctx, dbmysql.ListProductsAfterParams{AfterAt: p.After.At, AfterID: p.After.ID, Limit: limit})
+	case p.After == nil:
+		rows, err = r.q(ctx).ListProductsByLot(ctx, dbmysql.ListProductsByLotParams{Lot: db.NullString(lot), Limit: limit})
+	default:
+		rows, err = r.q(ctx).ListProductsByLotAfter(ctx, dbmysql.ListProductsByLotAfterParams{
+			Lot: db.NullString(lot), AfterAt: p.After.At, AfterID: p.After.ID, Limit: limit,
+		})
 	}
 	if err != nil {
 		return nil, fmt.Errorf("listar produtos: %w", err)

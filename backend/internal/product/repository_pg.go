@@ -43,15 +43,23 @@ func (r *PGRepository) FindBySKU(ctx context.Context, sku string) (Product, erro
 	return fromPG(row, err)
 }
 
-func (r *PGRepository) List(ctx context.Context, lot string) ([]Product, error) {
+func (r *PGRepository) List(ctx context.Context, lot string, p Page) ([]Product, error) {
 	var (
 		rows []dbpg.Product
 		err  error
 	)
-	if lot == "" {
-		rows, err = r.q(ctx).ListProducts(ctx)
-	} else {
-		rows, err = r.q(ctx).ListProductsByLot(ctx, db.NullString(lot))
+	limit := int32(p.Limit)
+	switch {
+	case lot == "" && p.After == nil:
+		rows, err = r.q(ctx).ListProducts(ctx, limit)
+	case lot == "":
+		rows, err = r.q(ctx).ListProductsAfter(ctx, dbpg.ListProductsAfterParams{AfterAt: p.After.At, AfterID: p.After.ID, Limit: limit})
+	case p.After == nil:
+		rows, err = r.q(ctx).ListProductsByLot(ctx, dbpg.ListProductsByLotParams{Lot: db.NullString(lot), Limit: limit})
+	default:
+		rows, err = r.q(ctx).ListProductsByLotAfter(ctx, dbpg.ListProductsByLotAfterParams{
+			Lot: db.NullString(lot), AfterAt: p.After.At, AfterID: p.After.ID, Limit: limit,
+		})
 	}
 	if err != nil {
 		return nil, fmt.Errorf("listar produtos: %w", err)

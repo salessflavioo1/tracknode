@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,7 +84,7 @@ func TestAPIPontaAPonta(t *testing.T) {
 		if ok, err := a.bootstrapAdmin(ctx, "admin@tracknode.example", "senha-do-admin-1234"); !ok || err != nil {
 			t.Fatalf("bootstrap: ok=%v err=%v", ok, err)
 		}
-		srv := httptest.NewServer(a.routes(slog.New(slog.NewTextHandler(io.Discard, nil)), routeOpts{}))
+		srv := httptest.NewServer(a.routes(routeOpts{}))
 		defer srv.Close()
 		c := client{t, srv}
 
