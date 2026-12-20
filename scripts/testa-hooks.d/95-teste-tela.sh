@@ -5,7 +5,7 @@
 # - Os plugins sincronizados que sempre falham na nuvem ficam desligados no settings.json.
 # Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
 falhas=0
-export TRACKNODE_REVISAO_DIR TRACKNODE_REVISAO_MODO=aviso TRACKNODE_DOCS_MODO=aviso
+export TRACKNODE_REVISAO_DIR TRACKNODE_REVISAO_MODO=aviso
 TRACKNODE_REVISAO_DIR=$(mktemp -d)
 T=$(mktemp -d)
 tt() {  # tt <nome> <condição> : registra ok/FALHA
@@ -31,7 +31,7 @@ roda() {
         if (o.permissionDecision) console.log("DECISAO: " + o.permissionDecision); else console.log(o.additionalContext) } catch { console.log("JSON INVALIDO") }'
 }
 pede() { printf '%s' "$1" | grep -q '^\[TESTE DE TELA\].*pnpm tela'; }
-passou() { ! printf '%s' "$1" | grep -qE '^(DECISAO|JSON)' && printf '%s' "$1" | grep -q 'CHECKLIST PRE-EDICAO'; }
+passou() { ! printf '%s' "$1" | grep -qE '^(DECISAO|JSON)'; }
 
 c=$(roda 'gh api repos/o/r/pulls -f head=front -f base=hml')
 tt "PR com codigo do frontend pede pnpm tela, sem recusar" 'passou "$c" && pede "$c"'

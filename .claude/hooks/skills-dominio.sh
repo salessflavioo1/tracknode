@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# Skills por domínio (ADR 0012): leva a sessão a carregar a skill do domínio do arquivo que ela edita.
-# Este script nunca falha a sessão nem pede confirmação: só lê o JSON do hook e grava ou apaga marcadores
-# por session_id, fora do repositório. Quem recusa a edição é o pre-edicao.sh (uma vez por skill por sessão).
+# Skills por domínio (ADR 0012; só aviso desde a ADR 0025): lembra a sessão de carregar a skill do domínio
+# do arquivo que ela edita. Este script nunca falha a sessão nem pede confirmação: só lê o JSON do hook e
+# grava ou apaga marcadores por session_id, fora do repositório. Quem avisa é o pre-edicao.sh.
 #
 #   marca            PostToolUse da ferramenta Skill e UserPromptSubmit ("/go-idiomatico"): grava a skill
 #                    como carregada nesta sessão. Não imprime nada (no UserPromptSubmit, stdout iria ao contexto).
-#   limpa            SessionStart "compact": a compactação tira o texto das skills do contexto; apaga as marcas
-#                    de carregada (as de recusa ficam: a recusa é uma só por sessão).
+#   limpa            SessionStart "compact": a compactação tira o texto das skills do contexto; apaga as marcas.
 #   faltam <sessão> <arquivo>   usado pelo pre-edicao.sh: imprime, uma por linha, as skills do domínio do
 #                    arquivo ainda não carregadas nesta sessão.
-#   recusa <sessão> <skill>...  usado pelo pre-edicao.sh: imprime as skills ainda não recusadas nesta sessão
-#                    e grava que agora foram. Sem sessão, não imprime nada (sem marcador, não recusa).
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -74,17 +71,7 @@ case "${1:-}" in
   limpa)
     IFS=$'\t' read -r sessao _ < <(le_hook) || exit 0
     dir=$(pasta_sessao "${sessao:-}") || exit 0
-    [ -d "$dir" ] && find "$dir" -maxdepth 1 -type f ! -name 'recusou.*' -delete 2>/dev/null
-    exit 0 ;;
-  recusa)
-    dir=$(pasta_sessao "${2:-}") || exit 0
-    shift 2
-    mkdir -p "$dir" 2>/dev/null || exit 0
-    for s in "$@"; do
-      case "$s" in ''|*[!a-z0-9-]*) continue ;; esac
-      [ -e "$dir/recusou.$s" ] && continue
-      : > "$dir/recusou.$s" 2>/dev/null && echo "$s"
-    done
+    [ -d "$dir" ] && find "$dir" -maxdepth 1 -type f -delete 2>/dev/null
     exit 0 ;;
   faltam)
     sessao=${2:-}; arq=${3:-}

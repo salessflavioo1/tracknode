@@ -6,7 +6,7 @@
 # dos hooks, para encenar commit e PR sem tocar no repositório real.
 # Recebe RAIZ, H e P do testa-hooks.sh; sai com o nº de falhas.
 falhas=0
-export TRACKNODE_REVISAO_DIR TRACKNODE_DOCS_MODO=aviso
+export TRACKNODE_REVISAO_DIR
 TRACKNODE_REVISAO_DIR=$(mktemp -d)
 unset TRACKNODE_REVISAO_MODO
 T=$(mktemp -d)
@@ -35,7 +35,7 @@ roda() { local j=$1; shift
 bashj() { node -e 'console.log(JSON.stringify({session_id: process.argv[1], tool_name: "Bash", tool_input: {command: process.argv[2]}}))' "$1" "$2"; }
 semsess() { node -e 'console.log(JSON.stringify({tool_name: "Bash", tool_input: {command: process.argv[1]}}))' "$1"; }
 recusou() { printf '%s' "$1" | grep -q '^RECUSOU: \[REVISAO DE ARQUITETURA\]'; }
-passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO|JSON)' && printf '%s' "$1" | grep -q 'CHECKLIST PRE-EDICAO'; }
+passou() { ! printf '%s' "$1" | grep -qE '^(RECUSOU|DECISAO|JSON)'; }
 aviso() { printf '%s' "$1" | grep -q '^\[REVISAO DE ARQUITETURA\]'; }
 agente() { printf '{"session_id":"%s","tool_name":"%s","tool_input":{"subagent_type":"%s","prompt":"x"}}' "$1" "$2" "$3" | bash "$R" marca; }
 limpa() { g reset -q; g checkout -q -- .; git -C "$T" clean -fdq -e .claude >/dev/null 2>&1; pastas; }

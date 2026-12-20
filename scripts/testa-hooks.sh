@@ -11,11 +11,7 @@ P="$RAIZ/.claude/hooks/protocolo-sessao.sh"
 export RAIZ H P
 falhas=0
 for grupo in "$RAIZ"/scripts/testa-hooks.d/*.sh; do
-  # O checklist uma vez por arquivo e sessão grava estado; cada grupo ganha uma pasta própria, para não herdar
-  # os "arquivos vistos" de outro grupo nem de uma rodada anterior (nem tocar no cache real).
-  export TRACKNODE_CHECKLIST_DIR; TRACKNODE_CHECKLIST_DIR=$(mktemp -d)
   saida=$(bash "$grupo" 2>&1); rc=$?
-  rm -rf "$TRACKNODE_CHECKLIST_DIR"
   [ -n "$saida" ] && printf '%s\n' "$saida"
   n=$(printf '%s\n' "$saida" | grep -c '^FALHA')
   falhas=$((falhas+n))

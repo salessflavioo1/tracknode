@@ -1,4 +1,4 @@
-/* Tokens do protótipo (Paper): ardósia + cobalto, selos com cor e palavra. */
+/* Tokens do projeto: ardósia + cobalto, selos com cor e palavra. Mockups HTML de tela nova usam estes mesmos tokens (ADR 0026). */
 :root {
   --ink: #0f172a;
   --muted: #475569;

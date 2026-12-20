@@ -28,6 +28,7 @@ jobs:
       frontend: ${{ steps.diff.outputs.frontend }}
       contracts: ${{ steps.diff.outputs.contracts }}
       mobile: ${{ steps.diff.outputs.mobile }}
+      harness: ${{ steps.diff.outputs.harness }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -62,6 +63,8 @@ jobs:
           check frontend  '^frontend/'
           check contracts '^contracts/'
           check mobile    '^mobile/'
+          # Os testes do harness também conferem textos do AGENTS.md/CLAUDE.md e o índice de ADRs.
+          check harness   '^(\.claude/|scripts/|CLAUDE\.md$|AGENTS\.md$|\.mcp\.json|docs/adr/)'
 
   backend:
     name: Backend Go (PostgreSQL)
@@ -168,10 +171,25 @@ jobs:
       - name: Testes unitários JVM e build debug
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
+  # Testes dos hooks do harness (ADR 0025): só bash, git e node, sem instalar nada.
+  harness:
+    name: Harness (testa-hooks)
+    needs: changes
+    if: needs.changes.outputs.harness == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: bash scripts/testa-hooks.sh
+        run: bash scripts/testa-hooks.sh
+
   # Check único a conferir antes do merge: jobs pulados (pasta sem mudança) contam como ok.
   ci-ok:
     name: CI ok
-    needs: [changes, backend, frontend, contracts, mobile]
+    needs: [changes, backend, frontend, contracts, mobile, harness]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

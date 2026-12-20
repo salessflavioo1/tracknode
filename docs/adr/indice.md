@@ -11,16 +11,18 @@
 | 0009 | CI no GitHub Actions por parte | vale | em parte: permissões → 0010; bancos do job backend → 0013 |
 | 0010 | Permissões do Claude Code sem ask e deny, com acceptEdits | vale | |
 | 0011 | Preparo automático de sessões na nuvem pelo `SessionStart` | vale | |
-| 0012 | Skills chamadas pelo domínio do arquivo editado | vale | |
+| 0012 | Skills chamadas pelo domínio do arquivo editado | vale | em parte: a recusa → 0025 |
 | 0013 | Testes de integração só no PostgreSQL por padrão | vale | |
 | 0014 | PRs paralelos do harness sem conflito de merge | vale | em parte: regras do índice de ADRs → 0021 |
-| 0015 | Stitch MCP no lugar do Paper, com `.mcp.json` versionado | vale | |
-| 0016 | MCP de design consultado antes de editar tela | vale | em parte: a recusa → 0017 |
-| 0017 | Trava de design até consultar o MCP, e tela só com desenho aprovado | vale | em parte: a recusa → 0020 |
-| 0018 | Travas de revisão de arquitetura e de leitura dos docs do módulo | vale | em parte: marca da revisão e arquivos do PR → 0019 |
+| 0015 | Stitch MCP no lugar do Paper, com `.mcp.json` versionado | vale | em parte: o Stitch → 0026 |
+| 0016 | MCP de design consultado antes de editar tela | substituída | 0025 (o aviso) e 0026 (o Stitch) |
+| 0017 | Trava de design até consultar o MCP, e tela só com desenho aprovado | substituída | 0020 (a recusa), 0025 (o aviso) e 0026 (a aprovação) |
+| 0018 | Travas de revisão de arquitetura e de leitura dos docs do módulo | vale | em parte: marca da revisão e arquivos do PR → 0019; trava de docs → 0025 |
 | 0019 | Revisão de arquitetura vale só para o conteúdo revisado | vale | |
-| 0020 | Checklist só onde decide, trava de design só avisando e teste de tela leve | vale | |
+| 0020 | Checklist só onde decide, trava de design só avisando e teste de tela leve | vale | em parte: checklist e aviso de design → 0025 |
 | 0021 | Índice de ADRs com estado; substituir em vez de remendar; ADR só para decisão | vale | |
 | 0022 | Prova v2: dados do produto e encadeamento por produto | vale | |
 | 0023 | Paginação por cursor nas listas de produtos e de eventos | vale | |
 | 0024 | Gestão de usuários: PATCH tudo ou nada e o último ADMIN | vale | |
+| 0025 | Harness enxuto: só a trava de revisão recusa, hook leve e testes do harness no CI | vale | |
+| 0026 | Design por Open-Pencil ou mockup HTML, sem o Stitch | vale | |
