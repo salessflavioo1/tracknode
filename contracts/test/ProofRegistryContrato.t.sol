@@ -232,25 +232,25 @@ contract ProofRegistryContratoTest is Test {
 
     // ---------------------------------------------------------------- script de deploy (ambiente, nunca valor padrão)
 
-    function test_DeployUsaOwnerDoAmbiente() public {
+    // Um teste só, em sequência: vm.setEnv muda o ambiente do processo inteiro e o forge roda os testes em
+    // paralelo, então três testes com OWNER_ADDRESS diferentes liam o valor um do outro (falha intermitente).
+    function test_DeployLeOwnerDoAmbiente() public {
+        Deploy d = new Deploy();
+
         vm.setEnv("OWNER_ADDRESS", vm.toString(owner));
-        ProofRegistry r = new Deploy().run();
+        ProofRegistry r = d.run();
         assertEq(r.owner(), owner);
         assertTrue(address(r).code.length > 0);
-    }
 
-    function test_DeployRecusaOwnerZero() public {
-        vm.setEnv("OWNER_ADDRESS", "0x0000000000000000000000000000000000000000");
-        Deploy d = new Deploy();
-        vm.expectRevert(ProofRegistry.ZeroOwner.selector);
-        d.run();
-    }
-
-    function test_DeployFalhaSemOwnerNoAmbiente() public {
         // Sem valor padrão: ausente, o script aborta (AGENTS.md: "nada que aponte para produção tem padrão").
         vm.setEnv("OWNER_ADDRESS", "");
-        Deploy d = new Deploy();
         vm.expectRevert();
+        d.run();
+
+        // Owner zero é recusado pelo próprio contrato. Fica por último: a reversão acontece com o broadcast
+        // já aberto pelo script.
+        vm.setEnv("OWNER_ADDRESS", "0x0000000000000000000000000000000000000000");
+        vm.expectRevert(ProofRegistry.ZeroOwner.selector);
         d.run();
     }
 }
