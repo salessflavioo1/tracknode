@@ -20,7 +20,7 @@ contracts-test:
 bindings:
 	cd contracts && forge build
 	mkdir -p backend/internal/platform/ethereum/proofregistry
-	python3 -c "import json;j=json.load(open('contracts/out/ProofRegistry.sol/ProofRegistry.json'));open('contracts/out/ProofRegistry.abi.json','w').write(json.dumps(j['abi']));open('contracts/out/ProofRegistry.bin','w').write(j['bytecode']['object'])"
+	node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('contracts/out/ProofRegistry.sol/ProofRegistry.json'));fs.writeFileSync('contracts/out/ProofRegistry.abi.json',JSON.stringify(j.abi));fs.writeFileSync('contracts/out/ProofRegistry.bin',j.bytecode.object)"
 	abigen --abi contracts/out/ProofRegistry.abi.json --bin contracts/out/ProofRegistry.bin --pkg proofregistry --type ProofRegistry --out backend/internal/platform/ethereum/proofregistry/proofregistry.go
 
 # Testes de integração: só PostgreSQL por padrão (decisão testes-so-postgresql). TEST_DB_TODOS=1 (no ambiente ou

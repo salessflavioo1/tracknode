@@ -20,7 +20,10 @@ function renderApp(path = `/v/${ID}`) {
 
 const stubFetch = (...responses: Array<Response | Error>) => {
   const f = vi.fn()
-  for (const r of responses) r instanceof Error ? f.mockRejectedValueOnce(r) : f.mockResolvedValueOnce(r)
+  for (const r of responses) {
+    if (r instanceof Error) f.mockRejectedValueOnce(r)
+    else f.mockResolvedValueOnce(r)
+  }
   vi.stubGlobal('fetch', f)
   return f
 }
