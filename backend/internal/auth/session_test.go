@@ -92,6 +92,7 @@ func newSessFixture(t *testing.T) *sessFixture {
 	}
 	svc.now = func() time.Time { return f.clock }
 	f.svc = svc
+	f.repo.semeiaAdmin()
 	f.user, err = svc.CreateUser(context.Background(), "op@b.example", goodPass, RoleOperator)
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +185,7 @@ func TestRefreshReleOPerfilDoBanco(t *testing.T) {
 	ctx := context.Background()
 	f := newSessFixture(t)
 	s, _ := f.svc.Login(ctx, "op@b.example", goodPass)
-	if _, err := f.svc.SetRole(ctx, f.user.ID, RoleAuditor); err != nil {
+	if _, err := f.svc.UpdateUser(ctx, "admin", f.user.ID, UserPatch{Role: ptr(RoleAuditor)}); err != nil {
 		t.Fatal(err)
 	}
 	next, err := f.svc.Refresh(ctx, s.RefreshToken)
@@ -211,9 +212,12 @@ func TestLogout(t *testing.T) {
 func TestDesativarETrocarSenhaEncerramSessoes(t *testing.T) {
 	ctx := context.Background()
 	for name, act := range map[string]func(f *sessFixture) error{
-		"desativar": func(f *sessFixture) error { _, err := f.svc.SetActive(ctx, f.user.ID, false); return err },
+		"desativar": func(f *sessFixture) error {
+			_, err := f.svc.UpdateUser(ctx, "admin", f.user.ID, UserPatch{Active: ptr(false)})
+			return err
+		},
 		"trocar senha": func(f *sessFixture) error {
-			_, err := f.svc.SetPassword(ctx, f.user.ID, "outra-senha-bem-longa")
+			_, err := f.svc.UpdateUser(ctx, "admin", f.user.ID, UserPatch{Password: ptr("outra-senha-bem-longa")})
 			return err
 		},
 	} {
@@ -231,7 +235,7 @@ func TestDesativarETrocarSenhaEncerramSessoes(t *testing.T) {
 	t.Run("mudar só o perfil não encerra", func(t *testing.T) {
 		f := newSessFixture(t)
 		s, _ := f.svc.Login(ctx, "op@b.example", goodPass)
-		_, _ = f.svc.SetRole(ctx, f.user.ID, RoleAdmin)
+		_, _ = f.svc.UpdateUser(ctx, "admin", f.user.ID, UserPatch{Role: ptr(RoleAdmin)})
 		if _, err := f.svc.Refresh(ctx, s.RefreshToken); err != nil {
 			t.Fatalf("erro = %v", err)
 		}

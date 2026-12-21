@@ -37,6 +37,25 @@ func (r *fakeRepo) FindByEmail(_ context.Context, email string) (User, error) {
 	return User{}, ErrNotFound
 }
 func (r *fakeRepo) List(context.Context) ([]User, error) { return nil, nil }
+func (r *fakeRepo) FindByIDForUpdate(ctx context.Context, id string) (User, error) {
+	return r.FindByID(ctx, id)
+}
+func (r *fakeRepo) LockActiveAdmins(context.Context) ([]string, error) {
+	var ids []string
+	for _, u := range r.byID {
+		if u.Role == RoleAdmin && u.Active {
+			ids = append(ids, u.ID)
+		}
+	}
+	return ids, nil
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// semeiaAdmin grava o ator "admin" como ADMIN ativo: o UpdateUser só aceita ator assim (N1).
+func (r *fakeRepo) semeiaAdmin() {
+	r.byID["admin"] = User{ID: "admin", Email: "root@b.example", Role: RoleAdmin, Active: true}
+}
 func (r *fakeRepo) Update(_ context.Context, u User) error {
 	if _, ok := r.byID[u.ID]; !ok {
 		return ErrNotFound
@@ -111,7 +130,8 @@ func TestCreateUserEmailDuplicado(t *testing.T) {
 
 func TestAuthenticate(t *testing.T) {
 	ctx := context.Background()
-	s, _, h := newSvc(t)
+	s, repo, h := newSvc(t)
+	repo.semeiaAdmin()
 	u, _ := s.CreateUser(ctx, "op@b.example", goodPass, RoleOperator)
 
 	t.Run("credenciais certas", func(t *testing.T) {
@@ -121,7 +141,7 @@ func TestAuthenticate(t *testing.T) {
 		}
 	})
 	t.Run("senha errada, e-mail inexistente e usuário inativo dão o mesmo erro", func(t *testing.T) {
-		if _, err := s.SetActive(ctx, u.ID, false); err != nil {
+		if _, err := s.UpdateUser(ctx, "admin", u.ID, UserPatch{Active: ptr(false)}); err != nil {
 			t.Fatal(err)
 		}
 		for name, c := range map[string][2]string{
@@ -147,25 +167,169 @@ func TestAtualizacoes(t *testing.T) {
 	ctx := context.Background()
 	s, repo, _ := newSvc(t)
 	u, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleOperator)
+	adm, _ := s.CreateUser(ctx, "adm@b.example", goodPass, RoleAdmin)
 
-	if got, err := s.SetRole(ctx, u.ID, RoleAuditor); err != nil || got.Role != RoleAuditor {
-		t.Fatalf("SetRole got=%+v err=%v", got, err)
+	actor := adm.ID
+	if got, err := s.UpdateUser(ctx, actor, u.ID, UserPatch{Role: ptr(RoleAuditor)}); err != nil || got.Role != RoleAuditor {
+		t.Fatalf("mudar perfil got=%+v err=%v", got, err)
 	}
-	if _, err := s.SetRole(ctx, u.ID, Role("ROOT")); !errors.Is(err, ErrInvalid) {
+	if _, err := s.UpdateUser(ctx, actor, u.ID, UserPatch{Role: ptr(Role("ROOT"))}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("perfil inválido: %v", err)
 	}
-	if _, err := s.SetPassword(ctx, u.ID, "curta"); !errors.Is(err, ErrInvalid) {
+	if _, err := s.UpdateUser(ctx, actor, u.ID, UserPatch{Password: ptr("curta")}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("senha curta: %v", err)
 	}
-	if _, err := s.SetPassword(ctx, u.ID, "nova-senha-bem-longa"); err != nil {
+	if _, err := s.UpdateUser(ctx, actor, u.ID, UserPatch{Password: ptr("nova-senha-bem-longa")}); err != nil {
 		t.Fatal(err)
 	}
 	if repo.byID[u.ID].PasswordHash != "h:nova-senha-bem-longa" {
 		t.Fatal("hash novo não foi gravado")
 	}
-	if _, err := s.SetActive(ctx, "nao-existe", false); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateUser(ctx, actor, "nao-existe", UserPatch{Active: ptr(false)}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("usuário inexistente: %v", err)
 	}
+	if _, err := s.UpdateUser(ctx, actor, u.ID, UserPatch{}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("patch vazio: %v", err)
+	}
+}
+
+func TestUpdateUserTudoOuNada(t *testing.T) {
+	ctx := context.Background()
+	s, repo, _ := newSvc(t)
+	u, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleOperator)
+	adm, _ := s.CreateUser(ctx, "adm@b.example", goodPass, RoleAdmin)
+	// perfil válido + senha recusada: nada grava (antes, o perfil mudava e a resposta era erro)
+	if _, err := s.UpdateUser(ctx, adm.ID, u.ID, UserPatch{Role: ptr(RoleAuditor), Password: ptr("curta")}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("senha curta: %v", err)
+	}
+	if got := repo.byID[u.ID]; got.Role != RoleOperator || got.PasswordHash != "h:"+goodPass {
+		t.Fatalf("nada deveria ter mudado: %+v", got)
+	}
+	// os três campos juntos gravam de uma vez
+	got, err := s.UpdateUser(ctx, adm.ID, u.ID, UserPatch{Role: ptr(RoleAuditor), Active: ptr(false), Password: ptr("nova-senha-bem-longa")})
+	if err != nil || got.Role != RoleAuditor || got.Active || got.PasswordHash != "h:nova-senha-bem-longa" || repo.byID[u.ID] != got {
+		t.Fatalf("got=%+v err=%v", got, err)
+	}
+}
+
+func TestUpdateUserProtegeOsAdministradores(t *testing.T) {
+	ctx := context.Background()
+	s, repo, _ := newSvc(t)
+	a, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleAdmin)
+	b, _ := s.CreateUser(ctx, "b@b.example", goodPass, RoleAdmin)
+
+	for name, p := range map[string]UserPatch{"desativar": {Active: ptr(false)}, "rebaixar": {Role: ptr(RoleOperator)}} {
+		if _, err := s.UpdateUser(ctx, a.ID, a.ID, p); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s a si mesmo: %v, quero ErrInvalid", name, err)
+		}
+	}
+	if _, err := s.UpdateUser(ctx, a.ID, a.ID, UserPatch{Password: ptr("nova-senha-bem-longa")}); err != nil {
+		t.Fatalf("trocar a própria senha é permitido: %v", err)
+	}
+	// a rebaixa b: sobra um administrador
+	if _, err := s.UpdateUser(ctx, a.ID, b.ID, UserPatch{Role: ptr(RoleOperator)}); err != nil {
+		t.Fatal(err)
+	}
+	// b (já sem perfil de admin, com token antigo) tenta desativar a, o último: recusado
+	for name, p := range map[string]UserPatch{"desativar": {Active: ptr(false)}, "rebaixar": {Role: ptr(RoleAuditor)}} {
+		if _, err := s.UpdateUser(ctx, b.ID, a.ID, p); !errors.Is(err, ErrForbidden) {
+			t.Errorf("%s o último administrador: %v, quero ErrForbidden", name, err)
+		}
+	}
+	if got := repo.byID[a.ID]; got.Role != RoleAdmin || !got.Active {
+		t.Fatalf("o último administrador mudou: %+v", got)
+	}
+	// manter o perfil ADMIN explicitamente não conta como rebaixar
+	if _, err := s.UpdateUser(ctx, a.ID, a.ID, UserPatch{Role: ptr(RoleAdmin), Active: ptr(true)}); err != nil {
+		t.Fatalf("reafirmar ADMIN ativo: %v", err)
+	}
+}
+
+// N1: o perfil do token pode estar até 15 min atrasado. Um ADMIN desativado ou rebaixado nesse
+// intervalo não reativa nem promove a si mesmo, nem promove outra pessoa.
+func TestUpdateUserExigeAdministradorAtivoNoBanco(t *testing.T) {
+	ctx := context.Background()
+	casos := []struct {
+		nome   string
+		estado func(u *User)
+	}{
+		{"desativado", func(u *User) { u.Active = false }},
+		{"rebaixado", func(u *User) { u.Role = RoleOperator }},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			s, repo, _ := newSvc(t)
+			a, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleAdmin)
+			x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
+			op, _ := s.CreateUser(ctx, "op@b.example", goodPass, RoleOperator)
+			u := repo.byID[x.ID]
+			c.estado(&u)
+			repo.byID[x.ID] = u
+
+			for nome, alvo := range map[string]struct {
+				id string
+				p  UserPatch
+			}{
+				"reativar/promover a si": {x.ID, UserPatch{Role: ptr(RoleAdmin), Active: ptr(true)}},
+				"promover outro":         {op.ID, UserPatch{Role: ptr(RoleAdmin)}},
+				"desativar um admin":     {a.ID, UserPatch{Active: ptr(false)}},
+			} {
+				if _, err := s.UpdateUser(ctx, x.ID, alvo.id, alvo.p); !errors.Is(err, ErrForbidden) {
+					t.Errorf("%s: %v, quero ErrForbidden", nome, err)
+				}
+			}
+			if repo.byID[x.ID] != u || repo.byID[op.ID].Role != RoleOperator || !repo.byID[a.ID].Active {
+				t.Fatal("nada deveria ter mudado")
+			}
+		})
+	}
+}
+
+// decisão perfil-conferido-no-banco: criar usuário a pedido de alguém confere, dentro da transação, que quem pede é ADMIN ativo.
+func TestCreateUserAsExigeAdministradorAtivoNoBanco(t *testing.T) {
+	ctx := context.Background()
+	casos := []struct {
+		nome   string
+		estado func(u *User)
+		quero  error
+	}{
+		{"admin ativo cria", func(*User) {}, nil},
+		{"desativado não cria", func(u *User) { u.Active = false }, ErrForbidden},
+		{"rebaixado não cria", func(u *User) { u.Role = RoleOperator }, ErrForbidden},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			s, repo, _ := newSvc(t)
+			x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
+			u := repo.byID[x.ID]
+			c.estado(&u)
+			repo.byID[x.ID] = u
+			novo, err := s.CreateUserAs(ctx, x.ID, "novo@b.example", goodPass, RoleAdmin)
+			if !errors.Is(err, c.quero) || c.quero == nil && err != nil {
+				t.Fatalf("err=%v, quero %v", err, c.quero)
+			}
+			_, gravou := repo.byID[novo.ID]
+			if gravou != (c.quero == nil) {
+				t.Fatalf("gravou=%v, quero %v", gravou, c.quero == nil)
+			}
+		})
+	}
+	t.Run("ator inexistente não cria", func(t *testing.T) {
+		s, _, _ := newSvc(t)
+		if _, err := s.CreateUserAs(ctx, "nao-existe", "novo@b.example", goodPass, RoleOperator); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("err=%v, quero ErrForbidden", err)
+		}
+	})
+	t.Run("validação vem antes da transação", func(t *testing.T) {
+		s, _, _ := newSvc(t)
+		x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
+		if _, err := s.CreateUserAs(ctx, x.ID, "novo@b.example", "curta", RoleOperator); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("senha curta: %v", err)
+		}
+		if _, err := s.CreateUserAs(ctx, x.ID, "x@b.example", goodPass, RoleOperator); !errors.Is(err, ErrEmailConflict) {
+			t.Fatalf("e-mail repetido: %v", err)
+		}
+	})
 }
 
 func TestPermissaoDeEscrita(t *testing.T) {

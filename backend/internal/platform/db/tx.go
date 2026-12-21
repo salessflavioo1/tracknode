@@ -40,7 +40,11 @@ func (m *Manager) WithinTx(ctx context.Context, fn func(ctx context.Context) err
 	if _, ok := ctx.Value(txKey{}).(*sql.Tx); ok {
 		return fn(ctx)
 	}
-	tx, err := m.db.BeginTx(ctx, nil)
+	// READ COMMITTED em todo banco: é o padrão do PostgreSQL (hml e produção), e no MySQL/MariaDB
+	// (padrão REPEATABLE READ) evita que uma leitura comum depois de esperar uma trava enxergue a foto
+	// antiga do início da transação (elo vazio na corrente de provas, decisão prova-v2-encadeada), as travas de intervalo
+	// e o erro 1020 do innodb_snapshot_isolation da MariaDB 11.6+.
+	tx, err := m.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return fmt.Errorf("iniciar transação: %w", err)
 	}

@@ -1,6 +1,7 @@
 package proof
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/ethereum/proofregistry"
 )
@@ -30,14 +32,44 @@ type EthRegistry struct {
 	contract *proofregistry.ProofRegistry
 	auth     *bind.TransactOpts
 	// legacy são contratos anteriores, só para leitura: provas registradas neles continuam verificáveis depois
-	// de uma troca de carteira/contrato (ADR 0004). A chave é o endereço em minúsculas.
+	// de uma troca de carteira/contrato (decisão redes-ethereum-por-ambiente). A chave é o endereço em minúsculas.
 	legacy map[string]*proofregistry.ProofRegistry
+	// legacyAddrs são os mesmos legados, em ordem fixa (a configurada).
+	legacyAddrs []common.Address
 
 	// inflight guarda a transação já enviada de cada hash que ainda não minerou. Se o prazo de quem chamou vence entre
 	// enviar e minerar, a próxima tentativa espera a mesma transação em vez de enviar outra (que reverteria com
 	// AlreadyRegistered e gastaria gás).
 	mu       sync.Mutex
 	inflight map[Hash]sentTx
+	// links guarda, por contrato, se o bytecode tem o registro encadeado (decisão sucessora-no-proofregistry). O código de um contrato não
+	// muda, então a resposta vale para sempre depois de lida.
+	links map[common.Address]bool
+}
+
+// successorOfSelector é o seletor de successorOf(bytes32): presente no bytecode só no contrato com registro
+// encadeado. Procurá-lo no código evita chamar uma função que não existe (o revert seria confundido com rede fora).
+var successorOfSelector = crypto.Keccak256([]byte("successorOf(bytes32)"))[:4]
+
+// supportsLinks diz se o contrato em [a] tem registerLinked/successorOf. Erro = rede fora (não fica na memória).
+func (r *EthRegistry) supportsLinks(ctx context.Context, a common.Address) (bool, error) {
+	r.mu.Lock()
+	ok, known := r.links[a]
+	r.mu.Unlock()
+	if known {
+		return ok, nil
+	}
+	code, err := r.backend.CodeAt(ctx, a, nil)
+	if err != nil {
+		return false, fmt.Errorf("ler código do contrato %s: %w", a.Hex(), err)
+	}
+	ok = len(code) > 0 && bytes.Contains(code, successorOfSelector)
+	if len(code) > 0 { // sem código pode ser rede apontando para outro lugar: não guarda
+		r.mu.Lock()
+		r.links[a] = ok
+		r.mu.Unlock()
+	}
+	return ok, nil
 }
 
 type sentTx struct {
@@ -53,7 +85,8 @@ func NewEthRegistry(backend EthBackend, address common.Address, auth *bind.Trans
 	if err != nil {
 		return nil, fmt.Errorf("ligar ao contrato ProofRegistry: %w", err)
 	}
-	r := &EthRegistry{backend: backend, address: address, contract: c, auth: auth, inflight: map[Hash]sentTx{}, legacy: map[string]*proofregistry.ProofRegistry{}}
+	r := &EthRegistry{backend: backend, address: address, contract: c, auth: auth, inflight: map[Hash]sentTx{},
+		legacy: map[string]*proofregistry.ProofRegistry{}, links: map[common.Address]bool{}}
 	for _, a := range legacy {
 		if a == address {
 			continue
@@ -63,8 +96,41 @@ func NewEthRegistry(backend EthBackend, address common.Address, auth *bind.Trans
 			return nil, fmt.Errorf("ligar ao contrato legado %s: %w", a.Hex(), err)
 		}
 		r.legacy[contractID(a)] = lc
+		r.legacyAddrs = append(r.legacyAddrs, a)
 	}
 	return r, nil
+}
+
+// SuccessorsOf lê a sucessora anotada no contrato atual e em cada legado que tem registro encadeado (depois de uma
+// troca de contrato, cada um pode ter a sua: a primeira só vence dentro do mesmo contrato). Devolve as não zero.
+func (r *EthRegistry) SuccessorsOf(ctx context.Context, h Hash) ([]Hash, error) {
+	checked := false
+	var out []Hash
+	for _, a := range append([]common.Address{r.address}, r.legacyAddrs...) {
+		ok, err := r.supportsLinks(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		checked = true
+		c := r.contract
+		if a != r.address {
+			c = r.legacy[contractID(a)]
+		}
+		next, err := c.SuccessorOf(&bind.CallOpts{Context: ctx}, [32]byte(h))
+		if err != nil {
+			return nil, fmt.Errorf("consultar sucessora no contrato %s: %w", a.Hex(), err)
+		}
+		if next != ([32]byte{}) {
+			out = append(out, Hash(next))
+		}
+	}
+	if !checked {
+		return nil, ErrLinksUnsupported
+	}
+	return out, nil
 }
 
 func contractID(a common.Address) string { return strings.ToLower(a.Hex()) }
@@ -74,8 +140,9 @@ func (r *EthRegistry) Contract() string { return contractID(r.address) }
 
 // Register grava o hash e espera o bloco confirmar. É seguro repetir: se o hash já está
 // no contrato (ex.: a transação minerou mas o back-end caiu antes de anotar), devolve a
-// transação original em vez de enviar outra que reverteria.
-func (r *EthRegistry) Register(ctx context.Context, h Hash) (string, error) {
+// transação original em vez de enviar outra que reverteria. Com prev e contrato com registro
+// encadeado, usa registerLinked e marca prev como tendo sucessora (decisão sucessora-no-proofregistry).
+func (r *EthRegistry) Register(ctx context.Context, h Hash, prev Hash) (string, error) {
 	tx, found, err := r.findRegistration(ctx, h)
 	if err != nil {
 		return "", err
@@ -86,9 +153,20 @@ func (r *EthRegistry) Register(ctx context.Context, h Hash) (string, error) {
 
 	sent, ok := r.pending(h)
 	if !ok {
+		linked := false
+		if prev != (Hash{}) {
+			if linked, err = r.supportsLinks(ctx, r.address); err != nil {
+				return "", err
+			}
+		}
 		opts := *r.auth
 		opts.Context = ctx
-		tx, err := r.contract.Register(&opts, [32]byte(h))
+		var tx *types.Transaction
+		if linked {
+			tx, err = r.contract.RegisterLinked(&opts, [32]byte(h), [32]byte(prev))
+		} else {
+			tx, err = r.contract.Register(&opts, [32]byte(h))
+		}
 		if err != nil {
 			return "", fmt.Errorf("enviar transação de registro: %w", err)
 		}

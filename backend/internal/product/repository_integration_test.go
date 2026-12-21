@@ -64,13 +64,27 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 		})
 		t.Run("lista do mais recente para o mais antigo", func(t *testing.T) {
-			all, err := repo.List(ctx, "")
+			all, err := repo.List(ctx, "", Page{Limit: 10})
 			if err != nil || len(all) != 3 || all[0].SKU != "SKU-3" || all[2].SKU != "SKU-1" {
 				t.Fatalf("all=%v err=%v", all, err)
 			}
 		})
+		t.Run("pagina por cursor", func(t *testing.T) {
+			first, err := repo.List(ctx, "", Page{Limit: 2})
+			if err != nil || len(first) != 2 || first[0].SKU != "SKU-3" || first[1].SKU != "SKU-2" {
+				t.Fatalf("1ª página=%v err=%v", first, err)
+			}
+			rest, err := repo.List(ctx, "", Page{Limit: 2, After: &Cursor{At: first[1].CreatedAt, ID: first[1].ID}})
+			if err != nil || len(rest) != 1 || rest[0].SKU != "SKU-1" {
+				t.Fatalf("2ª página=%v err=%v", rest, err)
+			}
+			byLot, err := repo.List(ctx, "L2", Page{Limit: 1, After: &Cursor{At: first[1].CreatedAt, ID: first[1].ID}})
+			if err != nil || len(byLot) != 0 {
+				t.Fatalf("lote depois do cursor=%v err=%v", byLot, err)
+			}
+		})
 		t.Run("filtra por lote", func(t *testing.T) {
-			l2, err := repo.List(ctx, "L2")
+			l2, err := repo.List(ctx, "L2", Page{Limit: 10})
 			if err != nil || len(l2) != 1 || l2[0].SKU != "SKU-2" {
 				t.Fatalf("l2=%v err=%v", l2, err)
 			}
@@ -108,7 +122,7 @@ func TestRepositoryContrato(t *testing.T) {
 			if err != nil || got.ID != lower.ID {
 				t.Fatalf("busca por SKU exata: got=%+v err=%v", got, err)
 			}
-			if l2, err := repo.List(ctx, "l2"); err != nil || len(l2) != 1 || l2[0].ID != lower.ID {
+			if l2, err := repo.List(ctx, "l2", Page{Limit: 10}); err != nil || len(l2) != 1 || l2[0].ID != lower.ID {
 				t.Fatalf("lote exato: l2=%v err=%v", l2, err)
 			}
 		})

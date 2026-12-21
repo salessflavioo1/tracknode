@@ -14,9 +14,20 @@ type api interface {
 	Verify(ctx context.Context, productID string) (Report, error)
 }
 
-type Handler struct{ svc api }
+type Handler struct {
+	svc     api
+	chainID *int64
+}
 
-func NewHandler(svc api) *Handler { return &Handler{svc: svc} }
+// NewHandler recebe o chain id da rede das provas (ETH_CHAIN_ID; 0 com a blockchain desligada), que vai no
+// relatório para a página levar à transação num explorador da Ethereum, fora do nosso servidor.
+func NewHandler(svc api, chainID int64) *Handler {
+	h := &Handler{svc: svc}
+	if chainID > 0 {
+		h.chainID = &chainID
+	}
+	return h
+}
 
 // Register expõe a rota pública (sem autenticação): somente leitura, sem dados de usuários.
 // A guarda (ex.: limite por IP) vem de cmd/api.
@@ -28,6 +39,7 @@ type reportJSON struct {
 	Product   productJSON   `json:"product"`
 	Seal      Seal          `json:"seal"`
 	CheckedAt string        `json:"checkedAt"`
+	ChainID   *int64        `json:"chainId"`
 	Events    []eventReport `json:"events"`
 }
 
@@ -73,16 +85,16 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		httpx.InternalError(w)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, toJSON(rep))
+	httpx.JSON(w, http.StatusOK, toJSON(rep, h.chainID))
 }
 
-func toJSON(r Report) reportJSON {
+func toJSON(r Report, chainID *int64) reportJSON {
 	out := reportJSON{
 		Product: productJSON{
 			ID: r.Product.ID, Name: r.Product.Name, SKU: r.Product.SKU, Origin: httpx.Ptr(r.Product.Origin),
 			LotCode: httpx.Ptr(r.Product.LotCode), Description: httpx.Ptr(r.Product.Description), Status: r.Product.Status,
 		},
-		Seal: r.Seal, CheckedAt: httpx.FormatTime(r.CheckedAt), Events: make([]eventReport, len(r.Events)),
+		Seal: r.Seal, CheckedAt: httpx.FormatTime(r.CheckedAt), ChainID: chainID, Events: make([]eventReport, len(r.Events)),
 	}
 	for i, er := range r.Events {
 		e := er.Event

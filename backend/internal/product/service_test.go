@@ -3,14 +3,16 @@ package product
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 )
 
 type fakeRepo struct {
-	bySKU map[string]Product
-	byID  map[string]Product
+	bySKU    map[string]Product
+	byID     map[string]Product
+	lastPage Page
 }
 
 func newFakeRepo() *fakeRepo {
@@ -36,12 +38,17 @@ func (r *fakeRepo) FindBySKU(_ context.Context, sku string) (Product, error) {
 	}
 	return Product{}, ErrNotFound
 }
-func (r *fakeRepo) List(_ context.Context, lot string) ([]Product, error) {
+func (r *fakeRepo) List(_ context.Context, lot string, pg Page) ([]Product, error) {
+	r.lastPage = pg
 	var out []Product
 	for _, p := range r.byID {
 		if lot == "" || p.LotCode == lot {
 			out = append(out, p)
 		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	if len(out) > pg.Limit {
+		out = out[:pg.Limit]
 	}
 	return out, nil
 }

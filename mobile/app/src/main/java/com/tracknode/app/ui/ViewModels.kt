@@ -7,13 +7,16 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tracknode.app.AppContainer
+import com.tracknode.app.AppDeps
 import com.tracknode.app.TrackNodeApp
 import com.tracknode.app.data.api.ApiError
 import com.tracknode.app.data.api.ApiResult
 import com.tracknode.app.data.api.CreateUserRequest
 import com.tracknode.app.data.api.UpdateUserRequest
+import com.tracknode.app.data.db.OutboxEntity
 import com.tracknode.app.data.repo.ProductDetail
 import com.tracknode.app.data.repo.RegisterResult
+import com.tracknode.app.data.session.StoredSession
 import com.tracknode.app.domain.NewEvent
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.Role
@@ -28,6 +31,7 @@ import com.tracknode.app.domain.verificationCoversTimeline
 import com.tracknode.app.domain.proofRefreshDelayMs
 import com.tracknode.app.domain.timelineFingerprint
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -54,11 +58,18 @@ inline fun <reified VM : ViewModel> containerViewModel(crossinline create: (AppC
 
 // ---------------- login ----------------
 
-data class LoginState(val email: String = "", val password: String = "", val loading: Boolean = false, val error: String? = null) {
+/** [othersQueued]: eventos de outra conta na fila que este login apagaria; não nulo = o aviso está aberto. */
+data class LoginState(
+    val email: String = "",
+    val password: String = "",
+    val loading: Boolean = false,
+    val error: String? = null,
+    val othersQueued: Int? = null,
+) {
     val canSubmit: Boolean get() = email.isNotBlank() && password.isNotEmpty() && !loading
 }
 
-class LoginViewModel(private val c: AppContainer) : ViewModel() {
+class LoginViewModel(private val c: AppDeps) : ViewModel() {
     private val _state = MutableStateFlow(LoginState())
     val state: StateFlow<LoginState> = _state
     val sessionExpired: StateFlow<Boolean> = c.sessions.expired
@@ -66,18 +77,33 @@ class LoginViewModel(private val c: AppContainer) : ViewModel() {
     fun onEmail(v: String) = _state.update { it.copy(email = v, error = null) }
     fun onPassword(v: String) = _state.update { it.copy(password = v, error = null) }
 
-    fun submit() {
+    fun submit() = login(discardOthersQueue = false)
+
+    /** A pessoa leu o aviso e aceitou apagar os eventos da outra conta para entrar. */
+    fun confirmDiscardOthersQueue() = login(discardOthersQueue = true)
+
+    /** Fechou o aviso: não entra e a fila da outra conta fica como está. */
+    fun keepOthersQueue() = _state.update { it.copy(othersQueued = null, password = "") }
+
+    private fun login(discardOthersQueue: Boolean) {
         val s = _state.value
         if (!s.canSubmit) return
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, othersQueued = null) }
         viewModelScope.launch {
-            when (val res = c.sessions.login(s.email.trim(), s.password)) {
+            when (val res = c.sessions.login(s.email.trim(), s.password, discardOthersQueue)) {
                 is ApiResult.Ok -> {
                     c.outboxScheduler.schedule() // o que ficou na fila antes sai agora
                     _state.value = LoginState()
                 }
-                // A senha digitada não fica na tela depois de uma falha.
-                is ApiResult.Failure -> _state.update { it.copy(loading = false, password = "", error = res.error.toMessage()) }
+                is ApiResult.Failure -> {
+                    val others = (res.error as? ApiError.OtherUserQueue)?.pending
+                    // A senha fica só enquanto o aviso está aberto (para entrar ao confirmar); falha de verdade a apaga.
+                    if (others != null) {
+                        _state.update { it.copy(loading = false, othersQueued = others) }
+                    } else {
+                        _state.update { it.copy(loading = false, password = "", error = res.error.toMessage()) }
+                    }
+                }
             }
         }
     }
@@ -93,7 +119,7 @@ sealed interface ChainState {
 
 data class HomeState(val pendingEvents: Int = 0, val chain: ChainState = ChainState.Loading)
 
-class HomeViewModel(private val c: AppContainer) : ViewModel() {
+class HomeViewModel(private val c: AppDeps) : ViewModel() {
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state
 
@@ -122,7 +148,7 @@ sealed interface ListState {
     data class Failed(val message: String) : ListState
 }
 
-class ProductsViewModel(private val c: AppContainer) : ViewModel() {
+class ProductsViewModel(private val c: AppDeps) : ViewModel() {
     private val _state = MutableStateFlow<ListState>(ListState.Loading)
     val state: StateFlow<ListState> = _state
     private val _lotText = MutableStateFlow("")
@@ -167,7 +193,7 @@ data class NewProductState(
     val canSubmit: Boolean get() = name.isNotBlank() && sku.isNotBlank() && !saving
 }
 
-class NewProductViewModel(private val c: AppContainer) : ViewModel() {
+class NewProductViewModel(private val c: AppDeps) : ViewModel() {
     private val _state = MutableStateFlow(NewProductState())
     val state: StateFlow<NewProductState> = _state
 
@@ -203,13 +229,29 @@ sealed interface VerifyState {
     data class Failed(val message: String) : VerifyState
 }
 
-class ProductDetailViewModel(private val c: AppContainer, private val productId: String) : ViewModel() {
+/**
+ * Recebe só o que usa (carga do detalhe, verificação, fila do produto e sessão), para os testes JVM controlarem a ordem
+ * das respostas e o tempo das esperas; o construtor secundário liga isso ao container.
+ */
+class ProductDetailViewModel(
+    private val loadDetail: suspend () -> ApiResult<ProductDetail>,
+    private val loadVerification: suspend () -> ApiResult<VerificationReport>,
+    queue: Flow<List<OutboxEntity>>,
+    session: Flow<StoredSession?>,
+) : ViewModel() {
+    constructor(c: AppDeps, productId: String) : this(
+        loadDetail = { c.products.detail(productId) },
+        loadVerification = { c.api.verification(productId) },
+        queue = c.outboxDao.observeByProduct(productId),
+        session = c.sessionStore.session,
+    )
+
     private val _state = MutableStateFlow<DetailState>(DetailState.Loading)
     val state: StateFlow<DetailState> = _state
     private val _verify = MutableStateFlow<VerifyState>(VerifyState.Idle)
     val verify: StateFlow<VerifyState> = _verify
 
-    val canWrite: StateFlow<Boolean> = c.sessionStore.session.map { it?.user?.role?.canWrite == true }
+    val canWrite: StateFlow<Boolean> = session.map { it?.user?.role?.canWrite == true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     // Cada carga ganha um número; só a mais recente grava na tela (uma resposta lenta e antiga não desfaz uma nova).
@@ -225,7 +267,7 @@ class ProductDetailViewModel(private val c: AppContainer, private val productId:
         // carga também é pega, assim que a tela fica pronta.
         viewModelScope.launch {
             combine(
-                c.outboxDao.observeByProduct(productId).map { q -> q.map { it.clientEventId to it.rejection } }.distinctUntilChanged(),
+                queue.map { q -> q.map { it.clientEventId to it.rejection } }.distinctUntilChanged(),
                 _state,
             ) { queue, s ->
                 val shown = (s as? DetailState.Loaded)?.detail?.pending?.let(::pendingQueueKey)
@@ -243,7 +285,7 @@ class ProductDetailViewModel(private val c: AppContainer, private val productId:
             discardVerdict() // recarga completa: o veredito antigo não vale mais
         }
         viewModelScope.launch {
-            val res = c.products.detail(productId)
+            val res = loadDetail()
             if (gen != loadGen) return@launch // chegou uma carga mais nova: esta resposta é velha
             if (silent) {
                 if (res is ApiResult.Failure) return@launch // mantém a tela boa
@@ -289,7 +331,7 @@ class ProductDetailViewModel(private val c: AppContainer, private val productId:
         _verify.value = VerifyState.Running
         val gen = ++verifyGen
         viewModelScope.launch {
-            val res = c.api.verification(productId)
+            val res = loadVerification()
             if (gen != verifyGen) return@launch // a tela foi recarregada no meio: este resultado não vale mais
             _verify.value = when (res) {
                 is ApiResult.Ok -> {
@@ -319,7 +361,7 @@ sealed interface EventDone {
     data object Queued : EventDone
 }
 
-class NewEventViewModel(private val c: AppContainer, private val productId: String) : ViewModel() {
+class NewEventViewModel(private val c: AppDeps, private val productId: String) : ViewModel() {
     private val _state = MutableStateFlow(NewEventState())
     val state: StateFlow<NewEventState> = _state
     private val _done = MutableStateFlow<EventDone?>(null)
@@ -348,7 +390,7 @@ class NewEventViewModel(private val c: AppContainer, private val productId: Stri
 
 data class ScanState(val typed: String = "", val searching: Boolean = false, val error: String? = null)
 
-class ScanViewModel(private val c: AppContainer) : ViewModel() {
+class ScanViewModel(private val c: AppDeps) : ViewModel() {
     private val _state = MutableStateFlow(ScanState())
     val state: StateFlow<ScanState> = _state
     private var lastRaw: String? = null
@@ -388,7 +430,7 @@ class ScanViewModel(private val c: AppContainer) : ViewModel() {
 
 // ---------------- perfil e usuários ----------------
 
-class ProfileViewModel(private val c: AppContainer) : ViewModel() {
+class ProfileViewModel(private val c: AppDeps) : ViewModel() {
     val user: StateFlow<User?> = c.sessionStore.session.map { it?.user }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val _pending = MutableStateFlow(0)
     val pendingEvents: StateFlow<Int> = _pending
@@ -414,7 +456,7 @@ data class UsersState(
     }
 }
 
-class UsersViewModel(private val c: AppContainer) : ViewModel() {
+class UsersViewModel(private val c: AppDeps) : ViewModel() {
     private val _state = MutableStateFlow(UsersState())
     val state: StateFlow<UsersState> = _state
     val selfId: StateFlow<String?> = c.sessionStore.session.map { it?.user?.id }.stateIn(viewModelScope, SharingStarted.Eagerly, null)

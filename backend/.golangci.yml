@@ -1,0 +1,14 @@
+# Lint do back-end (golangci-lint v2, versão do mise.toml). Linters padrão (errcheck, govet, ineffassign,
+# staticcheck, unused), com duas exceções que não apontam defeito:
+version: "2"
+linters:
+  settings:
+    staticcheck:
+      # Padrão do staticcheck, sem duas sugestões de estilo: reescrever condições pela lei de De Morgan (QF1001)
+      # e converter o tipo do domínio direto no DTO do handler (S1016), que prenderia o JSON aos campos do domínio.
+      checks: ["all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF1001", "-S1016"]
+  exclusions:
+    rules:
+      # Close adiado em leitura: o erro já veio (ou não) da leitura; não há o que fazer com ele.
+      - linters: [errcheck]
+        source: '^\s*defer \S+\.Close\(\)$'

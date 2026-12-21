@@ -81,12 +81,12 @@ func TestEthRegistryRegistraEConsulta(t *testing.T) {
 	reg, _ := newSimulatedRegistry(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 
 	if ok, err := reg.Exists(ctx, "", h); err != nil || ok {
 		t.Fatalf("antes do registro: ok=%v err=%v", ok, err)
 	}
-	tx, err := reg.Register(ctx, h)
+	tx, err := reg.Register(ctx, h, Hash{})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -102,13 +102,13 @@ func TestEthRegistryRegisterRepetidoDevolveATransacaoOriginal(t *testing.T) {
 	reg, _ := newSimulatedRegistry(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 
-	first, err := reg.Register(ctx, h)
+	first, err := reg.Register(ctx, h, Hash{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := reg.Register(ctx, h)
+	second, err := reg.Register(ctx, h, Hash{})
 	if err != nil {
 		t.Fatalf("segundo Register deveria ser idempotente: %v", err)
 	}
@@ -117,16 +117,75 @@ func TestEthRegistryRegisterRepetidoDevolveATransacaoOriginal(t *testing.T) {
 	}
 }
 
+// decisão sucessora-no-proofregistry: com o hash anterior, o registro marca a anterior como tendo sucessora.
+func TestEthRegistryRegistroEncadeado(t *testing.T) {
+	reg, sim := newSimulatedRegistry(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	e1, e2 := sampleEvent(), sampleEvent()
+	e2.EventID = "e2"
+	h1, _ := ComputeHash(CanonicalV2, e1)
+	h2, _ := ComputeHash(CanonicalV2, e2)
+
+	if _, err := reg.Register(ctx, h1, Hash{}); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := reg.SuccessorsOf(ctx, h1); err != nil || len(next) != 0 {
+		t.Fatalf("antes da segunda prova: next=%x err=%v", next, err)
+	}
+	if _, err := reg.Register(ctx, h2, h1); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := reg.SuccessorsOf(ctx, h1); err != nil || len(next) != 1 || next[0] != h2 {
+		t.Fatalf("a sucessora da primeira é a segunda: next=%x err=%v", next, err)
+	}
+	if next, err := reg.SuccessorsOf(ctx, h2); err != nil || len(next) != 0 {
+		t.Fatalf("a última não tem sucessora: next=%x err=%v", next, err)
+	}
+
+	// Troca de contrato: cada contrato com registro encadeado tem a sua sucessora, e as duas aparecem.
+	novoAddr, _, _, err := proofregistry.DeployProofRegistry(reg.auth, sim.Client(), reg.auth.From)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // o minerador do helper inclui o deploy
+	novo, err := NewEthRegistry(sim.Client(), novoAddr, reg.auth, reg.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e3 := sampleEvent()
+	e3.EventID = "e3"
+	h3, _ := ComputeHash(CanonicalV2, e3)
+	if _, err := novo.Register(ctx, h3, h1); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := novo.SuccessorsOf(ctx, h1); err != nil || len(next) != 2 || next[0] != h3 || next[1] != h2 {
+		t.Fatalf("sucessoras no atual e no legado = %x err=%v, quero [h3 h2]", next, err)
+	}
+	if ok, err := reg.Exists(ctx, "", h2); err != nil || !ok {
+		t.Fatalf("o registro encadeado também registra: ok=%v err=%v", ok, err)
+	}
+
+	// Endereço sem o registro encadeado (aqui, sem código nenhum): não há o que dizer, e não é erro de rede.
+	semLinks, err := NewEthRegistry(sim.Client(), common.HexToAddress("0x000000000000000000000000000000000000dEaD"), reg.auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := semLinks.SuccessorsOf(ctx, h1); !errors.Is(err, ErrLinksUnsupported) {
+		t.Fatalf("erro = %v, quero ErrLinksUnsupported", err)
+	}
+}
+
 func TestEthRegistryContratoLegadoContinuaVerificavel(t *testing.T) {
 	old, sim := newSimulatedRegistry(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	h, _ := ComputeHash(sampleEvent())
-	if _, err := old.Register(ctx, h); err != nil {
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
+	if _, err := old.Register(ctx, h, Hash{}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Troca de contrato (ADR 0004): o novo grava, o antigo fica só para leitura.
+	// Troca de contrato (decisão redes-ethereum-por-ambiente): o novo grava, o antigo fica só para leitura.
 	newAddr, _, _, err := proofregistry.DeployProofRegistry(old.auth, sim.Client(), old.auth.From)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +264,7 @@ func TestEthRegistryInspect(t *testing.T) {
 
 func TestEthRegistryPrazoVencidoNaoReenviaATransacao(t *testing.T) {
 	reg, sim := newSimulatedRegistryMining(t, false)
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 	from := reg.auth.From
 	nonceBefore, err := sim.Client().PendingNonceAt(context.Background(), from)
 	if err != nil {
@@ -215,14 +274,14 @@ func TestEthRegistryPrazoVencidoNaoReenviaATransacao(t *testing.T) {
 	// 1ª tentativa: ninguém minera, o prazo vence com a transação já no pool.
 	short, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if _, err := reg.Register(short, h); err == nil {
+	if _, err := reg.Register(short, h, Hash{}); err == nil {
 		t.Fatal("sem mineração o registro deveria estourar o prazo")
 	}
 	// 2ª tentativa: espera a MESMA transação; o bloco sai no meio da espera.
 	go func() { time.Sleep(100 * time.Millisecond); sim.Commit() }()
 	long, cancel2 := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel2()
-	tx, err := reg.Register(long, h)
+	tx, err := reg.Register(long, h, Hash{})
 	if err != nil {
 		t.Fatalf("segunda tentativa: %v", err)
 	}
@@ -244,12 +303,12 @@ func TestEthRegistryTransacaoPerdidaEReenviadaDepoisDoTTL(t *testing.T) {
 	inflightTTL = time.Millisecond
 	t.Cleanup(func() { inflightTTL = old })
 	reg, sim := newSimulatedRegistryMining(t, false)
-	h, _ := ComputeHash(sampleEvent())
+	h, _ := ComputeHash(CanonicalV2, sampleEvent())
 	nonceBefore, _ := sim.Client().PendingNonceAt(context.Background(), reg.auth.From)
 
 	short, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	if _, err := reg.Register(short, h); err == nil {
+	if _, err := reg.Register(short, h, Hash{}); err == nil {
 		t.Fatal("sem mineração o registro deveria estourar o prazo")
 	}
 	time.Sleep(5 * time.Millisecond) // passou o TTL: a transação anotada é dada como perdida

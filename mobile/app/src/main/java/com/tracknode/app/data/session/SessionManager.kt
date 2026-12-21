@@ -30,6 +30,11 @@ class SessionManager(
     private val auth: AuthApi,
     private val store: SessionStore,
     /**
+     * Quantos eventos de OUTRA conta estão na fila do aparelho e seriam apagados se este usuário entrasse.
+     * Com algum, o login sem confirmação devolve [ApiError.OtherUserQueue] e não grava a sessão.
+     */
+    private val othersQueued: suspend (userId: String) -> Int = { 0 },
+    /**
      * Roda depois do login aceito e ANTES de gravar a sessão: enquanto não há token guardado, nada
      * (nem a fila do WorkManager) consegue enviar dados do usuário anterior com a conta nova.
      */
@@ -42,8 +47,22 @@ class SessionManager(
     /** Verdadeiro quando a sessão caiu porque o refresh foi recusado (a tela de login avisa). */
     val expired: StateFlow<Boolean> = _expired
 
-    suspend fun login(email: String, password: String): ApiResult<Unit> = when (val res = auth.login(email, password)) {
-        is ApiResult.Ok -> try {
+    /**
+     * [discardOthersQueue]: a pessoa já viu o aviso de que os eventos de outra conta na fila serão apagados e
+     * confirmou. Sem isso, havendo algum, o login devolve [ApiError.OtherUserQueue] e encerra no servidor a
+     * sessão recém-aberta (nada fica gravado no aparelho).
+     */
+    suspend fun login(email: String, password: String, discardOthersQueue: Boolean = false): ApiResult<Unit> {
+        val res = auth.login(email, password)
+        if (res !is ApiResult.Ok) return res as ApiResult.Failure
+        if (!discardOthersQueue) {
+            val others = othersQueued(res.value.user.id)
+            if (others > 0) {
+                runCatching { auth.logout(res.value.refreshToken) }
+                return ApiResult.Failure(ApiError.OtherUserQueue(others))
+            }
+        }
+        return try {
             beforeSessionStart(res.value.user.id)
             store.write(res.value.toStored())
             _expired.value = false
@@ -55,7 +74,6 @@ class SessionManager(
             runCatching { auth.logout(res.value.refreshToken) }
             ApiResult.Failure(ApiError.Storage)
         }
-        is ApiResult.Failure -> res
     }
 
     /** Access token válido por pelo menos mais [SKEW_MS], renovando antes se preciso. Nulo = sem sessão. */

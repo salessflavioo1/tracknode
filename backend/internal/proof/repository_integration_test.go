@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestRepositoryContrato(t *testing.T) {
 			e.SeedEvent(t, id, pid)
 		}
 		t0 := time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC)
-		h, _ := ComputeHash(sampleEvent())
+		h, _ := ComputeHash(CanonicalV2, sampleEvent())
 
 		for i, id := range ids {
 			if err := repo.Save(ctx, Proof{EventID: id, Hash: h, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}); err != nil {
@@ -124,6 +125,41 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 			if _, onChain, _ := repo.Count(ctx); onChain != 2 {
 				t.Fatalf("depois de marcar mais uma: %d", onChain)
+			}
+		})
+		t.Run("hash da prova anterior vai e volta; vazio é NULL", func(t *testing.T) {
+			const id = "e4000000-0000-4000-a000-000000000004"
+			e.SeedEvent(t, id, pid)
+			if err := repo.Save(ctx, Proof{EventID: id, Hash: h, PrevHash: h, CreatedAt: t0, CanonicalVersion: CanonicalV2}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := repo.FindByEventID(ctx, id)
+			if err != nil || got.PrevHash != h {
+				t.Fatalf("FindByEventID: prev=%x err=%v", got.PrevHash, err)
+			}
+			lote, err := repo.FindByEventIDs(ctx, []string{id, ids[0]})
+			if err != nil || lote[id].PrevHash != h || lote[ids[0]].PrevHash != (Hash{}) {
+				t.Fatalf("FindByEventIDs: %+v err=%v", lote, err)
+			}
+			var nulos int
+			if err := e.DB.QueryRow(db.Rebind(e.Dialect, `SELECT COUNT(*) FROM proofs WHERE prev_hash IS NULL AND event_id = ?`), ids[0]).Scan(&nulos); err != nil || nulos != 1 {
+				t.Fatalf("prova sem anterior deveria gravar NULL: %d err=%v", nulos, err)
+			}
+			e.Exec(t, `DELETE FROM proofs WHERE event_id = ?`, id)
+		})
+		t.Run("hash ilegível no banco não é erro: volta marcado", func(t *testing.T) {
+			e.Exec(t, `UPDATE proofs SET hash = ? WHERE event_id = ?`, strings.Repeat("z", 64), ids[2])
+			got, err := repo.FindByEventID(ctx, ids[2])
+			if err != nil || !got.HashUnreadable || got.Hash != (Hash{}) {
+				t.Fatalf("FindByEventID: got=%+v err=%v", got, err)
+			}
+			lote, err := repo.FindByEventIDs(ctx, ids)
+			if err != nil || len(lote) != 3 || !lote[ids[2]].HashUnreadable || lote[ids[0]].HashUnreadable {
+				t.Fatalf("FindByEventIDs: %+v err=%v", lote, err)
+			}
+			pend, err := repo.ListPendingOnChain(ctx, time.Now().UTC(), 10)
+			if err != nil || len(pend) != 1 || !pend[0].HashUnreadable {
+				t.Fatalf("ListPendingOnChain: %+v err=%v", pend, err)
 			}
 		})
 		t.Run("não encontrado", func(t *testing.T) {

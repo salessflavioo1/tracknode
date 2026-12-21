@@ -1,33 +1,21 @@
 @AGENTS.md
 
-## Roteamento de Skills (`.claude/skills/`)
+O que vale para o projeto está no `AGENTS.md`. Aqui fica só o que é do Claude Code; como os hooks funcionam está em `docs/harness.md`.
 
-Carregue e siga a skill correspondente à tarefa antes de escrever código:
+## Skills (`.claude/skills/`)
 
-- `arquitetura-modular`: Ao criar novos módulos, portas, contratos entre domínios ou alterar estrutura de pastas e seleção de SGBD.
-- `go-idiomatico`: Ao criar ou modificar handlers, services, repositories, migrations, queries `sqlc`/SQL ou modelos em Go.
-- `frontend-fsd`: Ao criar ou modificar fatias FSD, componentes React, hooks TanStack Query ou tipos TypeScript.
-- `testes-pragmaticos`: Ao escrever ou revisar testes unitários, de integração (multi-SGBD / HTTP) ou E2E.
-- Sem skill dedicada (seguir o AGENTS.md e o ADR `docs/adr/0001-stack-mobile-blockchain-e-prova.md`): `contracts/` (Solidity/Foundry) e `mobile/` (Kotlin/Compose). Em `proof` ou no contrato, use também `arquitetura-modular`.
-- O hook de edição recusa uma vez, com `[SKILL DO DOMINIO]`, a primeira edição de um arquivo cuja skill ainda não foi chamada na sessão, e diz qual skill é (ADR 0012). Chame-a com a ferramenta `Skill` e repita a edição. A recusa não se repete; o aviso some depois que a skill é carregada. `TRACKNODE_SKILL_MODO=aviso` deixa só o aviso.
-- Em arquivo de tela (`frontend/src/pages`, `frontend/src/widgets`, `mobile/.../ui`), o hook recusa, com `[MCP DE DESIGN]`, toda edição até a sessão consultar o Stitch (ou o Open-Pencil). Consulte o desenho e repita (ADR 0016 e 0017). Tela nova ou mudada só se codifica depois do "aprovado" do responsável ao link do projeto no Stitch e à imagem da tela mandados na conversa (AGENTS.md, "Aprovação de design"). Sem `STITCH_API_KEY` ou com `TRACKNODE_DESIGN_MODO=aviso`, só avisa.
-- Em arquivo de módulo (`backend/internal/<mod>`, `backend/cmd/api`, `backend/db`, `contracts/`, `frontend/src`, `mobile/app/src`), o hook recusa, com `[DOCS DO MODULO]`, toda edição até a sessão ler com a ferramenta `Read` o documento do módulo (`docs/arquitetura.md`; migration: `docs/regras-operacionais.md`). Módulo sem seção em `docs/arquitetura.md` só avisa. Depois da compactação, leia de novo (ADR 0018). `TRACKNODE_DOCS_MODO=aviso` deixa só o aviso.
+- `go-idiomatico`: código, SQL e migrations em `backend/`.
+- `frontend-fsd`: `.ts`/`.tsx` em `frontend/src`.
+- `testes-pragmaticos`: ao escrever ou revisar testes.
+- `contracts/` e `mobile/` não têm skill: siga o `AGENTS.md` e a decisão stack-mobile-blockchain-prova.
 
-## Fatos, Evidências e Escopo (anti-alucinação)
+## Subagente `arquiteto-revisor`
 
-- **Conferir antes de afirmar:** nomes de arquivos, funções, flags, variáveis, versões e comandos só entram numa resposta ou num código depois de conferidos (Read, Grep ou execução). O que não foi conferido é dito como "não verificado".
-- **Código é a verdade:** se uma skill ou um documento divergir do código ou de um ADR, confira no código, siga o ADR e corrija a fonte desatualizada na mesma mudança.
-- **Depois de compactar o contexto:** releia os arquivos antes de editá-los e confira `git status`/`git log`; o resumo não substitui o código.
-- **Escopo:** faça só o que foi pedido. Problemas fora do escopo são relatados e perguntados, não corrigidos por conta própria. Nunca remova ou desative testes, CI, hooks ou checagens, nem crie workflows de deploy ou integrações com produção, sem pedido explícito.
-- **Arquivos do harness** (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/hooks/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`): só mude com pedido explícito, e nunca para contornar uma checagem. O `settings.json` não trava essas edições: a regra é de conduta.
-- **Concluir é provar:** antes de dizer que terminou, rode os testes/lint relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem a correção.
-- **Avisos do hook de sessão** (`[HARNESS — AVISOS]`): relate ao responsável no início da conversa.
+Passe a versão final por ele antes do push na `hml` quando a mudança tocar migration, contrato entre módulos (`backend/cmd/api`), `proof`, `ProofRegistry`, autorização (`backend/internal/auth`) ou repositories multi-SGBD. O hook lembra antes do `git push`, sem recusar. Achados dele são hipóteses: confirme em `caminho:linha` antes de agir.
 
-## Roteamento por Complexidade e Subagentes
+## Conduta
 
-- **Planejamento vs. Execução:** Operar com `opusplan` — raciocínio profundo só no *Plan Mode*, para definir contratos, bordas e impacto antes de editar; implementação em `sonnet`.
-- **`arquiteto-revisor` (obrigatório só aqui):** mudança em código de produto que toque contrato entre módulos (portas/DTOs ligados em `cmd/api`), `proof` (canonização, `ChainRegistry`) ou o `ProofRegistry`, ou migrations/repositórios multi-SGBD. Também pode ser usado em falha não trivial. O hook recusa, com `[REVISAO DE ARQUITETURA]`, commit ou abertura de PR que leve migration (`backend/db/migrations`) ou contrato entre módulos (`backend/cmd/api`, fora testes) com conteúdo que o `arquiteto-revisor` não revisou na sessão: a revisão vale só para o conteúdo exato revisado, e no PR contam os arquivos de `base...head` (ADR 0018 e 0019); `TRACKNODE_REVISAO_MODO=aviso` deixa só o aviso. `proof`, `ProofRegistry` e repositórios seguem obrigatórios pela regra, sem trava.
-- **`explorador-rapido` (nunca obrigatório):** só para buscas amplas (vários módulos ou diretórios, logs longos) em que basta o resumo. Busca pontual se faz com Grep/Read.
-- CI, docs, harness, scripts, configuração, leitura e correção dentro de um só módulo não precisam de subagente. Achados de subagente são hipóteses: confirme em `caminho:linha` antes de agir ou de relatar.
-- **Edição:** arquivos só se editam com `Edit` e `Write`, inclusive em mudança pequena ou em lote. Editar com script (Python, `sed -i`, `awk`, `perl`, `echo`/heredoc com `>`) não é permitido. Exceções: arquivos gerados pelas ferramentas do projeto (`sqlc generate`, `make bindings`, `gofmt`) e `git rm`/`git mv`.
-- **Registro de desvios:** ao concluir, diga se pulou alguma etapa obrigatória acima e por quê. Etapa que não se aplica à tarefa não é desvio.
+- **Conferir antes de afirmar:** arquivos, funções, flags, versões e comandos só entram numa resposta ou num código depois de conferidos. O que não foi conferido é dito como "não verificado". Depois de compactar o contexto, releia os arquivos antes de editá-los.
+- **Escopo:** faça só o que foi pedido; problema fora do escopo é relatado, não corrigido por conta própria. Harness (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, `scripts/**`, `.github/workflows/**`, `.gitleaks.toml`, `.gitignore`) só muda com pedido explícito, nunca para contornar uma checagem.
+- **Concluir é provar:** rode os testes relevantes e mostre o resultado; diga o que não rodou e por quê. Correção de bug vem com teste que falha sem ela. Ao concluir, diga se pulou alguma etapa obrigatória e por quê.
+- **Avisos do `[HARNESS — AVISOS]`:** relate ao responsável no início da conversa.

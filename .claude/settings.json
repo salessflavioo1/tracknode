@@ -15,110 +15,42 @@
       "Bash(gitleaks:*)",
       "Bash(pnpm typecheck:*)",
       "Bash(pnpm test:*)",
+      "Bash(pnpm tela:*)",
       "Bash(pnpm exec playwright test:*)",
+      "Bash(pnpm e2e:*)",
       "Bash(forge test:*)",
       "Bash(forge build:*)",
       "Bash(make test:*)",
+      "Bash(make contracts-test:*)",
+      "Bash(make sqlc:*)",
       "Bash(make backend-test:*)",
       "Bash(make frontend-test:*)",
       "Bash(make mobile-test:*)",
       "Bash(make db-up:*)",
       "Bash(make db-down:*)",
-      "mcp__memory__*",
       "mcp__open-pencil__*",
-      "mcp__stitch__list_projects",
-      "mcp__stitch__get_project",
-      "mcp__stitch__list_screens",
-      "mcp__stitch__get_screen",
-      "mcp__stitch__list_design_systems"
+      "mcp__playwright__*",
+      "mcp__knowledge-graph__*"
     ]
   },
-  "enabledMcpjsonServers": ["stitch"],
+  "enabledMcpjsonServers": ["playwright", "open-pencil", "knowledge-graph"],
+  "enabledPlugins": {
+    "engineering@synced": false,
+    "productivity@synced": false
+  },
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "",
         "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protocolo-sessao.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skills-dominio.sh limpa"
-          },
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/design-mcp.sh limpa"
-          },
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/docs-modulo.sh limpa"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skills-dominio.sh marca"
-          }
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protocolo-sessao.sh" }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|Bash|mcp__.*create_pull_request",
+        "matcher": "Bash",
         "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-edicao.sh"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Skill",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skills-dominio.sh marca"
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__stitch__.*|mcp__open-pencil__.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/design-mcp.sh marca"
-          }
-        ]
-      },
-      {
-        "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/revisao.sh marca"
-          }
-        ]
-      },
-      {
-        "matcher": "Read",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/docs-modulo.sh marca"
-          }
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/aviso-push.sh" }
         ]
       }
     ]

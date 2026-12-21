@@ -32,11 +32,17 @@ contract ProofRegistryContratoTest is Test {
         assertEq(ProofRegistry.exists.selector, bytes4(keccak256("exists(bytes32)")));
         assertEq(ProofRegistry.registeredAt.selector, bytes4(keccak256("registeredAt(bytes32)")));
         assertEq(registry.owner.selector, bytes4(keccak256("owner()")));
+        // registro encadeado (decisão sucessora-no-proofregistry)
+        assertEq(ProofRegistry.registerLinked.selector, bytes4(0x048fa5a0));
+        assertEq(ProofRegistry.successorOf.selector, bytes4(0xaaa8ab21));
+        assertEq(ProofRegistry.registerLinked.selector, bytes4(keccak256("registerLinked(bytes32,bytes32)")));
+        assertEq(ProofRegistry.successorOf.selector, bytes4(keccak256("successorOf(bytes32)")));
     }
 
     function test_Topic0DoEventoEhFixo() public pure {
         bytes32 topic0 = keccak256("ProofRegistered(bytes32,address,uint256)");
         assertEq(topic0, 0x6979dae16feac53541a63b91de904f762731ce0f18bdbc8d6a6b7b1a506bed14);
+        assertEq(keccak256("ProofLinked(bytes32,bytes32)"), 0x73de424a4ffd1107e03ff6aceafd3c98758863b16f4b79006752eb510d7498ae);
     }
 
     /// "Imutável": não existe nenhuma função para remover, substituir, transferir a posse ou receber ETH.
@@ -226,25 +232,25 @@ contract ProofRegistryContratoTest is Test {
 
     // ---------------------------------------------------------------- script de deploy (ambiente, nunca valor padrão)
 
-    function test_DeployUsaOwnerDoAmbiente() public {
+    // Um teste só, em sequência: vm.setEnv muda o ambiente do processo inteiro e o forge roda os testes em
+    // paralelo, então três testes com OWNER_ADDRESS diferentes liam o valor um do outro (falha intermitente).
+    function test_DeployLeOwnerDoAmbiente() public {
+        Deploy d = new Deploy();
+
         vm.setEnv("OWNER_ADDRESS", vm.toString(owner));
-        ProofRegistry r = new Deploy().run();
+        ProofRegistry r = d.run();
         assertEq(r.owner(), owner);
         assertTrue(address(r).code.length > 0);
-    }
 
-    function test_DeployRecusaOwnerZero() public {
-        vm.setEnv("OWNER_ADDRESS", "0x0000000000000000000000000000000000000000");
-        Deploy d = new Deploy();
-        vm.expectRevert(ProofRegistry.ZeroOwner.selector);
-        d.run();
-    }
-
-    function test_DeployFalhaSemOwnerNoAmbiente() public {
         // Sem valor padrão: ausente, o script aborta (AGENTS.md: "nada que aponte para produção tem padrão").
         vm.setEnv("OWNER_ADDRESS", "");
-        Deploy d = new Deploy();
         vm.expectRevert();
+        d.run();
+
+        // Owner zero é recusado pelo próprio contrato. Fica por último: a reversão acontece com o broadcast
+        // já aberto pelo script.
+        vm.setEnv("OWNER_ADDRESS", "0x0000000000000000000000000000000000000000");
+        vm.expectRevert(ProofRegistry.ZeroOwner.selector);
         d.run();
     }
 }

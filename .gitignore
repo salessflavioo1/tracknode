@@ -2,10 +2,6 @@
 contracts/out/
 contracts/cache/
 contracts/broadcast/
-backend/bin/
-frontend/node_modules/
-frontend/dist/
-mobile/**/build/
 mobile/.gradle/
 .idea/
 # segredos
@@ -20,8 +16,6 @@ mobile/.kotlin/
 *.jks
 *.keystore
 .claude/settings.local.json
-# .mcp.json é versionado só com servidores sem segredo literal (ADR 0015); MCPs locais vão por
-# "claude mcp add-json -s local" (modelo em .mcp.json.example).
 
 # Chaves, certificados e propriedades sensíveis
 *.pem
@@ -49,8 +43,10 @@ coverage/
 playwright-report/
 test-results/
 
-# Estado local de agentes e evidências visuais
+# Estado local de agentes e evidências visuais. O grafo antigo (.claude/) segue fora do Git; o versionado é
+# docs/knowledge-graph.jsonl, e a trava e os temporários do servidor de memória ficam fora.
 .claude/knowledge-graph.jsonl
+docs/knowledge-graph.jsonl.*
 artifacts/screenshots/
 
 # Artefatos locais e SO

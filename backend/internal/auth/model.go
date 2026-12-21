@@ -10,6 +10,8 @@ var (
 	ErrEmailConflict      = errors.New("e-mail já cadastrado")
 	ErrInvalid            = errors.New("dados do usuário inválidos")
 	ErrInvalidCredentials = errors.New("e-mail ou senha incorretos")
+	// ErrForbidden: quem pede não é, agora, um administrador ativo (o token pode estar atrasado).
+	ErrForbidden = errors.New("ação permitida só a administrador ativo")
 	// ErrInvalidToken vale para access e refresh: mal formado, expirado, revogado ou já usado.
 	ErrInvalidToken = errors.New("token inválido ou expirado")
 )

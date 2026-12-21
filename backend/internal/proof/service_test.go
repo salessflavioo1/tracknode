@@ -234,14 +234,17 @@ func (r *fakeRepo) DeferRetry(_ context.Context, id string, next time.Time) erro
 }
 
 type fakeChain struct {
-	down       bool
-	noContract bool // rede responde, mas não há contrato no endereço configurado
-	hang       bool // a rede não responde: só devolve quando o contexto expira
-	registered map[Hash]bool
-	reverts    map[Hash]bool // o registro DESTE hash falha com a rede no ar (revert, log podado...)
-	contract   string        // contrato atual; vazio = "0xatual"
-	known      map[string]bool
-	delay      time.Duration // Exists demora isto e depois responde normalmente
+	down        bool
+	noContract  bool // rede responde, mas não há contrato no endereço configurado
+	hang        bool // a rede não responde: só devolve quando o contexto expira
+	registered  map[Hash]bool
+	reverts     map[Hash]bool // o registro DESTE hash falha com a rede no ar (revert, log podado...)
+	contract    string        // contrato atual; vazio = "0xatual"
+	known       map[string]bool
+	delay       time.Duration // Exists demora isto e depois responde normalmente
+	noLinks     bool          // contrato antigo, sem registro encadeado (decisão sucessora-no-proofregistry)
+	successorOf map[Hash]Hash
+	prevOf      []Hash // o prev de cada chamada de Register, em ordem
 
 	existsCalls atomic.Int64
 }
@@ -259,7 +262,35 @@ func newFakeChain() *fakeChain { return &fakeChain{registered: map[Hash]bool{}} 
 
 var errChainDown = errors.New("rpc indisponível")
 
-func (c *fakeChain) Register(ctx context.Context, h Hash) (string, error) {
+func (c *fakeChain) SuccessorsOf(ctx context.Context, h Hash) ([]Hash, error) {
+	if c.hang {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if c.down {
+		return nil, errChainDown
+	}
+	if c.noLinks {
+		return nil, ErrLinksUnsupported
+	}
+	if next, ok := c.successorOf[h]; ok {
+		return []Hash{next}, nil
+	}
+	return nil, nil
+}
+
+func (c *fakeChain) Register(ctx context.Context, h Hash, prev Hash) (string, error) {
+	c.prevOf = append(c.prevOf, prev)
+	if prev != (Hash{}) && !c.noLinks {
+		if c.successorOf == nil {
+			c.successorOf = map[Hash]Hash{}
+		}
+		defer func() {
+			if _, ok := c.successorOf[prev]; !ok && c.registered[h] {
+				c.successorOf[prev] = h // a primeira vence, como no contrato
+			}
+		}()
+	}
 	if c.hang {
 		<-ctx.Done()
 		return "", ctx.Err()
@@ -312,6 +343,7 @@ func sampleEvent() EventData {
 		EventID: "e1", ProductID: "p1", Status: "MANUFACTURED",
 		Location: "Torrefação", Description: "Torra concluída",
 		OccurredAt: time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC),
+		Product:    ProductData{Name: "Café Especial", SKU: "CAF-001", Origin: "Cerrado Mineiro", LotCode: "L-2026-12"},
 	}
 }
 
@@ -389,6 +421,113 @@ func TestVerifyProvaInexistente(t *testing.T) {
 	_, err := svc.Verify(context.Background(), sampleEvent())
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("erro = %v, quero ErrNotFound", err)
+	}
+}
+
+// decisão sucessora-no-proofregistry: a prova guarda o hash da anterior, o reenvio o passa ao registro on-chain, e CheckSuccessor lê a marca.
+// fakeTimeline: id do evento → hash da prova do anterior, como a linha do tempo do banco diz hoje.
+type fakeTimeline map[string]string
+
+func (f fakeTimeline) PrevProofHash(_ context.Context, id string) (string, error) { return f[id], nil }
+
+// semResposta: nenhuma sucessora e a rede respondeu (ou não há o que consultar).
+func semResposta(sc SuccessorCheck) bool { return len(sc.Successors) == 0 && !sc.Unavailable }
+
+func TestCorrenteOnChainMarcaASucessora(t *testing.T) {
+	ctx := context.Background()
+	repo, chain := newFakeRepo(), newFakeChain()
+	linha := fakeTimeline{}
+	svc := NewService(repo, chain).WithTimeline(linha)
+	e1 := sampleEvent()
+	p1, err := svc.Record(ctx, e1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e2 := sampleEvent()
+	e2.EventID, e2.PrevHash = "e2", p1.Hash.Hex()
+	p2, err := svc.Record(ctx, e2)
+	if err != nil || p2.PrevHash != p1.Hash || repo.proofs["e2"].PrevHash != p1.Hash {
+		t.Fatalf("a prova não guardou o hash da anterior: %+v err=%v", p2, err)
+	}
+	linha["e2"] = p1.Hash.Hex()
+
+	// R2: um prev_hash trocado no banco (aqui, apontando para a prova de outro produto) não vira marca on-chain.
+	e3 := sampleEvent()
+	e3.EventID, e3.ProductID = "e3", "p2"
+	p3, _ := svc.Record(ctx, e3)
+	outro := repo.proofs["e3"]
+	outro.PrevHash = p2.Hash
+	repo.proofs["e3"] = outro
+
+	if sc, err := svc.CheckSuccessor(ctx, "e1"); err != nil || !semResposta(sc) {
+		t.Fatalf("antes do registro: %+v err=%v", sc, err)
+	}
+	if n, err := svc.RetryPending(ctx, 10); err != nil || n != 3 {
+		t.Fatalf("RetryPending: n=%d err=%v", n, err)
+	}
+	if len(chain.prevOf) != 3 || chain.prevOf[0] != (Hash{}) || chain.prevOf[1] != p1.Hash || chain.prevOf[2] != (Hash{}) {
+		t.Fatalf("prev enviados = %v; o de e3 não confere com a linha do tempo e vai sem elo", chain.prevOf)
+	}
+	if sc, err := svc.CheckSuccessor(ctx, "e1"); err != nil || len(sc.Successors) != 1 || sc.Successors[0] != p2.Hash {
+		t.Fatalf("a sucessora de e1 é e2: %+v err=%v", sc, err)
+	}
+	if sc, err := svc.CheckSuccessor(ctx, "e2"); err != nil || !semResposta(sc) {
+		t.Fatalf("e2 é o fim da corrente (o prev trocado de %x não a marcou): %+v err=%v", p3.Hash[:4], sc, err)
+	}
+
+	chain.down = true
+	if sc, err := svc.CheckSuccessor(ctx, "e2"); err != nil || !sc.Unavailable || len(sc.Successors) != 0 {
+		t.Fatalf("rede fora é indisponível, não veredito: %+v err=%v", sc, err)
+	}
+	chain.down = false
+	svc.reads = readBreaker{} // fecha o disjuntor aberto pela falha acima
+	chain.noLinks = true
+	if sc, err := svc.CheckSuccessor(ctx, "e1"); err != nil || !semResposta(sc) {
+		t.Fatalf("contrato sem registro encadeado não diz nada: %+v err=%v", sc, err)
+	}
+	if sc, err := NewService(repo, nil).CheckSuccessor(ctx, "e1"); err != nil || !semResposta(sc) {
+		t.Fatalf("sem blockchain: %+v err=%v", sc, err)
+	}
+}
+
+// Hash ilegível no banco (o repository marca HashUnreadable): Adulterado na verificação, fora do Lookup e nunca
+// registrado on-chain, sem travar a fila do reenvio.
+func TestProvaComHashIlegivel(t *testing.T) {
+	ctx := context.Background()
+	repo, chain := newFakeRepo(), newFakeChain()
+	svc := NewService(repo, chain)
+	e := sampleEvent()
+	if _, err := svc.Record(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	outro := sampleEvent()
+	outro.EventID = "e2"
+	if _, err := svc.Record(ctx, outro); err != nil {
+		t.Fatal(err)
+	}
+	p := repo.proofs["e1"]
+	p.Hash, p.HashUnreadable = Hash{}, true
+	repo.proofs["e1"] = p
+
+	if v, err := svc.Verify(ctx, e); err != nil || v.Seal != SealTampered || v.LocalMatches {
+		t.Errorf("Verify = %+v, err=%v; quero Adulterado sem erro", v, err)
+	}
+	found, err := svc.Lookup(ctx, []string{"e1", "e2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := found["e1"]; ok || len(found) != 1 {
+		t.Errorf("Lookup = %v; a prova ilegível não sai como hash para quem lê", found)
+	}
+	n, err := svc.RetryPending(ctx, 10)
+	if err != nil || n != 1 {
+		t.Fatalf("RetryPending: n=%d err=%v; quero registrar só a legível", n, err)
+	}
+	if chain.registered[Hash{}] || repo.proofs["e1"].OnChainTxHash != "" {
+		t.Error("prova ilegível não pode ser registrada on-chain")
+	}
+	if repo.nextAt["e1"].IsZero() {
+		t.Error("a prova ilegível deveria ser adiada, para não ocupar a fila do reenvio")
 	}
 }
 

@@ -1,65 +1,32 @@
 #!/usr/bin/env bash
-# SessionStart (início, retomada e pós-compactação): o texto em stdout entra no contexto do agente.
-# Confere o próprio harness e avisa o que estiver quebrado (sem nada quebrado, não imprime nada). Nunca falha a sessão.
+# SessionStart (docs/harness.md): o texto em stdout entra no contexto do agente. Na nuvem, chama o preparo;
+# depois só avisa o que estiver faltando (sem nada faltando, não imprime nada). Nunca falha a sessão.
 set -uo pipefail
-
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || true
 
-# Sessão na nuvem: prepara hooks do git e ferramentas (ADR 0011). Fora da nuvem o script não faz nada.
 [ -f scripts/preparo-nuvem.sh ] && bash scripts/preparo-nuvem.sh 2>/dev/null || true
 
-# As regras ficam no CLAUDE.md e no AGENTS.md, que a sessão já carrega; aqui só os avisos.
+if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then instala="bash scripts/preparo-nuvem.sh --agora"; else instala="mise install && mise run hooks"; fi
 avisos=()
-
-# 1) .mcp.json versionado (ADR 0015): sem segredo nem endereço literal.
-if [ -f .mcp.json ] && command -v node >/dev/null 2>&1; then
-  if ! problemas=$(node scripts/hooks/confere-mcp-json.js < .mcp.json 2>&1); then
-    while IFS= read -r p; do avisos+=(".mcp.json: $p"); done <<< "$problemas"
-  fi
-fi
-
-# 2) Estado local fora do Git.
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  for f in .claude/settings.local.json .claude/knowledge-graph.jsonl; do
-    if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
-      avisos+=("$f esta VERSIONADO: remova do indice (git rm --cached) e confira o .gitignore.")
-    fi
-  done
-
-  # 3) Pre-commit do Gitleaks instalado.
-  hooks_dir=$(git config core.hooksPath 2>/dev/null || echo "$(git rev-parse --git-dir)/hooks")
-  if [ ! -x "$hooks_dir/pre-commit" ]; then
-    avisos+=("pre-commit do Gitleaks NAO instalado: rode 'mise run hooks'.")
-  fi
-  if [ ! -x "$hooks_dir/pre-push" ]; then
-    avisos+=("pre-push NAO instalado (barreira contra push direto em hml/main): rode 'mise run hooks'.")
-  fi
+  hooks_dir=$(git rev-parse --git-path hooks)
+  [ -x "$hooks_dir/pre-commit" ] && [ -x "$hooks_dir/pre-push" ] ||
+    avisos+=("hooks do git (pre-commit com Gitleaks, pre-push que protege hml e main) nao instalados: rode '$instala'.")
   if ! command -v gitleaks >/dev/null 2>&1 && ! [ -x "$HOME/.local/bin/gitleaks" ]; then
     if grep -qs preparando "${XDG_DATA_HOME:-$HOME/.local/share}/tracknode-preparo/estado"; then
-      avisos+=("gitleaks ainda em preparo (scripts/preparo-nuvem.sh em segundo plano): commits falham ate ele terminar.")
+      avisos+=("gitleaks ainda em preparo em segundo plano: commits falham ate ele terminar.")
     else
-      avisos+=("gitleaks fora do PATH: rode 'mise install'.")
+      avisos+=("gitleaks fora do PATH: commits falham. Rode '$instala'.")
     fi
   fi
-
-  # 4) Harness alterado e não commitado (guardrail desligado sem querer, ou de propósito).
-  alterados=$(git status --porcelain -- .claude/settings.json .claude/hooks .claude/agents .claude/skills CLAUDE.md AGENTS.md scripts/hooks .github/workflows .gitleaks.toml .gitignore 2>/dev/null | head -10)
-  if [ -n "$alterados" ]; then
-    avisos+=("arquivos do harness com mudancas nao commitadas (confira com git diff antes de seguir):
-$alterados")
-  fi
-
-  # 5) Branch.
-  branch=$(git branch --show-current 2>/dev/null || true)
-  [ "$branch" = "main" ] && avisos+=("voce esta na main: o trabalho acontece na hml.")
+  ramo=$(git branch --show-current 2>/dev/null)
+  [ -n "$ramo" ] && [ "$ramo" != hml ] &&
+    avisos+=("voce esta na branch '$ramo': o trabalho acontece direto na hml (git fetch origin hml && git switch hml).")
 fi
 
-[ -f .claude/settings.json ] || avisos+=("sem .claude/settings.json versionado: permissoes e hooks so existem nesta maquina.")
-
 if [ ${#avisos[@]} -gt 0 ]; then
-  echo
   echo "[HARNESS — AVISOS]"
   for a in "${avisos[@]}"; do echo "- $a"; done
-  echo "Relate estes avisos ao responsavel antes de comecar; nao os corrija por conta propria sem pedido."
+  echo "Relate estes avisos ao responsavel; nao os corrija por conta propria sem pedido."
 fi
 exit 0

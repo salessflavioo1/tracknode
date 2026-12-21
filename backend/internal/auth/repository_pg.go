@@ -37,6 +37,21 @@ func (r *PGRepository) FindByID(ctx context.Context, id string) (User, error) {
 	return fromPG(row, err)
 }
 
+// FindByIDForUpdate lê o usuário travando a linha até o fim da transação.
+func (r *PGRepository) FindByIDForUpdate(ctx context.Context, id string) (User, error) {
+	row, err := r.q(ctx).GetUserForUpdate(ctx, id)
+	return fromPG(row, err)
+}
+
+// LockActiveAdmins trava as linhas dos administradores ativos e devolve seus ids.
+func (r *PGRepository) LockActiveAdmins(ctx context.Context) ([]string, error) {
+	ids, err := r.q(ctx).LockActiveAdmins(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("travar administradores ativos: %w", err)
+	}
+	return ids, nil
+}
+
 func (r *PGRepository) FindByEmail(ctx context.Context, email string) (User, error) {
 	row, err := r.q(ctx).GetUserByEmail(ctx, email)
 	return fromPG(row, err)

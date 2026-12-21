@@ -1,54 +1,70 @@
 name: CI
 
-# Só em PR para a hml ou a main (limite de minutos do plano gratuito; ADR 0009). O push na hml não
-# roda o CI: o PR já validou, e o Coolify publica a cada push sem esperar por ele. Não há proteção de
-# branch no plano gratuito: "CI ok" é o check a conferir antes do merge, por regra de conduta.
-# Os caches que os PRs leem são gravados na hml por cache.yml.
+# Roda no push da hml e em PR para a hml ou a main (decisão ci-por-parte). O trabalho vai direto na hml, então
+# o push confere o commit que o Coolify já publica e grava os caches; os PRs são a promoção hml -> main e os do
+# Dependabot. O repositório é público, então os minutos do Actions nos runners padrão não têm limite.
+# "CI ok" é o check que o ruleset da main exige no merge.
 on:
   pull_request:
     branches: [hml, main]
+  push:
+    branches: [hml]
 
 permissions:
   contents: read
 
+# Em PR, um commit novo cancela a rodada anterior. No push da hml, não: cada push compara com o anterior, e uma
+# rodada cancelada deixaria as mudanças dela sem conferência.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     name: Segredos (Gitleaks) e pastas alteradas
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: write # o Gitleaks comenta no PR o que achar
     outputs:
       backend: ${{ steps.diff.outputs.backend }}
       frontend: ${{ steps.diff.outputs.frontend }}
       contracts: ${{ steps.diff.outputs.contracts }}
       mobile: ${{ steps.diff.outputs.mobile }}
+      harness: ${{ steps.diff.outputs.harness }}
+      deploy: ${{ steps.diff.outputs.deploy }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # Roda em todo PR, inclusive só de documentação (segredo também vaza em .md).
+      # Base da comparação: a base do PR ou o commit anterior do push. Vazia quando não existe aqui
+      # (branch nova, histórico reescrito): aí o Gitleaks varre o histórico todo e todas as partes rodam.
+      - id: base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "sha=$BASE" >> "$GITHUB_OUTPUT"
+          fi
+      # O mesmo binário do pre-commit (versão do mise.toml), com o .gitleaks.toml e o .gitleaksignore da raiz.
+      # Roda sempre, inclusive em mudança só de documentação (segredo também vaza em .md).
       - name: Gitleaks
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - id: diff
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          VERSAO: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
-          all=false
-          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            all=true # sem base confiável: roda tudo
-            files=""
-          else
-            files=$(git diff --name-only "$BASE" "$GITHUB_SHA")
-          fi
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSAO}/gitleaks_${VERSAO}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="${BASE:+$BASE..}$GITHUB_SHA" .
+      - id: diff
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          all=false files=""
+          if [ -z "$BASE" ]; then all=true; else files=$(git diff --name-only "$BASE" "$GITHUB_SHA"); fi
           # Mudou o próprio CI: confere tudo. Mudança só em docs/ ou *.md não liga nenhuma parte.
           if printf '%s\n' "$files" | grep -qE '^\.github/workflows/ci\.yml$'; then all=true; fi
           check() { # $1 = nome da saída, $2 = regex dos caminhos
@@ -58,10 +74,14 @@ jobs:
               echo "$1=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          check backend   '^(backend/|docker-compose\.test\.yml$)'
+          check backend   '^(backend/|docker-compose\.test\.yml$|Makefile$)'
           check frontend  '^frontend/'
           check contracts '^contracts/'
           check mobile    '^mobile/'
+          # Os testes do harness também conferem o knowledge-graph e o config do pnpm tela.
+          check harness   '^(\.claude/|\.mcp\.json$|scripts/|docs/knowledge-graph\.jsonl$|frontend/(package\.json|playwright\.tela\.config\.ts|tela/))'
+          # O que muda a imagem publicada pelo Coolify além do código: Dockerfiles, nginx, dependências, compose.
+          check deploy    '^(docker-compose\.coolify\.yml$|backend/(Dockerfile|\.dockerignore|go\.mod|go\.sum)$|frontend/(Dockerfile|\.dockerignore|nginx[^/]*|package\.json|pnpm-lock\.yaml)$)'
 
   backend:
     name: Backend Go (PostgreSQL)
@@ -69,43 +89,51 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Só PostgreSQL, o banco da hml e da produção (ADR 0013). A variável do repositório
+    # Só PostgreSQL, o banco da hml e da produção (decisão testes-so-postgresql). A variável do repositório
     # TEST_DB_TODOS=1 (Settings → Variables) volta a testar também MySQL 8.0, MySQL 8.4 e MariaDB 11.8.
     env:
       TEST_DB_TODOS: ${{ vars.TEST_DB_TODOS }}
-      COMPOSE_PROFILES: ${{ vars.TEST_DB_TODOS == '1' && 'todos' || '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # O pull da imagem corre em segundo plano enquanto o Go é preparado; a espera vem só antes dos
-      # testes. Sem pré-compilar os testes aqui: disputava disco e CPU com a extração das imagens e
-      # repetia o link com -race que o make backend-test já faz.
-      - name: Subir o banco de teste (em segundo plano)
-        run: |
-          ( docker compose -f docker-compose.test.yml up -d > "$RUNNER_TEMP/compose.log" 2>&1
-            echo $? > "$RUNNER_TEMP/compose.rc" ) &
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
-          cache: false # cache próprio abaixo, com chave de reserva
-      # Mudou o go.sum: restaura o cache mais recente da hml em vez de compilar tudo do zero.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-${{ runner.os }}-${{ hashFiles('backend/go.mod', 'backend/go.sum') }}
-          restore-keys: go-${{ runner.os }}-
-      - name: Esperar os bancos ficarem saudáveis
+          cache-dependency-path: backend/go.sum
+      # Lint com a versão do mise.toml e o backend/.golangci.yml.
+      - name: golangci-lint
+        working-directory: backend
+        env:
+          VERSAO: 2.14.0
+          SHA256: ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab
         run: |
-          for _ in $(seq 1 300); do [ -f "$RUNNER_TEMP/compose.rc" ] && break; sleep 1; done
-          cat "$RUNNER_TEMP/compose.log"
-          [ "$(cat "$RUNNER_TEMP/compose.rc" 2>/dev/null)" = 0 ]
-          docker compose -f docker-compose.test.yml up -d --wait
-      - name: go vet e go test -race (igual ao make backend-test)
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/golangci-lint.tgz" \
+            "https://github.com/golangci/golangci-lint/releases/download/v${VERSAO}/golangci-lint-${VERSAO}-linux-amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/golangci-lint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/golangci-lint.tgz" -C "$RUNNER_TEMP" --strip-components=1 "golangci-lint-${VERSAO}-linux-amd64/golangci-lint"
+          "$RUNNER_TEMP/golangci-lint" run ./...
+      # O código gerado versionado tem de ser o que "make sqlc" gera (sqlc da versão do mise.toml e os
+      # repository_mysql.go derivados, decisão repositories-mysql-derivados).
+      - name: Código gerado em dia (make sqlc)
+        env:
+          VERSAO: 1.31.1
+          SHA256: 497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/sqlc.tgz" \
+            "https://github.com/sqlc-dev/sqlc/releases/download/v${VERSAO}/sqlc_${VERSAO}_linux_amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/sqlc.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/sqlc.tgz" -C "$RUNNER_TEMP" sqlc
+          PATH="$RUNNER_TEMP:$PATH" make sqlc
+          git add -N .
+          git diff --exit-code || { echo "::error::Código gerado diferente do versionado: rode make sqlc e versione o resultado."; exit 1; }
+      - name: Subir o banco de teste
+        run: make db-up
+      - name: go vet e go test -race
         run: make backend-test
       - name: Derrubar bancos
         if: always()
-        run: docker compose -f docker-compose.test.yml down -v
+        run: make db-down
 
   frontend:
     name: Frontend React
@@ -117,17 +145,18 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json # versão vem do campo packageManager
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
 
@@ -138,8 +167,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true # forge-std, fixado no commit do submódulo contracts/lib/forge-std
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
           version: v1.5.1 # o mesmo do mise.toml
       - name: forge test
@@ -156,22 +187,56 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # O cache do próprio setup-java (código aberto) guarda o Gradle; o setup-gradle atual usa por padrão
+      # um cache comercial com termos de uso próprios.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-      # Em PR só lê o cache; quem grava é o cache.yml, na hml (a main não roda CI).
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/hml' }}
+          cache: gradle
+          cache-dependency-path: |
+            mobile/**/*.gradle.kts
+            mobile/gradle/libs.versions.toml
+            mobile/gradle/wrapper/gradle-wrapper.properties
       - name: Testes unitários JVM e build debug
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
-  # Check único a conferir antes do merge: jobs pulados (pasta sem mudança) contam como ok.
+  # Testes dos hooks do harness (docs/harness.md): só bash, git e node, sem instalar nada.
+  harness:
+    name: Harness (testa-hooks)
+    needs: changes
+    if: needs.changes.outputs.harness == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: bash scripts/testa-hooks.sh
+        run: bash scripts/testa-hooks.sh
+
+  # Monta as imagens como o Coolify monta, sem publicar: Dockerfile, nginx ou compose quebrado aparece aqui
+  # com o motivo, em vez de só no log do deploy. Os valores abaixo só satisfazem os obrigatórios do compose.
+  deploy:
+    name: Imagens de deploy (Coolify)
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: docker compose build
+        env:
+          DB_DSN: ci
+          AUTH_JWT_SECRET: ci
+        run: docker compose -f docker-compose.coolify.yml build
+
+  # Check único (merge na main e push da hml): jobs pulados (pasta sem mudança) contam como ok.
   ci-ok:
     name: CI ok
-    needs: [changes, backend, frontend, contracts, mobile]
+    needs: [changes, backend, frontend, contracts, mobile, harness, deploy]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

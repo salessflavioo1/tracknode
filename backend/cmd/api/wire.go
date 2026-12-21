@@ -16,7 +16,6 @@ import (
 
 // app é a raiz de composição: aqui, e só aqui, os módulos se conhecem.
 type app struct {
-	tx       *db.Manager
 	users    *auth.Service
 	products *product.Service
 	events   *event.Service
@@ -68,8 +67,9 @@ func compose(m *db.Manager, users auth.Repository, sessions auth.SessionReposito
 	productSvc := product.NewService(products)
 	proofSvc := proof.NewService(proofs, chain)
 	eventSvc := event.NewService(events, m, eventProducts{productSvc}, eventProofs{proofSvc})
+	proofSvc.WithTimeline(eventSvc) // o reenvio confere o elo na linha do tempo antes de anotá-lo on-chain (decisão sucessora-no-proofregistry)
 	return &app{
-		tx: m, users: userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
+		users: userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
 		verify: verification.NewService(verificationProducts{productSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
 	}, nil
 }
@@ -95,22 +95,52 @@ func (a *app) bootstrapAdmin(ctx context.Context, email, password string) (bool,
 // eventProducts adapta product.Service à porta event.Products.
 type eventProducts struct{ svc *product.Service }
 
-func (p eventProducts) ApplyStatus(ctx context.Context, productID, status string) error {
+// ApplyStatus muda o status (o UPDATE trava a linha do produto até o fim da transação) e devolve o cadastro, que
+// entra na prova. As duas chamadas rodam na transação do ctx.
+func (p eventProducts) ApplyStatus(ctx context.Context, productID, status string) (event.ProductSnapshot, error) {
 	err := p.svc.ApplyStatus(ctx, productID, product.Status(status))
 	if errors.Is(err, product.ErrNotFound) {
-		return event.ErrProductNotFound
+		return event.ProductSnapshot{}, event.ErrProductNotFound
 	}
-	return err
+	if err != nil {
+		return event.ProductSnapshot{}, err
+	}
+	pr, err := p.svc.Get(ctx, productID)
+	if err != nil {
+		return event.ProductSnapshot{}, fmt.Errorf("ler cadastro do produto: %w", err)
+	}
+	return event.ProductSnapshot{Name: pr.Name, SKU: pr.SKU, Origin: pr.Origin, LotCode: pr.LotCode, Description: pr.Description}, nil
+}
+
+// proofFields é o que entra na prova, montado do mesmo jeito na criação e na verificação: os dois caminhos passam
+// por proofData, então um campo novo não fica esquecido num deles.
+type proofFields struct {
+	EventID, ProductID, Status, Location, Description string
+	OccurredAt                                        time.Time
+	LatitudeE5, LongitudeE5                           *int64
+	Name, SKU, Origin, LotCode, ProductDescription    string
+	PrevHash                                          string
+}
+
+func proofData(f proofFields) proof.EventData {
+	return proof.EventData{
+		EventID: f.EventID, ProductID: f.ProductID, Status: f.Status, Location: f.Location, Description: f.Description,
+		OccurredAt: f.OccurredAt, LatitudeE5: f.LatitudeE5, LongitudeE5: f.LongitudeE5,
+		Product:  proof.ProductData{Name: f.Name, SKU: f.SKU, Origin: f.Origin, LotCode: f.LotCode, Description: f.ProductDescription},
+		PrevHash: f.PrevHash,
+	}
 }
 
 // eventProofs adapta proof.Service à porta event.Proofs.
 type eventProofs struct{ svc *proof.Service }
 
 func (p eventProofs) Record(ctx context.Context, in event.ProofInput) error {
-	_, err := p.svc.Record(ctx, proof.EventData{
+	_, err := p.svc.Record(ctx, proofData(proofFields{
 		EventID: in.EventID, ProductID: in.ProductID, Status: in.Status, Location: in.Location, Description: in.Description,
 		OccurredAt: in.OccurredAt, LatitudeE5: in.LatitudeE5, LongitudeE5: in.LongitudeE5,
-	})
+		Name: in.Product.Name, SKU: in.Product.SKU, Origin: in.Product.Origin, LotCode: in.Product.LotCode,
+		ProductDescription: in.Product.Description, PrevHash: in.PrevHash,
+	}))
 	return err
 }
 
@@ -124,16 +154,6 @@ func (p eventProofs) Lookup(ctx context.Context, ids []string) (map[string]event
 		out[id] = event.ProofInfo{Hash: pr.Hash.Hex(), OnChainTxHash: pr.OnChainTxHash}
 	}
 	return out, nil
-}
-
-// proofDataFromEvent reconstrói, a partir do que está no banco agora, os dados que entram na
-// prova. A verificação compara este hash com o gravado na criação: os dois caminhos usam a
-// mesma canonização, então qualquer edição direta no banco muda o hash.
-func proofDataFromEvent(e event.Event) proof.EventData {
-	return proof.EventData{
-		EventID: e.ID, ProductID: e.ProductID, Status: string(e.Status), Location: e.Location, Description: e.Description,
-		OccurredAt: e.OccurredAt, LatitudeE5: e.LatitudeE5, LongitudeE5: e.LongitudeE5,
-	}
 }
 
 // verificationProducts adapta product.Service à porta verification.Products.
@@ -176,11 +196,12 @@ func (e verificationEvents) ListByProduct(ctx context.Context, productID string)
 // verificationVerifier adapta proof.Service à porta verification.Verifier.
 type verificationVerifier struct{ svc *proof.Service }
 
-func (v verificationVerifier) Verify(ctx context.Context, e verification.EventInfo) (verification.Check, error) {
-	res, err := v.svc.Verify(ctx, proof.EventData{
+func (v verificationVerifier) Verify(ctx context.Context, p verification.ProductInfo, e verification.EventInfo, prevProofHash string) (verification.Check, error) {
+	res, err := v.svc.Verify(ctx, proofData(proofFields{
 		EventID: e.ID, ProductID: e.ProductID, Status: e.Status, Location: e.Location, Description: e.Description,
 		OccurredAt: e.OccurredAt, LatitudeE5: e.LatitudeE5, LongitudeE5: e.LongitudeE5,
-	})
+		Name: p.Name, SKU: p.SKU, Origin: p.Origin, LotCode: p.LotCode, ProductDescription: p.Description, PrevHash: prevProofHash,
+	}))
 	if errors.Is(err, proof.ErrNotFound) {
 		// Evento sem prova só existe se alguém o inseriu direto no banco: não é íntegro.
 		return verification.Check{Seal: verification.SealTampered}, nil
@@ -191,4 +212,16 @@ func (v verificationVerifier) Verify(ctx context.Context, e verification.EventIn
 	return verification.Check{
 		Seal: verification.Seal(res.Seal), LocalMatches: res.LocalMatches, OnChainChecked: res.OnChainChecked, OnChainMatches: res.OnChainMatches,
 	}, nil
+}
+
+func (v verificationVerifier) CheckSuccessor(ctx context.Context, e verification.EventInfo) (verification.SuccessorCheck, error) {
+	res, err := v.svc.CheckSuccessor(ctx, e.ID)
+	if err != nil {
+		return verification.SuccessorCheck{}, err
+	}
+	out := verification.SuccessorCheck{Unavailable: res.Unavailable}
+	for _, h := range res.Successors {
+		out.Successors = append(out.Successors, h.Hex())
+	}
+	return out, nil
 }

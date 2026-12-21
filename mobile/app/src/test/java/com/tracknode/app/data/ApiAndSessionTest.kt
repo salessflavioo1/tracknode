@@ -124,7 +124,35 @@ class ApiAndSessionTest {
         assertEquals("Café", (res as ApiResult.Ok).value.single().name)
         val req = server.takeRequest()
         assertEquals("Bearer acc-1", req.headers["Authorization"])
-        assertEquals("/api/v1/products?lot=L1", req.url.encodedPath + "?" + req.url.encodedQuery)
+        assertEquals("/api/v1/products?lot=L1&limit=500", req.url.encodedPath + "?" + req.url.encodedQuery)
+    }
+
+    private fun eventJson(id: String, status: String, at: String) =
+        """{"id":"$id","productId":"p1","status":"$status","stage":"ORIGIN","timestamp":"$at","clientEventId":"$id","recordedAt":"$at"}"""
+
+    @Test
+    fun `lista paginada segue o X-Next-Cursor ate a ultima pagina`() = runBlocking {
+        val page1 = MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").addHeader("X-Next-Cursor", "c-1")
+            .body("[" + eventJson("e2", "PICKED_UP", "2026-12-05T12:00:01.000000Z") + "]").build()
+        server.enqueue(page1)
+        server.enqueue(json(200, "[" + eventJson("e1", "CREATED", "2026-12-05T12:00:00.000000Z") + "]"))
+        val res = fixture().api.listEvents("p1")
+
+        assertEquals(listOf("e2", "e1"), (res as ApiResult.Ok).value.map { it.id })
+        val reqs = takeAll()
+        assertEquals(2, reqs.size)
+        assertEquals("limit=500", reqs[0].url.encodedQuery)
+        assertEquals("limit=500&cursor=c-1", reqs[1].url.encodedQuery)
+    }
+
+    @Test
+    fun `falha numa pagina seguinte devolve a falha, nao uma lista pela metade`() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").addHeader("X-Next-Cursor", "c-1")
+            .body("""[{"id":"p1","name":"Café","sku":"1","currentStatus":"CREATED"}]""").build())
+        server.enqueue(json(500, """{"error":{"code":"internal","message":"x"}}"""))
+        val res = fixture().api.listProducts()
+
+        assertTrue(res is ApiResult.Failure)
     }
 
     @Test
@@ -298,6 +326,33 @@ class ApiAndSessionTest {
         assertEquals("u1", seen!!.first)
         assertNull("sem token guardado, a fila não envia nada do usuário anterior", seen!!.second)
         assertEquals("acc-9", store.read()!!.accessToken)
+    }
+
+    @Test
+    fun `fila de outra conta no aparelho segura o login ate a pessoa confirmar`() = runBlocking {
+        server.enqueue(json(200, sessionJson("acc-9", "ref-9")))
+        server.enqueue(MockResponse.Builder().code(204).build()) // logout da sessão recém-aberta
+        server.enqueue(json(200, sessionJson("acc-10", "ref-10")))
+        val store = InMemorySessionStore(null)
+        var claimed: String? = null
+        val http = HttpExecutor(OkHttpClient(), server.url("/"))
+        val sessions = SessionManager(
+            AuthApi(http, json), store,
+            othersQueued = { id -> if (id == "u1") 3 else 0 },
+            beforeSessionStart = { id -> claimed = id },
+        ) { nowMs }
+
+        assertEquals(ApiResult.Failure(ApiError.OtherUserQueue(3)), sessions.login("op@tracknode.example", "senha-longa-1234"))
+        assertNull("sem confirmação, nada é apagado", claimed)
+        assertNull("nem a sessão é gravada", store.read())
+        assertEquals("/api/v1/auth/login", server.takeRequest().url.encodedPath)
+        val logout = server.takeRequest()
+        assertEquals("a sessão aberta no servidor é encerrada", "/api/v1/auth/logout", logout.url.encodedPath)
+        assertTrue("é a sessão recém-aberta", logout.body?.utf8()?.contains("ref-9") == true)
+
+        assertEquals(ApiResult.Ok(Unit), sessions.login("op@tracknode.example", "senha-longa-1234", discardOthersQueue = true))
+        assertEquals("u1", claimed)
+        assertEquals("acc-10", store.read()!!.accessToken)
     }
 
     @Test

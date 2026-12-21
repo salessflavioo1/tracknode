@@ -15,7 +15,8 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class HttpReply(val status: Int, val body: String)
+/** [nextCursor] é o cabeçalho `X-Next-Cursor` das listas paginadas (nulo na última página). */
+class HttpReply(val status: Int, val body: String, val nextCursor: String? = null)
 
 /** Só transporte: monta a URL, envia e devolve status + corpo. Lança [IOException] se a rede falhar. */
 class HttpExecutor(private val client: OkHttpClient, private val baseUrl: HttpUrl) {
@@ -41,7 +42,7 @@ class HttpExecutor(private val client: OkHttpClient, private val baseUrl: HttpUr
             .apply { bearer?.let { header("Authorization", "Bearer $it") } }
             .build()
         client.newCall(request).await().use { response ->
-            HttpReply(response.code, response.body.string())
+            HttpReply(response.code, response.body.string(), response.header("X-Next-Cursor")?.takeIf { it.isNotBlank() })
         }
     }
 

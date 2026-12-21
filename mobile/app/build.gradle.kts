@@ -30,7 +30,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("tracknode.apiBaseUrl.release").get()}\"")
+            // Sem padrão: o valor vazio só passa da configuração; a tarefa preReleaseBuild recusa (abaixo).
+            buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("tracknode.apiBaseUrl.release").getOrElse("")}\"")
         }
     }
 
@@ -51,6 +52,18 @@ android {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// O release aponta para um ambiente real: sem URL da API e domínio do QR informados, o build para aqui.
+val releaseApiUrl = providers.gradleProperty("tracknode.apiBaseUrl.release")
+val releaseAppLinkHost = providers.gradleProperty("appLinkHost")
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        require(releaseApiUrl.getOrElse("").startsWith("https://")) {
+            "Build release exige -Ptracknode.apiBaseUrl.release=https://... (sem valor padrão)"
+        }
+        require(releaseAppLinkHost.getOrElse("").isNotBlank()) { "Build release exige -PappLinkHost=dominio-do-qr" }
+    }
 }
 
 dependencies {

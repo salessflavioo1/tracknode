@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Barreira local (ADR 0009): o GitHub não oferece proteção de branch neste plano, e cada push na
-# hml publica no Coolify. Este hook recusa push direto (ou apagar) hml e main; o código entra por PR.
-# Push de qualquer outra branch segue normal.
+# Barreira local do fluxo (AGENTS.md, "Fluxo de branches"): o trabalho é commitado e enviado direto na hml, e a
+# main só recebe a hml por PR. Este hook recusa push direto na main, remoção de hml ou main e push que reescreve
+# a hml (force push). Push normal na hml e em qualquer outra branch segue.
 set -euo pipefail
 
 zero="0000000000000000000000000000000000000000"
+erro() { echo "[ERRO] $1" >&2; bloqueado=1; }
 bloqueado=0
 
 # Cada linha da entrada padrão: <ref local> <sha local> <ref remota> <sha remota>
 while read -r local_ref local_sha remote_ref remote_sha; do
-  case "$remote_ref" in
-    refs/heads/hml | refs/heads/main)
-      acao="push direto em"
-      [ "$local_sha" = "$zero" ] && acao="remoção de"
-      echo "[ERRO] ${acao} ${remote_ref#refs/heads/} recusado: o código entra por PR, com o check 'CI ok' verde (ADR 0009)." >&2
-      bloqueado=1
-      ;;
-  esac
+  ramo=${remote_ref#refs/heads/}
+  case "$remote_ref" in refs/heads/hml | refs/heads/main) ;; *) continue ;; esac
+  if [ "$local_sha" = "$zero" ]; then
+    erro "remoção de $ramo recusada."
+  elif [ "$ramo" = main ]; then
+    erro "push direto na main recusado: a main só recebe a hml por PR, com o 'CI ok' verde."
+  elif [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null &&
+    ! git merge-base --is-ancestor "$remote_sha" "$local_sha"; then
+    erro "push que reescreve a hml recusado (force push): traga a hml remota (git pull --rebase) e envie de novo."
+  fi
 done
 
-if [ "$bloqueado" -ne 0 ]; then
-  echo "       Envie sua branch (git push -u origin <branch>) e abra o PR para a hml." >&2
-  exit 1
-fi
+exit "$bloqueado"
