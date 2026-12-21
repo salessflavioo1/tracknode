@@ -55,5 +55,7 @@ export function parseReport(raw: unknown): Result<VerificationReport, 'invalid'>
     if (parsed === undefined) return err('invalid')
     events.push(parsed)
   }
-  return ok({ product, seal: seal as Seal, checkedAt, events })
+  // Ausente conta como null: a página segue sem o link do explorador em vez de falhar.
+  const chainId = num(raw['chainId']) ?? null
+  return ok({ product, seal: seal as Seal, checkedAt, chainId, events })
 }

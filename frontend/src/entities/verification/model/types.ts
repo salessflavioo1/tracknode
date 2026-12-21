@@ -34,6 +34,8 @@ export type VerificationReport = Readonly<{
   product: ProductInfo
   seal: Seal
   checkedAt: string
+  /** Rede das provas on-chain; null com a blockchain desligada. */
+  chainId: number | null
   /** Mais recente primeiro. */
   events: ReadonlyArray<VerifiedEvent>
 }>

@@ -15,6 +15,14 @@ describe('parseReport', () => {
     const res = parseReport(reportJson({ events: [eventJson({ onChainTxHash: null, location: null })] }))
     expect(res.ok && res.value.events[0]?.onChainTxHash).toBeNull()
   })
+  it('chainId vem da API; ausente ou null (blockchain desligada) vira null', () => {
+    const com = parseReport(reportJson())
+    expect(com.ok && com.value.chainId).toBe(11155111)
+    for (const chainId of [null, undefined]) {
+      const sem = parseReport(reportJson({ chainId }))
+      expect(sem.ok && sem.value.chainId).toBeNull()
+    }
+  })
   it('aceita produto sem eventos e selo NONE', () => {
     const res = parseReport(reportJson({ seal: 'NONE', events: [] }))
     expect(res.ok && res.value.seal).toBe('NONE')

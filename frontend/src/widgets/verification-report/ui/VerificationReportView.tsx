@@ -28,7 +28,7 @@ export function VerificationReportView({ report, refreshing, onRecheck }: Props)
         ) : (
           <ol className="report__events">
             {visible.map((event, i) => (
-              <TimelineEvent key={event.id} event={event} isLast={i === visible.length - 1 && !canExpand} />
+              <TimelineEvent key={event.id} event={event} chainId={report.chainId} isLast={i === visible.length - 1 && !canExpand} />
             ))}
           </ol>
         )}

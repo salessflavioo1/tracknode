@@ -48,7 +48,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 ### `verification`
 - Relatório público de integridade por produto. Portas: `Products`, `Events`, `Verifier` (ligadas em `cmd/api` por adaptadores). `Verifier.Verify` recebe o produto, o evento e o hash da prova do evento anterior como está hoje no banco (a lista vem do mais recente para o mais antigo). Selo geral = o pior dos eventos (TAMPERED > PENDING > INTACT; NONE se não há eventos). Evento sem prova no banco conta como TAMPERED. Sucessoras (decisão sucessora-no-proofregistry): para cada evento com prova local conferida, `Verifier.CheckSuccessor` diz qual prova está anotada on-chain como a seguinte; se for outra que não a do evento seguinte da linha do tempo, o evento vira TAMPERED (no topo, só depois de reler a linha do tempo); rede fora derruba INTACT para PENDING.
 - Cache por produto e verificação dos eventos em paralelo: decisão verificacao-publica-resiliente (item 4); ajustes em `WithCacheTTL` e `verifyParallelism`.
-- Rota `GET /api/v1/public/verifications/{productId}`: sem autenticação e sem dados de usuários.
+- Rota `GET /api/v1/public/verifications/{productId}`: sem autenticação e sem dados de usuários. O relatório traz `chainId`: `NewHandler(svc, chainID)` recebe de `cmd/api` o `ETH_CHAIN_ID` (0 com a blockchain desligada, que sai como `null`).
 
 ## Plataforma (`backend/internal/platform/`)
 
@@ -86,7 +86,7 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 ## Front-end (`frontend/`)
 
 - Página pública de verificação `/v/{uuid}`. React 19 + Vite + TS estrito + TanStack Query, FSD. Os tokens de cor e tipografia ficam em `frontend/src/shared/styles/tokens.css`; desenho novo segue "Telas e design" do `AGENTS.md`.
-- `entities/verification` valida o JSON da API na borda (`parseReport`) e tem o hook `useVerification` (1 retry só para rede/5xx). `widgets/verification-report` nunca esconde evento antigo `PENDING`/`TAMPERED` atrás de "ver anteriores". Caminho que não é `/v/{uuid}` não consulta o servidor.
+- `entities/verification` valida o JSON da API na borda (`parseReport`) e tem o hook `useVerification` (1 retry só para rede/5xx). `widgets/verification-report` nunca esconde evento antigo `PENDING`/`TAMPERED` atrás de "ver anteriores". Caminho que não é `/v/{uuid}` não consulta o servidor. `txExplorerUrl` liga cada `onChainTxHash` ao Etherscan só para chain id 1 ou 11155111 e hash no formato de transação; fora disso, o hash aparece sem link.
 - Em produção, servir `dist/` com fallback para `index.html` em `/v/*` e API na mesma origem (ou `CORS_ALLOWED_ORIGINS`).
 - Testes: vitest (unitário/componente), E2E Playwright (mobile e desktop) e `pnpm tela`; comandos e variáveis do E2E em `frontend/README.md`.
 

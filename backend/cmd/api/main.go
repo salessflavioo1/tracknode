@@ -77,10 +77,15 @@ func run(log *slog.Logger) error {
 
 	go a.retryProofs(ctx, log, cfg.RetryInterval)
 
+	var chainID int64 // a página pública leva ao explorador da rede das provas
+	if cfg.Chain != nil {
+		chainID = cfg.Chain.ChainID
+	}
+
 	// De fora para dentro: Recovery → SecurityHeaders → teto de corpo → roteador (CORS, limite de
 	// taxa e autenticação por rota). Recovery e cabeçalhos por fora cobrem qualquer resposta de erro.
 	handler := httpx.Chain(
-		a.routes(routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink}),
+		a.routes(routeOpts{RateLimit: cfg.RateLimit, TrustedProxies: cfg.TrustedProxy, CORSOrigins: cfg.CORSOrigins, AndroidLink: cfg.AndroidLink, ChainID: chainID}),
 		httpserver.Recovery(log),
 		httpserver.SecurityHeaders(httpserver.SecurityOptions{HSTSMaxAge: cfg.HSTSMaxAge}),
 		httpserver.LimitBodyMiddleware(maxRequestBody),

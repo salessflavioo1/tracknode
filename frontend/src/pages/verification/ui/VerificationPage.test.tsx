@@ -52,6 +52,23 @@ describe('página de verificação', () => {
     expect(f).toHaveBeenCalledWith(`/api/v1/public/verifications/${ID}`, expect.anything())
   })
 
+  it('a transação abre no Etherscan da rede, em outra aba', async () => {
+    const tx = '0x' + 'c'.repeat(64)
+    stubFetch(json(200, reportJson({ chainId: 11155111, events: [eventJson({ onChainTxHash: tx })] })))
+    renderApp()
+    const link = await screen.findByRole('link', { name: 'Ver a transação no Etherscan' })
+    expect(link).toHaveAttribute('href', `https://sepolia.etherscan.io/tx/${tx}`)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('sem rede conhecida, a transação aparece sem link', async () => {
+    stubFetch(json(200, reportJson({ chainId: null })))
+    renderApp()
+    await screen.findByRole('status', { name: 'Selo de integridade' })
+    expect(screen.queryByRole('link', { name: 'Ver a transação no Etherscan' })).not.toBeInTheDocument()
+  })
+
   it('estado Prova pendente: evento sem recibo diz que aguarda a rede', async () => {
     stubFetch(json(200, reportJson({ seal: 'PENDING', events: [eventJson({ seal: 'PENDING', onChainTxHash: null, onChainChecked: false, onChainMatches: false })] })))
     renderApp()

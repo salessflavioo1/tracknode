@@ -19,6 +19,7 @@ type routeOpts struct {
 	TrustedProxies []netip.Prefix // proxies reversos cujo X-Forwarded-For é confiável
 	CORSOrigins    []string
 	AndroidLink    *AndroidLink
+	ChainID        int64 // ETH_CHAIN_ID; 0 com a blockchain desligada
 }
 
 // Limites por janela. Login é o mais apertado: tentativa de senha é o ataque mais barato.
@@ -62,7 +63,7 @@ func (a *app) routes(opts routeOpts) http.Handler {
 	product.NewHandler(a.products).Register(mux, read, write)
 	event.NewHandler(a.events).Register(mux, read, write)
 	proof.NewHandler(a.proofs).Register(mux, read)
-	verification.NewHandler(a.verify).Register(mux, publicGuard)
+	verification.NewHandler(a.verify, opts.ChainID).Register(mux, publicGuard)
 
 	// Recuperação de pânico e cabeçalhos de segurança são aplicados por fora, em main.go (httpserver).
 	// 404/405 do mux saem no envelope JSON da API, como todo erro (docs/api.md).

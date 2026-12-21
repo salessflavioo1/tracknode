@@ -764,7 +764,7 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			c.call("POST", "/api/v1/products/"+w.pid+"/events", w.oper, ctEvent(uuid.NewString(), "ARRIVED_AT_HUB"))
 			r := c.call("GET", pub(w.pid), "", nil)
 			rep := r.Obj(t)
-			wantKeys(t, "relatório", rep, "product", "seal", "checkedAt", "events")
+			wantKeys(t, "relatório", rep, "product", "seal", "checkedAt", "chainId", "events")
 			wantKeys(t, "relatório.product", rep["product"].(map[string]any), "id", "name", "sku", "origin", "lotCode", "description", "status")
 			evs := rep["events"].([]any)
 			if len(evs) != 1 {

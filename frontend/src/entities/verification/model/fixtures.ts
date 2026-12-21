@@ -23,6 +23,7 @@ export const reportJson = (over: Record<string, unknown> = {}): Record<string, u
   product: { id: '11111111-1111-4111-a111-111111111111', name: 'Café especial torrado 250 g', sku: '7891000100011', origin: 'Patrocínio, MG', lotCode: 'L2026-11A', description: null, status: 'IN_WAREHOUSE' },
   seal: 'INTACT',
   checkedAt: '2026-12-05T14:32:10.000000Z',
+  chainId: 11155111,
   events: [eventJson()],
   ...over,
 })
@@ -34,5 +35,5 @@ export const event = (over: Partial<VerifiedEvent> = {}): VerifiedEvent => ({
 
 export const report = (over: Partial<VerificationReport> = {}): VerificationReport => ({
   product: { id: 'p1', name: 'Café', sku: '1', origin: null, lotCode: null, description: null, status: 'CREATED' },
-  seal: 'INTACT', checkedAt: '2026-12-05T14:32:10.000000Z', events: [event()], ...over,
+  seal: 'INTACT', checkedAt: '2026-12-05T14:32:10.000000Z', chainId: 11155111, events: [event()], ...over,
 })
