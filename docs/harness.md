@@ -15,12 +15,12 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 | pre-commit | `scripts/hooks/pre-commit` | Gitleaks no que está staged, com o `.gitleaks.toml`. |
 | pre-push | `scripts/hooks/pre-push` | Recusa push direto na `main`, force push na `hml` e remoção das duas. Push normal na `hml` passa. |
 | Preparo da nuvem | `scripts/preparo-nuvem.sh` | Só com `CLAUDE_CODE_REMOTE=true`: instala os hooks do git, grava PATH e espelho de imagens e, se a sessão começou numa branch sem commit nem mudança, troca para a `hml`, tudo na hora; liga o `dockerd`, instala o gitleaks (`go install`, versão do `mise.toml`) e o Chromium do MCP do Playwright em segundo plano. Estado e log em `~/.local/share/tracknode-preparo/`. |
-| CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` | No push da `hml` (cada push roda até o fim, depois do deploy) e em PR para `hml`/`main` (promoção para a `main` e Dependabot); Gitleaks sempre, cada parte só se mudou, imagens do Coolify montadas quando mudam Dockerfile, nginx, dependências ou o compose; `CI ok` é o check do merge na `main` (decisão ci-por-parte). O Dependabot abre um PR por mês com as actions atualizadas. E2E e emulador ficam fora do Actions. |
+| CI | `.github/workflows/ci.yml`, `.github/dependabot.yml` | No push da `hml` (cada push roda até o fim, depois do deploy) e em PR para `hml`/`main` (promoção para a `main` e Dependabot); Gitleaks sempre, cada parte só se mudou (o back-end com golangci-lint e a conferência de que o código gerado por `make sqlc` está versionado; o front com oxlint), imagens do Coolify montadas quando mudam Dockerfile, nginx, dependências ou o compose; `CI ok` é o check do merge na `main` (decisão ci-por-parte). O Dependabot abre um PR por mês com as actions atualizadas. E2E e emulador ficam fora do Actions. |
 | Testes do harness | `scripts/testa-hooks.sh` | Roda `scripts/testa-hooks.d/*.sh`; o job `harness` do CI o roda quando mudam `.claude/`, `.mcp.json`, `scripts/`, `docs/knowledge-graph.jsonl` ou o config do `pnpm tela`. |
 
 ## Instalar
 
-- **Local:** `mise install` (ferramentas do `mise.toml`) e `mise run hooks` (copia o pre-commit e o pre-push para `.git/hooks`). Mudou um hook do git: rode `mise run hooks` de novo.
+- **Local:** `mise install` (ferramentas do `mise.toml`, inclusive `golangci-lint` e o `abigen` do `make bindings`) e `mise run hooks` (copia o pre-commit e o pre-push para `.git/hooks`). Mudou um hook do git: rode `mise run hooks` de novo.
 - **Nuvem:** automático no início da sessão. Para rodar em primeiro plano: `bash scripts/preparo-nuvem.sh --agora`. Node e pnpm vêm da imagem (o pnpm troca sozinho para a versão do `packageManager`). O `forge` não é instalado: para mexer em `contracts/` na nuvem, instale o Foundry da versão do `mise.toml` à mão.
 
 ## MCPs
