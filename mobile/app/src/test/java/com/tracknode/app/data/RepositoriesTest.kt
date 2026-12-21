@@ -125,6 +125,22 @@ class RepositoriesTest {
         assertEquals(responses.size, scheduled)
     }
 
+    @Test
+    fun `sair apaga do aparelho o cache e a fila de quem saiu`() = runBlocking {
+        server.enqueue(ok(productJson("p1")))
+        server.enqueue(ok("[${eventJson("e1", "2026-12-05T11:00:00Z")}]"))
+        assertTrue(productRepo().detail("p1") is ApiResult.Ok)
+        outbox.insert(queued("c1"))
+        assertTrue(products.rows.isNotEmpty() && events.rows.isNotEmpty() && events.synced.isNotEmpty())
+
+        productRepo().wipeLocalData()
+
+        assertTrue(products.rows.isEmpty())
+        assertTrue(events.rows.isEmpty())
+        assertTrue("a linha do tempo deixa de contar como baixada", events.synced.isEmpty())
+        assertTrue(outbox.rows.isEmpty())
+    }
+
     // ---------------- esvaziar a fila ----------------
 
     private fun queued(id: String, product: String = "p1") =

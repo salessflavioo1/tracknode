@@ -6,6 +6,7 @@ import com.tracknode.app.data.api.AuthApi
 import com.tracknode.app.data.api.HttpExecutor
 import com.tracknode.app.data.api.TrackNodeApi
 import com.tracknode.app.data.db.AppDatabase
+import com.tracknode.app.data.db.OutboxDao
 import com.tracknode.app.data.repo.EventRepository
 import com.tracknode.app.data.repo.OutboxProcessor
 import com.tracknode.app.data.repo.OutboxScheduler
@@ -22,8 +23,22 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
+/** O que as telas (ViewModels) usam do container. Interface para os testes JVM montarem os ViewModels com fakes. */
+interface AppDeps {
+    val sessions: SessionManager
+    val sessionStore: SessionStore
+    val api: TrackNodeApi
+    val products: ProductRepository
+    val events: EventRepository
+    val outboxDao: OutboxDao
+    val outboxScheduler: OutboxScheduler
+
+    /** Sair: encerra a sessão e apaga do aparelho o cache e a fila de quem saiu. */
+    suspend fun logout()
+}
+
 /** Composição manual das dependências (um app de uma tela de entrada não pede um framework de DI). */
-class AppContainer(context: Context) {
+class AppContainer(context: Context) : AppDeps {
     private val appContext = context.applicationContext
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -44,25 +59,25 @@ class AppContainer(context: Context) {
         queuedEvents = { database.outbox().all().size },
     ) { products.wipeLocalData() }
 
-    val sessionStore: SessionStore = KeystoreSessionStore(appContext)
-    val sessions: SessionManager = SessionManager(
+    override val sessionStore: SessionStore = KeystoreSessionStore(appContext)
+    override val sessions: SessionManager = SessionManager(
         AuthApi(http, json), sessionStore,
         othersQueued = localData::pendingFromOthers,
         beforeSessionStart = localData::claim,
     )
-    val api: TrackNodeApi = TrackNodeApi(http, sessions, json)
+    override val api: TrackNodeApi = TrackNodeApi(http, sessions, json)
 
-    val outboxScheduler: OutboxScheduler = WorkManagerOutboxScheduler(appContext)
+    override val outboxScheduler: OutboxScheduler = WorkManagerOutboxScheduler(appContext)
 
-    val products: ProductRepository = ProductRepository(api, database.products(), database.events(), database.outbox())
-    val events = EventRepository(api, database.outbox(), outboxScheduler)
+    override val products: ProductRepository = ProductRepository(api, database.products(), database.events(), database.outbox())
+    override val events = EventRepository(api, database.outbox(), outboxScheduler)
     val outboxProcessor = OutboxProcessor(api, database.outbox())
-    val outboxDao = database.outbox()
+    override val outboxDao: OutboxDao = database.outbox()
 
     /** Produto aberto por um QR (App Link) antes do login: abre depois que entrar. */
     val pendingDeepLink = MutableStateFlow<String?>(null)
 
-    suspend fun logout() {
+    override suspend fun logout() {
         sessions.logout()
         products.wipeLocalData()
         localData.release()

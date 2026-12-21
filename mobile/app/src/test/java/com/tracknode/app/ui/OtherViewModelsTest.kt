@@ -1,0 +1,84 @@
+package com.tracknode.app.ui
+
+import com.tracknode.app.AppDeps
+import com.tracknode.app.data.FakeEventDao
+import com.tracknode.app.data.FakeOutboxDao
+import com.tracknode.app.data.FakeProductDao
+import com.tracknode.app.data.InMemorySessionStore
+import com.tracknode.app.data.api.AuthApi
+import com.tracknode.app.data.api.HttpExecutor
+import com.tracknode.app.data.api.TrackNodeApi
+import com.tracknode.app.data.repo.EventRepository
+import com.tracknode.app.data.repo.OutboxScheduler
+import com.tracknode.app.data.repo.ProductRepository
+import com.tracknode.app.data.session.SessionManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Container de teste: os ViewModels recebem [AppDeps], então rodam na JVM com fakes no lugar do Room e do Keystore. */
+class TestDeps : AppDeps {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val http = HttpExecutor(OkHttpClient(), "http://127.0.0.1:9/".toHttpUrl()) // estes testes não usam a rede
+    override val outboxDao = FakeOutboxDao()
+    override val sessionStore = InMemorySessionStore()
+    override val sessions = SessionManager(AuthApi(http, json), sessionStore)
+    override val api = TrackNodeApi(http, sessions, json)
+    override val products = ProductRepository(api, FakeProductDao(), FakeEventDao(), outboxDao)
+    var scheduled = 0
+    override val outboxScheduler = OutboxScheduler { scheduled++ }
+    override val events = EventRepository(api, outboxDao, outboxScheduler)
+    var loggedOut = 0
+    override suspend fun logout() {
+        loggedOut++
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class OtherViewModelsTest {
+    private val main = StandardTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(main)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `scan abre o produto do QR e ignora a mesma leitura da camera por 3 s`() {
+        val vm = ScanViewModel(TestDeps())
+        val opened = mutableListOf<String>()
+        val qr = "https://verificar.tracknode.example/v/11111111-1111-4111-a111-111111111111"
+        vm.handle(qr, fromCamera = true, nowMs = 0) { opened += it }
+        vm.handle(qr, fromCamera = true, nowMs = 2_999) { opened += it }
+        vm.handle(qr, fromCamera = true, nowMs = 3_000) { opened += it }
+        assertEquals(listOf("11111111-1111-4111-a111-111111111111", "11111111-1111-4111-a111-111111111111"), opened)
+    }
+
+    @Test
+    fun `sair pelo perfil chama o logout que apaga os dados do aparelho`() = runTest(main) {
+        val deps = TestDeps()
+        ProfileViewModel(deps).logout()
+        runCurrent()
+        assertEquals(1, deps.loggedOut)
+    }
+
+    @Test
+    fun `home pede o envio da fila na hora`() {
+        val deps = TestDeps()
+        HomeViewModel(deps).syncNow()
+        assertTrue(deps.scheduled == 1)
+    }
+}
