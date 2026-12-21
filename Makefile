@@ -1,4 +1,4 @@
-.PHONY: dev api contracts-test bindings backend-test db-up db-down sqlc frontend-test mobile-test mobile-build test
+.PHONY: dev api forge-std contracts-test bindings backend-test db-up db-down sqlc frontend-test mobile-test mobile-build test
 
 # Ambiente local completo: PostgreSQL descartável (o mesmo dos testes, dados em memória: somem no
 # "make db-down"), API em :8080 com backend/.env e a página pública em http://localhost:5173.
@@ -13,11 +13,15 @@ api:
 	@test -f backend/.env || { echo "Falta backend/.env: copie backend/.env.example"; exit 1; }
 	cd backend && set -a && . ./.env && set +a && go run ./cmd/api
 
-contracts-test:
+# A forge-std é um submódulo fixado num commit (contracts/lib/forge-std); baixa na primeira vez.
+forge-std:
+	git submodule update --init --depth 1 contracts/lib/forge-std
+
+contracts-test: forge-std
 	cd contracts && forge test
 
 # Gera o binding Go do ProofRegistry a partir do ABI/bytecode compilados pelo Foundry.
-bindings:
+bindings: forge-std
 	cd contracts && forge build
 	mkdir -p backend/internal/platform/ethereum/proofregistry
 	node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('contracts/out/ProofRegistry.sol/ProofRegistry.json'));fs.writeFileSync('contracts/out/ProofRegistry.abi.json',JSON.stringify(j.abi));fs.writeFileSync('contracts/out/ProofRegistry.bin',j.bytecode.object)"

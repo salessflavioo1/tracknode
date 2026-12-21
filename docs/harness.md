@@ -22,6 +22,7 @@ Como o repositório prepara e confere o trabalho dos agentes. É o estado atual:
 
 - **Local:** `mise install` (ferramentas do `mise.toml`, inclusive `golangci-lint` e o `abigen` do `make bindings`) e `mise run hooks` (copia o pre-commit e o pre-push para `.git/hooks`). Mudou um hook do git: rode `mise run hooks` de novo.
 - **Nuvem:** automático no início da sessão. Para rodar em primeiro plano: `bash scripts/preparo-nuvem.sh --agora`. Node e pnpm vêm da imagem (o pnpm troca sozinho para a versão do `packageManager`). O `forge` não é instalado: para mexer em `contracts/` na nuvem, instale o Foundry da versão do `mise.toml` à mão.
+- **`forge-std`:** é um submódulo fixado num commit (`contracts/lib/forge-std`), não uma cópia no repositório. `make contracts-test` e `make bindings` o baixam na primeira vez (`make forge-std`); o job `contracts` do CI faz o checkout com submódulos. Atualizar: `git -C contracts/lib/forge-std checkout <commit>` e versionar o novo ponteiro.
 
 ## MCPs
 
