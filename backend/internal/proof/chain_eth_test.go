@@ -144,11 +144,13 @@ func TestEthRegistryRegistroEncadeado(t *testing.T) {
 	}
 
 	// Troca de contrato: cada contrato com registro encadeado tem a sua sucessora, e as duas aparecem.
-	novoAddr, _, _, err := proofregistry.DeployProofRegistry(reg.auth, sim.Client(), reg.auth.From)
+	novoAddr, deploy, _, err := proofregistry.DeployProofRegistry(reg.auth, sim.Client(), reg.auth.From)
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond) // o minerador do helper inclui o deploy
+	if _, err := bind.WaitDeployed(ctx, sim.Client(), deploy); err != nil { // o minerador do helper inclui o deploy
+		t.Fatal(err)
+	}
 	novo, err := NewEthRegistry(sim.Client(), novoAddr, reg.auth, reg.address)
 	if err != nil {
 		t.Fatal(err)
@@ -186,11 +188,13 @@ func TestEthRegistryContratoLegadoContinuaVerificavel(t *testing.T) {
 	}
 
 	// Troca de contrato (decisão redes-ethereum-por-ambiente): o novo grava, o antigo fica só para leitura.
-	newAddr, _, _, err := proofregistry.DeployProofRegistry(old.auth, sim.Client(), old.auth.From)
+	newAddr, deploy, _, err := proofregistry.DeployProofRegistry(old.auth, sim.Client(), old.auth.From)
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond) // o minerador do helper inclui o deploy
+	if _, err := bind.WaitDeployed(ctx, sim.Client(), deploy); err != nil { // o minerador do helper inclui o deploy
+		t.Fatal(err)
+	}
 	reg, err := NewEthRegistry(sim.Client(), newAddr, old.auth, old.address)
 	if err != nil {
 		t.Fatal(err)
