@@ -69,7 +69,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 
 ## Fluxo de branches
 
-- **`hml`:** branch padrão e de trabalho. No local e na nuvem, commit e push vão direto nela, sem branch de trabalho nem PR. Cada push publica em hml pelo Coolify e roda o CI depois (decisão ci-por-parte), então rode os testes relevantes antes do push.
+- **`hml`:** branch de trabalho (a padrão no GitHub é a `main`: num clone novo, rode `git switch hml`). No local e na nuvem, commit e push vão direto nela, sem branch de trabalho nem PR. Cada push publica em hml pelo Coolify e roda o CI depois (decisão ci-por-parte), então rode os testes relevantes antes do push.
 - **Nuvem:** só para tarefa pontual, uma sessão por vez. A sessão começa numa branch criada pelo ambiente; o preparo troca para a `hml` quando ela está sem trabalho (`docs/harness.md`). Se não trocou, troque antes de editar (`git fetch origin hml && git switch hml`). Antes do push, traga a `hml` remota (`git pull --rebase`).
 - **`main`:** produção; só recebe a `hml` validada, por PR `hml` → `main` com o `CI ok` verde, quando o responsável pedir.
 - Merge na `main`, force push, mudar a branch padrão ou criar e apagar branches remotas: só com pedido explícito. O `pre-push` local recusa push direto na `main`, force push na `hml` e remoção das duas; o ruleset recomendado do GitHub está em `docs/harness.md`.
