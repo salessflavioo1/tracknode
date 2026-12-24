@@ -79,6 +79,9 @@ class ProductRepository(
         )
     }
 
+    /** Só o cadastro. Ele nunca muda (entra na prova), então a cópia do aparelho basta e funciona sem rede. */
+    suspend fun product(id: String): ApiResult<Product> = products.find(id)?.let { ApiResult.Ok(it.toDomain()) } ?: api.getProduct(id)
+
     suspend fun lookupSku(sku: String): ApiResult<Product> = api.lookupSku(sku)
 
     suspend fun create(name: String, sku: String, origin: String, lot: String, description: String): ApiResult<Product> =

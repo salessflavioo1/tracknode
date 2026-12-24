@@ -41,6 +41,7 @@ import com.tracknode.app.ui.login.LoginScreen
 import com.tracknode.app.ui.products.NewEventScreen
 import com.tracknode.app.ui.products.NewProductScreen
 import com.tracknode.app.ui.products.ProductDetailScreen
+import com.tracknode.app.ui.products.ProductQrScreen
 import com.tracknode.app.ui.products.ProductsScreen
 import com.tracknode.app.ui.profile.ProfileScreen
 import com.tracknode.app.ui.profile.UsersScreen
@@ -159,7 +160,10 @@ private fun NavGraphBuilder.productFlow(prefix: String, nav: NavHostController, 
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
     composable("$prefix/product/{id}", idArg) { entry ->
         val id = entry.arguments?.getString("id").orEmpty()
-        ProductDetailScreen(id, onBack = { nav.popBackStack() }, onNewEvent = { nav.navigate("$prefix/event/$id") })
+        ProductDetailScreen(id, onBack = { nav.popBackStack() }, onNewEvent = { nav.navigate("$prefix/event/$id") }, onQr = { nav.navigate("$prefix/qr/$id") })
+    }
+    composable("$prefix/qr/{id}", idArg) { entry ->
+        ProductQrScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
     }
     composable("$prefix/event/{id}", idArg) { entry ->
         val id = entry.arguments?.getString("id").orEmpty()

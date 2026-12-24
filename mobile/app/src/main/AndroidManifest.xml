@@ -32,5 +32,15 @@
                 <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/v/" />
             </intent-filter>
         </activity>
+        <!-- Só a pasta de etiquetas do cache sai do app, e só para quem o usuário escolher ao compartilhar. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.etiquetas"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/etiquetas_paths" />
+        </provider>
     </application>
 </manifest>

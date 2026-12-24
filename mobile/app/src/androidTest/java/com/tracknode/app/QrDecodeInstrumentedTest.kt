@@ -6,8 +6,11 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
+import com.tracknode.app.core.productLabelBitmap
+import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.ScannedCode
 import com.tracknode.app.domain.parseScannedCode
+import com.tracknode.app.domain.productPublicUrl
 import com.tracknode.app.ui.scan.newBarcodeScanner
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,6 +46,15 @@ class QrDecodeInstrumentedTest {
         val raw = read(render(url, BarcodeFormat.QR_CODE)).single()
 
         assertEquals(url, raw)
+        assertEquals(ScannedCode.ProductId(id), parseScannedCode(raw))
+    }
+
+    @Test
+    fun etiquetaGeradaPeloAppELida() {
+        val product = Product(id, "Café Especial 250 g com um nome comprido que ocupa mais de uma linha", "CAF-250-001", null, "L-2026-12", null, "CREATED")
+
+        val raw = read(productLabelBitmap(product, productPublicUrl("hml.tracknode.example", id))).single()
+
         assertEquals(ScannedCode.ProductId(id), parseScannedCode(raw))
     }
 

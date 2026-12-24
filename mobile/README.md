@@ -14,6 +14,8 @@ Kotlin · Jetpack Compose (Material 3) · Room · WorkManager · CameraX + ML Ki
 ```
 A URL da API de debug vem de `gradle.properties` (`tracknode.apiBaseUrl.debug`); o domínio do App Link do QR, de `-PappLinkHost=...`. O build release não tem padrão: exige `-Ptracknode.apiBaseUrl.release=https://...` e `-PappLinkHost=...`, senão para no `preReleaseBuild`. Nada de segredo vai no repositório.
 
+**APK de um ambiente:** `make mobile-release` (na raiz) lê `TRACKNODE_API_URL` (com `/` no fim), `TRACKNODE_QR_HOST` (só o domínio), `TRACKNODE_KEYSTORE`, `TRACKNODE_KEY_ALIAS` e `TRACKNODE_KEYSTORE_PASSWORD` do ambiente e gera `app/build/outputs/apk/release/app-release.apk` assinado. Sem `TRACKNODE_KEYSTORE`, o Gradle gera o release sem assinatura. Guarde a chave e a senha fora do repositório e com cópia: sem ela não se atualiza um app já instalado. A impressão digital para `ANDROID_CERT_SHA256` sai de `keytool -list -v -keystore <arquivo>`.
+
 Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale com `./gradlew :app:installDebug -Ptracknode.apiBaseUrl.debug=http://localhost:8080/`. Use `localhost`: HTTP puro com `127.0.0.1` é bloqueado pela configuração de rede do app.
 
 ## Como funciona
@@ -21,6 +23,7 @@ Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale c
 - **Offline:** leituras vêm do Room. Evento criado sem rede entra na fila com o `clientEventId` gerado no aparelho e o WorkManager envia quando houver conexão; reenviar nunca duplica. Recusa do servidor (403, 422...) fica visível como "não enviado".
 - **Selo:** o texto diz o resultado (Íntegro, Prova pendente, Adulterado); a cor só reforça.
 - **QR:** `https://<host>/v/<uuid>` abre o produto (App Link); EAN-13 e SKU viram busca por SKU.
+- **Etiqueta:** o detalhe do produto abre a tela "QR code" (todos os perfis, também sem rede se o produto já foi baixado), que gera `https://<appLinkHost>/v/<uuid>` e compartilha ou imprime a etiqueta. O domínio é o do build: não imprima etiquetas definitivas com um APK de teste.
 
 ## Testes instrumentais
 Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. 18 testes.

@@ -68,6 +68,19 @@ class RepositoriesTest {
     private fun newEvent(location: String = " CD São Luís ", description: String = "") =
         NewEvent("p1", "STORED", location, description, latitude = -2.5307, longitude = -44.3068, accuracyMeters = 12.6)
 
+    @Test
+    fun `cadastro ja baixado abre sem ir ao servidor, e o que falta vem dele`() = runBlocking {
+        server.enqueue(ok("[${productJson("p1")}]"))
+        productRepo().list(null)
+        assertEquals("Produto p1", (productRepo().product("p1") as ApiResult.Ok).value.name)
+        assertEquals("só a lista foi ao servidor", 1, server.requestCount)
+
+        server.enqueue(ok(productJson("p2")))
+        assertEquals("Produto p2", (productRepo().product("p2") as ApiResult.Ok).value.name)
+        server.enqueue(status(404))
+        assertTrue(productRepo().product("p3") is ApiResult.Failure)
+    }
+
     // ---------------- registrar evento ----------------
 
     @Test
