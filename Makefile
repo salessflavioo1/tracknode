@@ -32,8 +32,9 @@ bindings: forge-std
 export TEST_DB_TODOS
 PERFIL_DB = $(if $(filter 1,$(TEST_DB_TODOS)),--profile todos,)
 
+# Exige "make db-up": sem o banco, falha em vez de pular os testes de integração (TEST_DB_OBRIGATORIO).
 backend-test:
-	cd backend && go vet ./... && go test -race -count=1 ./...
+	cd backend && go vet ./... && TEST_DB_OBRIGATORIO=1 go test -race -count=1 ./...
 
 # Bancos descartáveis para os testes de integração dos repositories
 db-up:
@@ -50,12 +51,16 @@ sqlc:
 frontend-test:
 	cd frontend && pnpm typecheck && pnpm test && pnpm build
 
+# SDK do Android: o ANDROID_HOME do ambiente ou, sem ele (shell sem o mise ativado), o do mise.toml.
+SDK_ANDROID = $(or $(ANDROID_HOME),$(shell mise where android-sdk 2>/dev/null))
+GRADLEW = $(if $(SDK_ANDROID),ANDROID_HOME="$(SDK_ANDROID)") ./gradlew
+
 # Testes de JVM do app Android (não exigem aparelho nem emulador).
 mobile-test:
-	cd mobile && ./gradlew :app:testDebugUnitTest
+	cd mobile && $(GRADLEW) :app:testDebugUnitTest
 
 mobile-build:
-	cd mobile && ./gradlew :app:assembleDebug
+	cd mobile && $(GRADLEW) :app:assembleDebug
 
 # Tudo o que roda sem aparelho. Exige "make db-up" para os repositories (PostgreSQL; com
 # TEST_DB_TODOS=1, os quatro bancos).

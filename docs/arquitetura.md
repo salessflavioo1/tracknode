@@ -55,7 +55,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 ### `db`
 - `Open` por dialeto (`postgres` | `mysql`/`mariadb` com UTC, `parseTime`, `ClientFoundRows`); `Manager.WithinTx` guarda a transação no context (aninhada reaproveita) e abre sempre em READ COMMITTED, igual ao padrão do PostgreSQL (no MySQL/MariaDB, REPEATABLE READ dava foto antiga depois de esperar trava; decisão prova-v2-encadeada); `Migrate` embutido; `Rebind`; `IsUniqueViolation`/`IsForeignKeyViolation`. decisão persistencia-database-sql-sqlc.
 - O sqlc gera `dbgen/pg` e `dbgen/mysql`. **Edite só o `repository_pg.go`**: o `_mysql.go` é derivado por `backend/scripts/derive-mysql-repos.sh`, e MySQL/MariaDB usam colação binária (decisão repositories-mysql-derivados).
-- Testes de repository rodam via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`): por padrão só no postgres 18; com `TEST_DB_TODOS=1`, também nos outros três bancos (`AGENTS.md`, decisão testes-so-postgresql). `TEST_DB_IMAGE_PREFIX` troca o registro das imagens (`docs/regras-operacionais.md`, seção 2).
+- Testes de repository rodam via `dbtest.Each` (`docker-compose.test.yml`, `make db-up`): por padrão só no postgres 18; com `TEST_DB_TODOS=1`, também nos outros três bancos (`AGENTS.md`, decisão testes-so-postgresql). Sem o banco no ar, `make backend-test` (`TEST_DB_OBRIGATORIO=1`) e o CI falham; o `go test` direto pula esses testes. `TEST_DB_IMAGE_PREFIX` troca o registro das imagens (`docs/regras-operacionais.md`, seção 2).
 
 ### `httpserver` e `httpx`
 - `httpserver.New` (timeouts 5s/15s/30s/60s, `MaxHeaderBytes` 64 KiB, sobrescrevíveis por `Options`), `Recovery`, `SecurityHeaders` (CSP, `HSTSMaxAge`; `HSTS_MAX_AGE=0` desliga) e `LimitBodyMiddleware`.
