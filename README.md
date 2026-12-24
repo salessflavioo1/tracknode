@@ -38,7 +38,7 @@ O app Android aponta para `http://10.0.2.2:8080/` no emulador. Como compilar e i
 
 ```sh
 make db-up          # PostgreSQL de testes; TEST_DB_TODOS=1 inclui MySQL 8.0, 8.4 e MariaDB 11.8
-make backend-test   # go vet + testes (unitários e integração)
+make backend-test   # go vet + testes (unitários e integração); falha sem o "make db-up"
 make frontend-test  # typecheck, vitest e build
 make contracts-test # forge test
 make mobile-test    # testes JVM do app

@@ -1,8 +1,9 @@
 // Package dbtest cria um banco isolado por teste em cada SGBD alvo. Por padrão o alvo é só o
 // PostgreSQL, o banco da hml e da produção (decisão testes-so-postgresql); TEST_DB_TODOS=1 inclui MySQL 8.0, MySQL 8.4
 // e MariaDB 11.8. Os endereços vêm de variáveis de ambiente (padrões = docker-compose.test.yml,
-// "make db-up"); um alvo inalcançável é pulado com t.Skip, nunca simulado. No CI (CI=true), o
-// alvo inalcançável falha o teste: um banco que não subiu não pode passar como verde.
+// "make db-up"); um alvo inalcançável é pulado com t.Skip, nunca simulado. No CI (CI=true) e no
+// "make backend-test" (TEST_DB_OBRIGATORIO=1), o alvo inalcançável falha o teste: um banco que não
+// subiu não pode passar como verde.
 package dbtest
 
 import (
@@ -72,7 +73,7 @@ func open(t *testing.T, tg Target) Env {
 
 	admin, err := pdb.Open(ctx, tg.Dialect, tg.DSN)
 	if err != nil {
-		semBanco(t, os.Getenv("CI") == "true", tg.Name, err)
+		semBanco(t, bancoObrigatorio(), tg.Name, err)
 	}
 	name := "t_" + randHex(6)
 	if _, err := admin.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
@@ -94,11 +95,16 @@ func open(t *testing.T, tg Target) Env {
 	return Env{Dialect: tg.Dialect, DB: conn, M: pdb.NewManager(conn)}
 }
 
-// semBanco trata um alvo inalcançável: pula o teste na máquina local e o falha no CI.
-func semBanco(t testing.TB, ci bool, alvo string, err error) {
+// bancoObrigatorio diz se um alvo inalcançável falha o teste (CI e "make backend-test") em vez de pulá-lo.
+func bancoObrigatorio() bool {
+	return os.Getenv("CI") == "true" || os.Getenv("TEST_DB_OBRIGATORIO") == "1"
+}
+
+// semBanco trata um alvo inalcançável: falha o teste se o banco é obrigatório e o pula se não é.
+func semBanco(t testing.TB, obrigatorio bool, alvo string, err error) {
 	t.Helper()
-	if ci {
-		t.Fatalf("%s indisponível no CI (o banco de teste não subiu?): %v", alvo, err)
+	if obrigatorio {
+		t.Fatalf("%s indisponível (o banco de teste não subiu? rode 'make db-up'): %v", alvo, err)
 		return
 	}
 	t.Skipf("%s indisponível (rode 'make db-up'): %v", alvo, err)

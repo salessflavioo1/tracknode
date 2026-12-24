@@ -6,10 +6,16 @@ import { defineConfig, loadEnv } from 'vite'
 // VITE_API_PROXY troca o destino (ex.: back-end em outra porta).
 export default defineConfig(({ mode }) => {
   const apiTarget = loadEnv(mode, '.', '')['VITE_API_PROXY'] ?? 'http://127.0.0.1:8080'
+  // Os mesmos caminhos que o nginx.conf.template encaminha: API, health e App Link do Android.
+  const proxy = {
+    '/api': { target: apiTarget, changeOrigin: false },
+    '/healthz': { target: apiTarget, changeOrigin: false },
+    '/.well-known/assetlinks.json': { target: apiTarget, changeOrigin: false },
+  }
   return {
     plugins: [react()],
-    server: { port: 5173, proxy: { '/api': { target: apiTarget, changeOrigin: false } } },
-    preview: { port: 4173, proxy: { '/api': { target: apiTarget, changeOrigin: false } } },
+    server: { port: 5173, proxy },
+    preview: { port: 4173, proxy },
     build: { sourcemap: false, target: 'es2022' },
     test: {
       environment: 'jsdom',
