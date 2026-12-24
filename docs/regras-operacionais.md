@@ -8,6 +8,7 @@ O que vale na operação e não está no `AGENTS.md` (regras), no `docs/runbook.
 - Nunca copiar URL, IP ou token do Coolify para arquivos versionados, documentação, mensagem de commit ou descrição de PR; no MCP local, URL e token vêm de `${COOLIFY_MCP_URL}` e `${COOLIFY_TOKEN}`. Uso do MCP e das APIs de infraestrutura: `AGENTS.md` ("Segurança e segredos").
 - Histórico: o commit `23465ad` (2026-12-09) versionou o IP do servidor no `.mcp.json`. O token nunca esteve no histórico e foi revogado por precaução; o IP continua no histórico do Git. Por isso o `.gitleaks.toml` tem regra para IPv4 público e para o token do Coolify, e o `.gitleaksignore` lista só achados revisados.
 - Cadeia de proxies em produção: Traefik do Coolify → nginx (web) → api. O nginx repassa `X-Forwarded-For` com `$proxy_add_x_forwarded_for` e `TRUSTED_PROXIES` deve cobrir as redes internas; senão todo cliente cai no mesmo balde do limite de taxa.
+- **Nome interno da API:** hml e prod ficam na mesma rede do Docker, onde o nome de serviço `api` resolve para as duas APIs. Em 2026-12-24 cada site mandava metade dos pedidos para a API do outro ambiente (sintoma: "Sessão expirada" logo depois do login). Por isso o nginx chama a API pelo `hostname` com `COOLIFY_RESOURCE_UUID` (`docker-compose.coolify.yml`), nunca por `api`. Como conferir: runbook, seção 6.
 - Backups: diários às 03:00, sem destino externo ainda (runbook, seção 3).
 
 ## 2. Migrations e `AUTO_MIGRATE`
