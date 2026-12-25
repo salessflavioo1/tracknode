@@ -2,6 +2,7 @@ package com.tracknode.app
 
 import android.content.Context
 import androidx.room.Room
+import com.tracknode.app.core.ProductLabels
 import com.tracknode.app.data.api.AuthApi
 import com.tracknode.app.data.api.HttpExecutor
 import com.tracknode.app.data.api.TrackNodeApi
@@ -57,7 +58,7 @@ class AppContainer(context: Context) : AppDeps {
     private val localData: LocalDataGuard = LocalDataGuard(
         SharedPrefsLocalDataOwnerStore(appContext),
         queuedEvents = { database.outbox().all().size },
-    ) { products.wipeLocalData() }
+    ) { wipeLocalData() }
 
     override val sessionStore: SessionStore = KeystoreSessionStore(appContext)
     override val sessions: SessionManager = SessionManager(
@@ -74,12 +75,19 @@ class AppContainer(context: Context) : AppDeps {
     val outboxProcessor = OutboxProcessor(api, database.outbox())
     override val outboxDao: OutboxDao = database.outbox()
 
+    val labels = ProductLabels(appContext)
+
     /** Produto aberto por um QR (App Link) antes do login: abre depois que entrar. */
     val pendingDeepLink = MutableStateFlow<String?>(null)
 
     override suspend fun logout() {
         sessions.logout()
-        products.wipeLocalData()
+        wipeLocalData()
         localData.release()
+    }
+
+    private suspend fun wipeLocalData() {
+        products.wipeLocalData()
+        labels.clear()
     }
 }

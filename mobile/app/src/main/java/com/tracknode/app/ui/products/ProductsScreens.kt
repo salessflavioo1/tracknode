@@ -6,6 +6,7 @@ import com.tracknode.app.ui.common.OfflineBlock
 import com.tracknode.app.ui.common.AppIcons
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,7 @@ import com.tracknode.app.domain.PRODUCT_STATUS_LABEL
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.Seal
 import com.tracknode.app.domain.labelOf
+import com.tracknode.app.domain.skuAndLot
 import com.tracknode.app.ui.DetailState
 import com.tracknode.app.ui.ListState
 import com.tracknode.app.ui.NewProductViewModel
@@ -147,7 +149,7 @@ fun NewProductScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
 }
 
 @Composable
-fun ProductDetailScreen(productId: String, onBack: () -> Unit, onNewEvent: () -> Unit) {
+fun ProductDetailScreen(productId: String, onBack: () -> Unit, onNewEvent: () -> Unit, onQr: () -> Unit) {
     val vm = containerViewModel { ProductDetailViewModel(it, productId) }
     val state by vm.state.collectAsStateWithLifecycle()
     val verify by vm.verify.collectAsStateWithLifecycle()
@@ -167,7 +169,11 @@ fun ProductDetailScreen(productId: String, onBack: () -> Unit, onNewEvent: () ->
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Produto", onBack)
+        ScreenHeader("Produto", onBack) {
+            if (state is DetailState.Loaded) {
+                IconButton(onClick = onQr) { Icon(AppIcons.Qr, contentDescription = "QR code do produto", tint = MaterialTheme.colorScheme.primary) }
+            }
+        }
         when (val s = state) {
             DetailState.Loading -> LoadingBox()
             is DetailState.Failed -> ErrorWithRetry(s.message, vm::load)
@@ -188,7 +194,7 @@ private fun DetailContent(d: ProductDetail, verify: VerifyState, canWrite: Boole
             // Com fonte grande, o SKU desce inteiro para a linha de baixo em vez de quebrar ao meio.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 StatusChip(PRODUCT_STATUS_LABEL.labelOf(d.product.currentStatus))
-                Text(listOfNotNull(d.product.sku, d.product.lotCode?.let { "Lote $it" }).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                Text(d.product.skuAndLot(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             }
             d.product.origin?.let { Text("Origem: $it", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
             d.product.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }

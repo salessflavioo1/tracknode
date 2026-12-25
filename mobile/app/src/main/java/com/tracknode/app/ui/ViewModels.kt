@@ -19,6 +19,7 @@ import com.tracknode.app.data.repo.RegisterResult
 import com.tracknode.app.data.session.StoredSession
 import com.tracknode.app.domain.NewEvent
 import com.tracknode.app.domain.Product
+import com.tracknode.app.domain.productPublicUrl
 import com.tracknode.app.domain.Role
 import com.tracknode.app.domain.ScannedCode
 import com.tracknode.app.domain.User
@@ -354,6 +355,33 @@ data class NewEventState(
     val saving: Boolean = false, val error: String? = null,
 ) {
     val canSubmit: Boolean get() = status != null && !saving
+}
+
+// ---------------- QR code do produto ----------------
+
+sealed interface QrState {
+    data object Loading : QrState
+    data class Ready(val product: Product, val url: String) : QrState
+    data class Failed(val message: String) : QrState
+}
+
+class ProductQrViewModel(private val c: AppDeps, private val productId: String, private val host: String) : ViewModel() {
+    private val _state = MutableStateFlow<QrState>(QrState.Loading)
+    val state: StateFlow<QrState> = _state
+
+    init {
+        load()
+    }
+
+    fun load() {
+        _state.value = QrState.Loading
+        viewModelScope.launch {
+            _state.value = when (val res = c.products.product(productId)) {
+                is ApiResult.Ok -> QrState.Ready(res.value, productPublicUrl(host, res.value.id))
+                is ApiResult.Failure -> QrState.Failed(res.error.toMessage())
+            }
+        }
+    }
 }
 
 sealed interface EventDone {

@@ -42,6 +42,8 @@ OWNER_ADDRESS=<endereço da carteira do ambiente> \
   forge script script/Deploy.s.sol --rpc-url "$ETH_RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast
 ```
 
+Se a transação falhar com `status 0` e `gasUsed` igual ao limite, faltou gas: o `forge` 1.5.1 calcula pelas regras locais e subestimou a Sepolia em 2026-12-24 (300 mil contra 1,48 milhão). Repita com o limite calculado pela rede: `cast estimate --create` para saber o valor e `cast send --gas-limit <valor com folga> --create <bytecode + argumentos>` para publicar.
+
 `ETH_RPC_URL` e `DEPLOYER_KEY` ficam só no seu shell, nunca em arquivo versionado. Anote o endereço impresso (`ProofRegistry: 0x...`).
 
 ### Configurar a app
@@ -94,6 +96,8 @@ Depois da troca, restaurar um backup do banco que perdeu os últimos eventos de 
 3. Crie um produto e um evento; o evento volta com `onChainTxHash: null`.
 4. Em até alguns intervalos de reenvio, `onChainTxHash` passa a ter valor e a página pública `/v/{id}` mostra **Íntegro**.
 5. `GET /.well-known/assetlinks.json` responde 200 quando `ANDROID_CERT_SHA256` está definido.
+
+6. Os ambientes não se misturam: com os dois no ar, repita 20 vezes uma rota pública cuja resposta difere entre eles (por exemplo `/.well-known/assetlinks.json`, com `ANDROID_CERT_SHA256` diferente em cada um). As 20 respostas de um domínio têm de ser iguais.
 
 Automatizado (só leitura): `E2E_BASE_URL=https://<dominio> E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... pnpm e2e smoke` na pasta `frontend/`. Contra um `E2E_BASE_URL`, o teste que cria produto e evento se pula, a menos que `E2E_ALLOW_WRITES=1`; use isso só em hml, nunca em prod.
 

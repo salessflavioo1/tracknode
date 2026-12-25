@@ -1,4 +1,4 @@
-.PHONY: dev api forge-std contracts-test bindings backend-test db-up db-down sqlc frontend-test mobile-test mobile-build test
+.PHONY: dev api forge-std contracts-test bindings backend-test db-up db-down sqlc frontend-test mobile-test mobile-build mobile-release test
 
 # Ambiente local completo: PostgreSQL descartável (o mesmo dos testes, dados em memória: somem no
 # "make db-down"), API em :8080 com backend/.env e a página pública em http://localhost:5173.
@@ -61,6 +61,11 @@ mobile-test:
 
 mobile-build:
 	cd mobile && $(GRADLEW) :app:assembleDebug
+
+# APK de release do ambiente descrito em TRACKNODE_* (URL, domínio do QR e assinatura; mobile/README.md).
+mobile-release:
+	@test -n "$$TRACKNODE_API_URL" -a -n "$$TRACKNODE_QR_HOST" -a -n "$$TRACKNODE_KEYSTORE" || { echo "Defina TRACKNODE_API_URL, TRACKNODE_QR_HOST e TRACKNODE_KEYSTORE* (mobile/README.md)"; exit 1; }
+	cd mobile && $(GRADLEW) :app:assembleRelease -Ptracknode.apiBaseUrl.release="$$TRACKNODE_API_URL" -PappLinkHost="$$TRACKNODE_QR_HOST"
 
 # Tudo o que roda sem aparelho. Exige "make db-up" para os repositories (PostgreSQL; com
 # TEST_DB_TODOS=1, os quatro bancos).

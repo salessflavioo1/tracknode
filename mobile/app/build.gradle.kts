@@ -19,7 +19,20 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Domínio dos QR codes impressos (App Link). Troque por ambiente com -PappLinkHost=...
-        manifestPlaceholders["appLinkHost"] = providers.gradleProperty("appLinkHost").getOrElse("hml.tracknode.example")
+        val qrHost = providers.gradleProperty("appLinkHost").getOrElse("hml.tracknode.example")
+        manifestPlaceholders["appLinkHost"] = qrHost
+        buildConfigField("String", "QR_HOST", "\"$qrHost\"") // o mesmo domínio vai nos QR codes gerados pelo app
+    }
+
+    // Assinatura do release: chave e senhas ficam fora do repositório, só no ambiente. Sem elas, o APK sai sem assinatura.
+    val releaseKeystore = providers.environmentVariable("TRACKNODE_KEYSTORE").orNull
+    if (!releaseKeystore.isNullOrBlank()) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = providers.environmentVariable("TRACKNODE_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("TRACKNODE_KEY_ALIAS").get()
+            keyPassword = storePassword
+        }
     }
 
     buildTypes {
@@ -27,6 +40,7 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("tracknode.apiBaseUrl.debug").get()}\"")
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -89,6 +103,8 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
+    implementation(libs.zxing.core) // gera o QR da etiqueta (a leitura é do ML Kit)
+    implementation(libs.androidx.print)
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
@@ -102,6 +118,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core.ktx)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.work.testing)
-    androidTestImplementation(libs.zxing.core) // só gera os QR/EAN que o ML Kit vai ler no teste
     androidTestImplementation(libs.kotlinx.coroutines.android)
 }

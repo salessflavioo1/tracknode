@@ -5,6 +5,9 @@ services:
     build:
       context: ./backend
     restart: unless-stopped
+    # Nome único por ambiente: hml e prod dividem uma rede do Docker no mesmo servidor, e lá "api" resolve para as
+    # DUAS APIs (metade dos pedidos de um ambiente caía no outro). COOLIFY_RESOURCE_UUID é definida pelo Coolify.
+    hostname: api-${COOLIFY_RESOURCE_UUID:-local}
     environment:
       HTTP_ADDR: ":8080"
       DB_DRIVER: postgres
@@ -34,4 +37,4 @@ services:
     depends_on:
       - api
     environment:
-      API_UPSTREAM: api:8080
+      API_UPSTREAM: api-${COOLIFY_RESOURCE_UUID:-local}:8080 # nunca só "api" (ver acima)

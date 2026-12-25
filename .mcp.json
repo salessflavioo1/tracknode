@@ -8,7 +8,7 @@
     "open-pencil": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@open-pencil/mcp@latest"]
+      "args": ["-y", "@open-pencil/mcp@0.19.0"]
     },
     "knowledge-graph": {
       "type": "stdio",
