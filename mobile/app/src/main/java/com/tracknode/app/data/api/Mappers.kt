@@ -31,5 +31,5 @@ fun VerificationDto.toDomain() = VerificationReport(
 )
 
 fun BlockchainStatusDto.toDomain() = BlockchainStatus(
-    enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures,
+    enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures, chainId,
 )

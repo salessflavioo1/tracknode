@@ -34,6 +34,7 @@ object AppIcons {
 
     val Qr = stroke("Qr", "M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h2v2h-2z", "M20 14v2", "M14 20h2", "M20 20h-1")
     val Share = stroke("Share", "M12 15V4", "m8 8 4-4 4 4", "M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5")
+    val ArrowUpRight = stroke("ArrowUpRight", "M7 17 17 7", "M8 7h9v9")
     val Print = stroke("Print", "M7 9V4h10v5", "M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2", "M7 14h10v6H7z")
 
     val Clock = stroke("Clock", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7.5V12l3 2")

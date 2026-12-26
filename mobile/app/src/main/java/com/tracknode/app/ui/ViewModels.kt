@@ -31,6 +31,7 @@ import com.tracknode.app.domain.pendingQueueKey
 import com.tracknode.app.domain.verificationCoversTimeline
 import com.tracknode.app.domain.proofRefreshDelayMs
 import com.tracknode.app.domain.timelineFingerprint
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -239,18 +240,25 @@ class ProductDetailViewModel(
     private val loadVerification: suspend () -> ApiResult<VerificationReport>,
     queue: Flow<List<OutboxEntity>>,
     session: Flow<StoredSession?>,
+    private val loadChainId: suspend () -> Long? = { null },
 ) : ViewModel() {
     constructor(c: AppDeps, productId: String) : this(
         loadDetail = { c.products.detail(productId) },
         loadVerification = { c.api.verification(productId) },
         queue = c.outboxDao.observeByProduct(productId),
         session = c.sessionStore.session,
+        loadChainId = { (c.api.blockchainStatus() as? ApiResult.Ok)?.value?.chainId },
     )
 
     private val _state = MutableStateFlow<DetailState>(DetailState.Loading)
     val state: StateFlow<DetailState> = _state
     private val _verify = MutableStateFlow<VerifyState>(VerifyState.Idle)
     val verify: StateFlow<VerifyState> = _verify
+
+    /** Rede das provas, para o link do Etherscan. Vem à parte: a tela não espera por ela, só fica sem o link até chegar. */
+    private val _chainId = MutableStateFlow<Long?>(null)
+    val chainId: StateFlow<Long?> = _chainId
+    private var chainIdJob: Job? = null
 
     val canWrite: StateFlow<Boolean> = session.map { it?.user?.role?.canWrite == true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -301,6 +309,9 @@ class ProductDetailViewModel(
                 is ApiResult.Ok -> DetailState.Loaded(res.value)
                 is ApiResult.Failure -> DetailState.Failed(res.error.toMessage())
             }
+            // Só pergunta a rede enquanto não a sabe e há transação para ligar, um pedido por vez.
+            val hasTx = (res as? ApiResult.Ok)?.value?.let { d -> !d.fromCache && d.events.any { it.onChainTxHash != null } } == true
+            if (_chainId.value == null && hasTx && chainIdJob?.isActive != true) chainIdJob = launch { _chainId.value = loadChainId() }
         }
     }
 

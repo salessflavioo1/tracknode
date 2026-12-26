@@ -278,7 +278,7 @@ class ApiAndSessionTest {
 
     @Test
     fun `status da blockchain e mapeado, com bloco nulo quando a rede nao responde`() = runBlocking {
-        server.enqueue(json(200, """{"enabled":true,"reachable":true,"contractVerified":true,"currentBlock":7812450,"totalProofs":12,"registeredProofs":10,"pendingProofs":2,"registrationFailures":1}"""))
+        server.enqueue(json(200, """{"enabled":true,"reachable":true,"contractVerified":true,"currentBlock":7812450,"totalProofs":12,"registeredProofs":10,"pendingProofs":2,"registrationFailures":1,"chainId":11155111}"""))
         server.enqueue(json(200, """{"enabled":true,"reachable":false,"contractVerified":false,"currentBlock":null,"totalProofs":3,"registeredProofs":0,"pendingProofs":3,"registrationFailures":5}"""))
         val f = fixture()
 
@@ -288,6 +288,7 @@ class ApiAndSessionTest {
 
         val down = (f.api.blockchainStatus() as ApiResult.Ok).value
         assertEquals(null, down.currentBlock)
+        assertEquals("servidor que não informa a rede", listOf(11_155_111L, null), listOf(up.chainId, down.chainId))
         assertFalse(down.reachable)
         assertEquals("/api/v1/blockchain/status", server.takeRequest().url.encodedPath)
         assertEquals("Bearer acc-1", server.takeRequest().headers["Authorization"])

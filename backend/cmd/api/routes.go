@@ -62,7 +62,7 @@ func (a *app) routes(opts routeOpts) http.Handler {
 
 	product.NewHandler(a.products).Register(mux, read, write)
 	event.NewHandler(a.events).Register(mux, read, write)
-	proof.NewHandler(a.proofs).Register(mux, read)
+	proof.NewHandler(a.proofs, opts.ChainID).Register(mux, read)
 	verification.NewHandler(a.verify, opts.ChainID).Register(mux, publicGuard)
 
 	// Recuperação de pânico e cabeçalhos de segurança são aplicados por fora, em main.go (httpserver).

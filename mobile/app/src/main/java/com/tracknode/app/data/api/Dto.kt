@@ -107,4 +107,5 @@ data class BlockchainStatusDto(
     val registeredProofs: Long = 0,
     val pendingProofs: Long = 0,
     val registrationFailures: Long = 0,
+    val chainId: Long? = null,
 )
