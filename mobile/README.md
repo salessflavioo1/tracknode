@@ -56,5 +56,6 @@ Lições que viraram regra:
 - **Keystore não aceita IV escolhido por quem chama** (`Caller-provided IV not permitted`): deixe o provedor gerar (`AesGcmBox`).
 - **Ler o corpo da resposta é leitura de rede bloqueante**: `HttpExecutor` roda em `Dispatchers.IO`, senão respostas em pedaços dão `NetworkOnMainThreadException` na thread principal.
 - **`PreviewView` do CameraX em modo padrão (SurfaceView) vaza por cima de telas roláveis**: use `COMPATIBLE`.
+- **O release passa pelo R8, os testes não:** o ML Kit perdeu um construtor criado por reflexão e o app fechava ao abrir a aba Escanear, só no APK distribuído. A regra está em `proguard-rules.pro` e o build de release confere os construtores. Antes de distribuir um APK, instale o próprio release e abra as quatro abas.
 - Não instalamos o emulador no CI: ele fica para a máquina de quem mexe nesses pontos.
 - O card "Blockchain" da tela Início mostra "Tentativas com falha", não provas: cada rodada do reenvio com a rede fora conta uma.
