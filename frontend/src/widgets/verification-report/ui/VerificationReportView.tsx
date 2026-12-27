@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { eventsCountLabel, ProductSummary, SealBanner, TimelineEvent, type VerificationReport } from '../../../entities/verification'
+import { eventsCountLabel, ProductFacts, ProductPhoto, ProductTitle, SealBanner, TimelineEvent, type VerificationReport } from '../../../entities/verification'
 import { RecheckButton } from '../../../features/recheck-verification'
 import { pluralize } from '../../../shared/lib/format'
 import { eventWindow } from '../model/visibleEvents'
@@ -13,26 +13,27 @@ export function VerificationReportView({ report, refreshing, onRecheck }: Props)
 
   return (
     <div className="report">
-      <div className="report__lead">
-        <ProductSummary product={report.product} />
-        <SealBanner seal={report.seal} checkedAt={report.checkedAt} />
+      <ProductPhoto product={report.product} />
+      <SealBanner seal={report.seal} checkedAt={report.checkedAt} />
+      <div className="report__story">
+        <ProductTitle product={report.product} />
+        <ProductFacts product={report.product} />
+        <section className="report__timeline" aria-labelledby="timeline-title">
+          <div className="report__timeline-head">
+            <h2 id="timeline-title">Linha do tempo</h2>
+            <span>{eventsCountLabel(report.events)}</span>
+          </div>
+          {report.events.length === 0 ? (
+            <p className="report__empty">Nenhum evento registrado.</p>
+          ) : (
+            <ol className="report__events">
+              {visible.map((event, i) => (
+                <TimelineEvent key={event.id} event={event} chainId={report.chainId} isLast={i === visible.length - 1 && !canExpand} />
+              ))}
+            </ol>
+          )}
+        </section>
       </div>
-
-      <section className="report__timeline" aria-labelledby="timeline-title">
-        <div className="report__timeline-head">
-          <h2 id="timeline-title">Linha do tempo</h2>
-          <span>{eventsCountLabel(report.events)}</span>
-        </div>
-        {report.events.length === 0 ? (
-          <p className="report__empty">Nenhum evento registrado.</p>
-        ) : (
-          <ol className="report__events">
-            {visible.map((event, i) => (
-              <TimelineEvent key={event.id} event={event} chainId={report.chainId} isLast={i === visible.length - 1 && !canExpand} />
-            ))}
-          </ol>
-        )}
-      </section>
 
       <div className="report__actions">
         {canExpand && (

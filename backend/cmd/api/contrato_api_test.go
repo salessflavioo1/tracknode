@@ -288,6 +288,9 @@ func TestContratoAcessoPorPerfil(t *testing.T) {
 			{write, "POST", "/api/v1/models", map[string]any{}},
 			{write, "PATCH", "/api/v1/models/" + noProduct, map[string]any{}},
 			{write, "POST", "/api/v1/models/" + noProduct + "/items", map[string]any{}},
+			{write, "PUT", "/api/v1/models/" + noProduct + "/photo", nil},
+			{write, "DELETE", "/api/v1/models/" + noProduct + "/photo", nil},
+			{public, "GET", "/api/v1/public/photos/" + noProduct, nil},
 			{write, "POST", "/api/v1/item-codes", map[string]any{}},
 			{write, "POST", "/api/v1/events/batch", map[string]any{}},
 			{any_, "GET", "/api/v1/products/summary", nil},
@@ -795,7 +798,8 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			r := c.call("GET", pub(w.pid), "", nil)
 			rep := r.Obj(t)
 			wantKeys(t, "relatório", rep, "product", "seal", "checkedAt", "chainId", "events")
-			wantKeys(t, "relatório.product", rep["product"].(map[string]any), "id", "name", "sku", "origin", "lotCode", "description", "status")
+			wantKeys(t, "relatório.product", rep["product"].(map[string]any), "id", "name", "sku", "origin", "lotCode", "description", "status",
+				"collection", "serialNumber", "editionSize", "attributes", "companyName", "photoUrl")
 			evs := rep["events"].([]any)
 			if len(evs) != 1 {
 				t.Fatalf("events = %v", evs)

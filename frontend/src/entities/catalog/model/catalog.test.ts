@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { cleanAttributes, itemCode, progressOf, remaining, type Model } from './catalog'
 
 const model = (generatedCount: number, editionSize: number | null): Model => ({
-  id: 'm', collectionId: 'c', name: 'Jaqueta X', code: 'JAQX', origin: null, description: null, attributes: [], generatedCount, editionSize,
+  id: 'm', collectionId: 'c', name: 'Jaqueta X', code: 'JAQX', origin: null, description: null, attributes: [], photoUrl: null, generatedCount, editionSize,
 })
 
 it('soma os modelos; um sem limite tira o total', () => {

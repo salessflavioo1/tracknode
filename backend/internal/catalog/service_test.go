@@ -46,8 +46,9 @@ func (r *fakeRepo) CollectionHasItems(_ context.Context, id string) (bool, error
 	}
 	return false, nil
 }
-func (r *fakeRepo) InsertModel(_ context.Context, m Model) error { r.models[m.ID] = m; return nil }
-func (r *fakeRepo) UpdateModel(_ context.Context, m Model) error { r.models[m.ID] = m; return nil }
+func (r *fakeRepo) InsertModel(_ context.Context, m Model) error   { r.models[m.ID] = m; return nil }
+func (r *fakeRepo) UpdateModel(_ context.Context, m Model) error   { r.models[m.ID] = m; return nil }
+func (r *fakeRepo) SetModelPhoto(_ context.Context, m Model) error { r.models[m.ID] = m; return nil }
 func (r *fakeRepo) FindModel(_ context.Context, companyID, id string) (Model, error) {
 	if m, ok := r.models[id]; ok && m.CompanyID == companyID {
 		return m, nil

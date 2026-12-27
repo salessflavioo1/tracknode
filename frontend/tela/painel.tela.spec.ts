@@ -8,7 +8,7 @@ const empresa = {
   id: ID(1), name: 'Ateliê Norte', active: true, collectionLabel: 'Coleção', itemLabel: 'Peça', collectionLabelPlural: 'Coleções', itemLabelPlural: 'Peças',
   steps: [{ status: 'IN_TRANSIT', label: 'A caminho' }, { status: 'STORED', label: 'No ateliê' }], createdAt: '2026-12-18T12:00:00.000000Z',
 }
-const modelo = { id: MODELO, collectionId: ID(800), name: 'Jaqueta X', code: 'JAQX', origin: null, description: null, editionSize: 50, attributes: [], generatedCount: 2 }
+const modelo = { id: MODELO, collectionId: ID(800), name: 'Jaqueta X', code: 'JAQX', origin: null, description: null, editionSize: 50, attributes: [], generatedCount: 2, photoUrl: null as string | null }
 const item = (n: number) => ({
   id: ID(n), name: 'Jaqueta X', sku: `JAQX-000${n}`, origin: null, lotCode: null, description: null, currentStatus: 'IN_WAREHOUSE', modelId: MODELO, collection: 'Inverno 2027',
   serialNumber: n, editionSize: 50, attributes: [], lastEvent: { status: 'STORED', location: null, timestamp: '2026-12-26T12:10:00.000000Z', onChainTxHash: n === 1 ? '0xab' : null },
@@ -100,4 +100,31 @@ test('servidor fora do ar não pede senha de novo: oferece tentar outra vez', as
   await page.goto('/painel')
   await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
   await expect(page.getByLabel('Senha')).toHaveCount(0)
+})
+
+test('foto do modelo: vai reduzida, em JPEG, e pode ser removida', async ({ page }) => {
+  const foto = '/api/v1/public/photos/33333333-3333-4333-a333-333333333333'
+  let atual: string | null = null
+  let enviado: Readonly<{ tipo: string | undefined; bytes: number }> | null = null
+  await api(page, 'OPERATOR', {
+    [`GET /models/${MODELO}`]: () => ({ body: { ...modelo, photoUrl: atual } }),
+    [`PUT /models/${MODELO}/photo`]: () => ({ body: { ...modelo, photoUrl: (atual = foto) } }),
+    [`DELETE /models/${MODELO}/photo`]: () => ({ body: { ...modelo, photoUrl: (atual = null) } }),
+  })
+  page.on('request', (r) => {
+    if (r.method() === 'PUT') enviado = { tipo: r.headers()['content-type'], bytes: r.postDataBuffer()?.length ?? 0 }
+  })
+  await page.goto(`/painel/modelos/${MODELO}`)
+  await expect(page.getByRole('button', { name: 'Escolher foto' })).toBeVisible()
+  await semRolagemLateral(page)
+  const arquivo = page.getByLabel('Arquivo da foto')
+  await arquivo.setInputFiles({ name: 'a.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') })
+  await expect(page.getByText('Escolha uma foto em JPG ou PNG.')).toBeVisible()
+  await arquivo.setInputFiles({ name: 'tela.png', mimeType: 'image/png', buffer: await page.screenshot() })
+  await expect(page.getByRole('button', { name: 'Trocar foto' })).toBeVisible()
+  expect(enviado).toMatchObject({ tipo: 'image/jpeg' })
+  expect(enviado!.bytes).toBeGreaterThan(1000)
+  await semRolagemLateral(page)
+  await page.getByRole('button', { name: 'Remover' }).click()
+  await expect(page.getByRole('button', { name: 'Escolher foto' })).toBeVisible()
 })

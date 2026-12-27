@@ -2,6 +2,7 @@ package verification
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -51,6 +52,35 @@ type productJSON struct {
 	LotCode     *string `json:"lotCode"`
 	Description *string `json:"description"`
 	Status      string  `json:"status"`
+	// Do item numerado; null (e lista vazia) no produto avulso.
+	Collection   *string     `json:"collection"`
+	SerialNumber *int        `json:"serialNumber"`
+	EditionSize  *int        `json:"editionSize"`
+	Attributes   []attribute `json:"attributes"`
+	CompanyName  *string     `json:"companyName"`
+	PhotoURL     *string     `json:"photoUrl"`
+}
+
+type attribute struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// attributes lê o JSON gravado e devolve sempre a forma do contrato. Se alguém o estragou no banco, quem acusa é a prova:
+// a resposta não pode ficar ilegível e esconder o selo.
+func attributes(raw string) []attribute {
+	var list []attribute
+	if json.Unmarshal([]byte(raw), &list) != nil || list == nil {
+		return []attribute{}
+	}
+	return list
+}
+
+func positive(n int) *int {
+	if n <= 0 {
+		return nil
+	}
+	return &n
 }
 
 type eventReport struct {
@@ -93,6 +123,8 @@ func toJSON(r Report, chainID *int64) reportJSON {
 		Product: productJSON{
 			ID: r.Product.ID, Name: r.Product.Name, SKU: r.Product.SKU, Origin: httpx.Ptr(r.Product.Origin),
 			LotCode: httpx.Ptr(r.Product.LotCode), Description: httpx.Ptr(r.Product.Description), Status: r.Product.Status,
+			Collection: httpx.Ptr(r.Product.Collection), SerialNumber: positive(r.Product.Serial), EditionSize: positive(r.Product.EditionSize),
+			Attributes: attributes(r.Product.Attributes), CompanyName: httpx.Ptr(r.Product.CompanyName), PhotoURL: httpx.Ptr(r.Product.PhotoURL),
 		},
 		Seal: r.Seal, CheckedAt: httpx.FormatTime(r.CheckedAt), ChainID: chainID, Events: make([]eventReport, len(r.Events)),
 	}

@@ -19,6 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -43,6 +46,8 @@ import com.tracknode.app.ui.appContainer
 import com.tracknode.app.ui.common.AppIcons
 import com.tracknode.app.ui.home.HomeScreen
 import com.tracknode.app.ui.login.LoginScreen
+import com.tracknode.app.ui.visitor.PublicItemScreen
+import com.tracknode.app.ui.visitor.WelcomeScreen
 import com.tracknode.app.ui.products.NewEventScreen
 import com.tracknode.app.ui.products.NewProductScreen
 import com.tracknode.app.ui.products.ProductDetailScreen
@@ -58,7 +63,7 @@ private sealed interface Gate {
     data class LoggedIn(val session: StoredSession) : Gate
 }
 
-/** Sem sessão: login. Com sessão: as quatro abas. A decisão vem do armazenamento, então sair/expirar volta ao login sozinho. */
+/** Sem sessão: consulta pública e a entrada da equipe. Com sessão: as quatro abas. A decisão vem do armazenamento, então sair ou expirar troca a tela sozinho. */
 @Composable
 fun AppRoot() {
     val container = appContainer()
@@ -71,8 +76,37 @@ fun AppRoot() {
 
     when (val g = gate) {
         Gate.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        Gate.LoggedOut -> LoginScreen()
+        Gate.LoggedOut -> VisitorShell()
         is Gate.LoggedIn -> MainShell(g.session)
+    }
+}
+
+/** Quem não tem conta: escaneia e vê a história do item. */
+@Composable
+private fun VisitorShell() {
+    val container = appContainer()
+    val nav = rememberNavController()
+    val pendingLink by container.pendingDeepLink.collectAsStateWithLifecycle()
+
+    NavHost(nav, startDestination = "welcome") {
+        composable("welcome") { WelcomeScreen(onScan = { nav.navigate("scan") }, onTeam = { nav.navigate("login") }) }
+        composable("scan") { ScanScreen(onOpenProduct = { nav.navigate("item/$it") }, onBack = { nav.popBackStack() }) }
+        composable("item/{id}", listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            PublicItemScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onScanAnother = { nav.navigate("scan") { popUpTo("welcome") } })
+        }
+        composable("login") { LoginScreen(onBack = { nav.popBackStack() }) }
+    }
+    // Sessão que expirou é da equipe: volta direto ao login, com o aviso.
+    var expiredHandled by rememberSaveable { mutableStateOf(false) } // só uma vez: girar a tela não traz o login de volta
+    LaunchedEffect(Unit) {
+        if (container.sessions.expired.value && !expiredHandled) nav.navigate("login") { launchSingleTop = true }
+        expiredHandled = true
+    }
+    LaunchedEffect(pendingLink) {
+        pendingLink?.let { id ->
+            container.pendingDeepLink.value = null
+            nav.navigate("item/$id") { popUpTo("welcome") }
+        }
     }
 }
 
@@ -102,7 +136,7 @@ private fun MainShell(session: StoredSession) {
         container.company.refresh()
     }
 
-    // QR aberto por App Link: leva ao produto na aba Escanear (depois do login, se foi aberto antes).
+    // QR aberto por App Link: leva ao produto na aba Escanear.
     LaunchedEffect(pendingLink) {
         pendingLink?.let { id ->
             container.pendingDeepLink.value = null

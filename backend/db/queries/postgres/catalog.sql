@@ -42,3 +42,8 @@ WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
 
 -- name: GetBatch :one
 SELECT * FROM item_batches WHERE id = $1;
+
+-- A foto fica fora do UpdateModel: muda mesmo com o cadastro travado, porque não entra na prova.
+-- name: SetModelPhoto :execrows
+UPDATE product_models SET photo_id = sqlc.arg(photo_id), updated_at = sqlc.arg(updated_at)
+WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);

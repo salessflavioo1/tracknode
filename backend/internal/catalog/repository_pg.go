@@ -91,6 +91,17 @@ func (r *PGRepository) UpdateModel(ctx context.Context, m Model) error {
 	return writeErr("atualizar modelo", ErrCodeConflict, err)
 }
 
+func (r *PGRepository) SetModelPhoto(ctx context.Context, m Model) error {
+	n, err := r.q(ctx).SetModelPhoto(ctx, dbpg.SetModelPhotoParams{PhotoID: db.NullString(m.PhotoID), UpdatedAt: m.UpdatedAt, CompanyID: m.CompanyID, ID: m.ID})
+	if err != nil {
+		return fmt.Errorf("gravar foto do modelo: %w", err)
+	}
+	if n == 0 {
+		return ErrModelNotFound
+	}
+	return nil
+}
+
 func (r *PGRepository) FindModel(ctx context.Context, companyID, id string) (Model, error) {
 	row, err := r.q(ctx).GetModel(ctx, dbpg.GetModelParams{CompanyID: companyID, ID: id})
 	return modelFromPG(row, err)
@@ -160,7 +171,7 @@ func modelFromPG(row dbpg.ProductModel, err error) (Model, error) {
 		return Model{}, fmt.Errorf("ler modelo: %w", err)
 	}
 	m := Model{ID: row.ID, CompanyID: row.CompanyID, CollectionID: row.CollectionID, Name: row.Name, Code: row.Code, Origin: row.Origin.String,
-		Description: row.Description.String, EditionSize: int(row.EditionSize), Generated: int(row.GeneratedCount), CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
+		Description: row.Description.String, EditionSize: int(row.EditionSize), Generated: int(row.GeneratedCount), PhotoID: row.PhotoID.String, CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
 	if err := json.Unmarshal([]byte(row.Attributes), &m.Attributes); err != nil {
 		return Model{}, fmt.Errorf("ler atributos do modelo %s: %w", row.ID, err)
 	}

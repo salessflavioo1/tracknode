@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleLink(intent)
+        if (savedInstanceState == null) handleLink(intent) // girar a tela não abre o mesmo link de novo
         setContent {
             TrackNodeTheme {
                 Surface(color = MaterialTheme.colorScheme.background) { AppRoot() }

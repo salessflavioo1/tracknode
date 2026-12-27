@@ -132,3 +132,46 @@ data class BlockchainStatusDto(
     val registrationFailures: Long = 0,
     val chainId: Long? = null,
 )
+
+/** Relatório da verificação pública, com tudo o que a tela de quem não tem conta mostra. */
+@Serializable
+data class PublicItemDto(
+    val product: PublicProductDto,
+    val seal: String,
+    val checkedAt: String,
+    val chainId: Long? = null,
+    val events: List<PublicEventDto>,
+)
+
+@Serializable
+data class PublicProductDto(
+    val id: String,
+    val name: String,
+    val sku: String,
+    val origin: String? = null,
+    val lotCode: String? = null,
+    val description: String? = null,
+    val status: String,
+    val collection: String? = null,
+    val serialNumber: Int? = null,
+    val editionSize: Int? = null,
+    val attributes: List<AttributeDto> = emptyList(),
+    val companyName: String? = null,
+    val photoUrl: String? = null,
+)
+
+@Serializable
+data class PublicEventDto(
+    val id: String,
+    val status: String,
+    val stage: String,
+    val location: String? = null,
+    val description: String? = null,
+    val timestamp: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val proofHash: String,
+    val onChainTxHash: String? = null,
+    val seal: String,
+    val onChainChecked: Boolean = false,
+)

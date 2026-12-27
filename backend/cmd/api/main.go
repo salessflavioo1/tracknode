@@ -13,6 +13,7 @@ import (
 	backenddb "github.com/salessflavioo1/tracknode/backend/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/auth"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/files"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpserver"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
@@ -69,6 +70,16 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// Pasta com defeito desliga só as fotos: não pode derrubar a página pública nem a operação das empresas.
+	if cfg.PhotosDir == "" {
+		log.Warn("PHOTOS_DIR ausente: fotos dos modelos desligadas")
+	} else if disk, err := files.NewDisk(cfg.PhotosDir); err != nil {
+		log.Error("fotos dos modelos desligadas: pasta sem acesso", "erro", err)
+	} else {
+		defer func() { _ = disk.Close() }()
+		a.catalog.WithPhotos(catalogPhotos{disk})
+	}
+
 	if created, err := a.bootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		return err
 	} else if created {

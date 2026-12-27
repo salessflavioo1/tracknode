@@ -31,6 +31,13 @@ export function useSaveModel() {
   })
 }
 
+const usePhotoMutation = <V>(send: (v: V) => Promise<unknown>) => {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: send, onSuccess: () => qc.invalidateQueries({ queryKey: keys.models }) })
+}
+export const useSetPhoto = (modelId: string) => usePhotoMutation((photo: Blob) => request('PUT', `/models/${modelId}/photo`, decodeModel, photo))
+export const useRemovePhoto = (modelId: string) => usePhotoMutation<void>(() => request('DELETE', `/models/${modelId}/photo`, decodeModel))
+
 export type GenerateDraft = Readonly<{ modelId: string; quantity: number; attributes: ReadonlyArray<Attribute>; clientBatchId: string }>
 export function useGenerate() {
   const qc = useQueryClient()

@@ -80,6 +80,18 @@ class OtherViewModelsTest {
     }
 
     @Test
+    fun `visitante so abre QR do TrackNode, sem buscar codigo no servidor`() {
+        val vm = ScanViewModel(TestDeps(), visitor = true)
+        val opened = mutableListOf<String>()
+        vm.handle("7891234567895", fromCamera = true, nowMs = 0) { opened += it }
+        assertEquals("Este código não é um QR do TrackNode.", vm.state.value.error)
+        assertTrue(!vm.state.value.searching)
+        vm.handle("11111111-1111-4111-a111-111111111111", fromCamera = true, nowMs = 1) { opened += it }
+        assertEquals(1, opened.size)
+        assertEquals(null, vm.state.value.error)
+    }
+
+    @Test
     fun `sair pelo perfil chama o logout que apaga os dados do aparelho`() = runTest(main) {
         val deps = TestDeps()
         ProfileViewModel(deps).logout()

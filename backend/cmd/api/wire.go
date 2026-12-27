@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +16,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/event"
 	"github.com/salessflavioo1/tracknode/backend/internal/ownership"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/files"
 	"github.com/salessflavioo1/tracknode/backend/internal/product"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
 	"github.com/salessflavioo1/tracknode/backend/internal/verification"
@@ -94,12 +97,14 @@ func compose(m *db.Manager, r repos, chain proof.ChainRegistry, ao authOpts) (*a
 	proofSvc.WithTimeline(eventSvc) // o reenvio confere o elo na linha do tempo antes de anotá-lo on-chain (decisão sucessora-no-proofregistry)
 	productSvc.WithTimeline(productTimeline{eventSvc})
 	ownershipSvc := ownership.NewService(r.ownership, m, ownershipItems{productSvc})
+	companySvc := company.NewService(r.companies, m, companyAdmins{userSvc}, event.ValidStatus)
+	catalogSvc := catalog.NewService(r.catalog, m, catalogItems{productSvc, eventSvc, ownershipSvc})
 	return &app{
 		ownership: ownershipSvc,
 		users:     userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
-		companies: company.NewService(r.companies, m, companyAdmins{userSvc}, event.ValidStatus),
-		catalog:   catalog.NewService(r.catalog, m, catalogItems{productSvc, eventSvc, ownershipSvc}),
-		verify:    verification.NewService(verificationProducts{productSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
+		companies: companySvc,
+		catalog:   catalogSvc,
+		verify:    verification.NewService(verificationProducts{productSvc, companySvc, catalogSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
 	}, nil
 }
 
@@ -336,8 +341,23 @@ func (p eventProofs) Lookup(ctx context.Context, ids []string) (map[string]event
 	return out, nil
 }
 
-// verificationProducts adapta product.Service à porta verification.Products.
-type verificationProducts struct{ svc *product.Service }
+// catalogPhotos adapta files.Disk à porta catalog.Photos.
+type catalogPhotos struct{ *files.Disk }
+
+func (p catalogPhotos) Open(ctx context.Context, id string) (io.ReadSeekCloser, error) {
+	f, err := p.Disk.Open(ctx, id)
+	if errors.Is(err, files.ErrNotFound) {
+		return nil, catalog.ErrPhotoNotFound
+	}
+	return f, err
+}
+
+// verificationProducts adapta product, company e catalog à porta verification.Products.
+type verificationProducts struct {
+	svc       *product.Service
+	companies *company.Service
+	catalog   *catalog.Service
+}
 
 func (p verificationProducts) Get(ctx context.Context, id string) (verification.ProductInfo, error) {
 	pr, err := p.svc.GetPublic(ctx, id)
@@ -347,7 +367,21 @@ func (p verificationProducts) Get(ctx context.Context, id string) (verification.
 	if err != nil {
 		return verification.ProductInfo{}, err
 	}
+	// Nome e foto não entram na prova: qualquer falha ao buscá-los deixa a página sem eles, nunca sem o selo.
+	co, err := p.companies.Get(ctx, pr.CompanyID)
+	if err != nil {
+		slog.WarnContext(ctx, "verificação sem o nome da empresa", "produto", id, "erro", err)
+	}
+	var photo string
+	if pr.ModelID != "" {
+		m, err := p.catalog.Model(ctx, pr.CompanyID, pr.ModelID)
+		if err != nil {
+			slog.WarnContext(ctx, "verificação sem a foto do modelo", "produto", id, "erro", err)
+		}
+		photo = catalog.PhotoPath(m.PhotoID)
+	}
 	return verification.ProductInfo{
+		CompanyName: co.Name, PhotoURL: photo,
 		ID: pr.ID, Name: pr.Name, SKU: pr.SKU, Origin: pr.Origin, LotCode: pr.LotCode, Description: pr.Description, Status: string(pr.CurrentStatus),
 		CompanyID: pr.CompanyID, Collection: pr.Collection, ModelCode: pr.ModelCode, Attributes: pr.Attributes, Serial: pr.Serial, EditionSize: pr.EditionSize,
 	}, nil

@@ -16,6 +16,7 @@ export const decodeModel = object({
   editionSize: nullable(num),
   attributes: list(decodeAttribute),
   generatedCount: num,
+  photoUrl: nullable(str),
 })
 export type Model = Decoded<typeof decodeModel>
 

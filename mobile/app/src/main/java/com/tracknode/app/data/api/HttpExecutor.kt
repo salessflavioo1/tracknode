@@ -46,6 +46,13 @@ class HttpExecutor(private val client: OkHttpClient, private val baseUrl: HttpUr
         }
     }
 
+    /** Arquivo de uma rota pública; nulo se a resposta não for 2xx. */
+    @Throws(IOException::class)
+    suspend fun bytes(segments: List<String>): ByteArray? = withContext(Dispatchers.IO) {
+        val url = baseUrl.newBuilder().apply { segments.forEach { addPathSegment(it) } }.build()
+        client.newCall(Request.Builder().url(url).build()).await().use { if (it.isSuccessful) it.body.bytes() else null }
+    }
+
     private companion object {
         val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
         val EMPTY = ByteArray(0).toRequestBody()

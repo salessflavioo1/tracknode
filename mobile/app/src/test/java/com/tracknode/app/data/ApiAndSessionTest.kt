@@ -10,6 +10,9 @@ import com.tracknode.app.data.session.SessionManager
 import com.tracknode.app.data.session.StoredSession
 import com.tracknode.app.domain.Role
 import com.tracknode.app.domain.Seal
+import com.tracknode.app.domain.attributesText
+import com.tracknode.app.domain.fromText
+import com.tracknode.app.domain.numberText
 import com.tracknode.app.domain.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -274,6 +277,40 @@ class ApiAndSessionTest {
         assertEquals(Seal.TAMPERED, res.value.seal)
         assertEquals(listOf(Seal.INTACT, Seal.TAMPERED), res.value.events.map { it.seal })
         assertNull(server.takeRequest().headers["Authorization"])
+    }
+
+    @Test
+    fun `ficha publica traz empresa, numero, foto e historico, sem token`() = runBlocking {
+        server.enqueue(
+            json(
+                200,
+                """{"product":{"id":"p1","name":"Jaqueta X","sku":"JAQX-0007","status":"SOLD","collection":"Inverno","serialNumber":7,"editionSize":50,
+                "attributes":[{"name":"Tamanho","value":"G"}],"companyName":"Ateliê Norte","photoUrl":"/api/v1/public/photos/f1"},"seal":"PENDING","checkedAt":"2026-12-05T12:00:00Z",
+                "chainId":11155111,"events":[{"id":"e1","status":"SOLD","stage":"DELIVERY","timestamp":"2026-12-05T11:00:00Z","proofHash":"ab","onChainTxHash":null,"seal":"PENDING"}]}""",
+            ),
+        )
+        server.enqueue(json(200, "bytes"))
+        server.enqueue(json(404, "{}"))
+        val api = fixture().api
+        val item = (api.publicItem("p1") as ApiResult.Ok).value
+
+        assertEquals("Ateliê Norte · Inverno", item.fromText())
+        assertEquals("tamanho G", item.product.attributesText())
+        assertEquals("7 de 50", item.product.numberText())
+        assertEquals(listOf(Seal.PENDING), item.report.events.map { it.seal })
+        assertEquals("SOLD", item.events.single().status)
+        assertEquals("bytes", api.photo(item.photoId!!)?.decodeToString())
+        assertNull("foto que sumiu não vira erro", api.photo("outra"))
+        assertNull(server.takeRequest().headers["Authorization"])
+        assertEquals("/api/v1/public/photos/f1", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
+    fun `servidor anterior sem os campos novos ainda abre a ficha publica`() = runBlocking {
+        server.enqueue(json(200, """{"product":{"id":"p1","name":"Café","sku":"C1","status":"CREATED"},"seal":"NONE","checkedAt":"2026-12-05T12:00:00Z","events":[]}"""))
+        val item = (fixture().api.publicItem("p1") as ApiResult.Ok).value
+        assertEquals("", item.fromText())
+        assertNull(item.photoId)
     }
 
     @Test

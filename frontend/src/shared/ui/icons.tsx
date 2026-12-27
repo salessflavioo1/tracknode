@@ -36,3 +36,6 @@ export const RefreshIcon = ({ size = 18, strokeWidth = 2.4, ...p }: IconProps): 
 export const InfoIcon = ({ size = 24, strokeWidth = 2.4, ...p }: IconProps): ReactElement => (
   <svg {...base(size, { strokeWidth, ...p })}><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5" /><path d="M12 7.6v.1" /></svg>
 )
+export const ImageIcon = ({ size = 24, strokeWidth = 2, ...p }: IconProps): ReactElement => (
+  <svg {...base(size, { strokeWidth, ...p })}><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m4 18 5-5 3.5 3.5L16 13l4.5 4.5" /></svg>
+)

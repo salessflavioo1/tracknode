@@ -26,6 +26,8 @@ type ProductInfo struct {
 	// Dados do item numerado, cobertos pela prova v3 (decisão prova-v3-itens).
 	CompanyID, Collection, ModelCode, Attributes string
 	Serial, EditionSize                          int
+	// Só exibição, fora da prova: o nome da empresa e o endereço da foto do modelo (vazio = sem foto).
+	CompanyName, PhotoURL string
 }
 
 // EventInfo traz do evento tudo o que entra na prova, mais os dados de exibição.

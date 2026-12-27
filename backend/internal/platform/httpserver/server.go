@@ -3,7 +3,7 @@
 // request/response (JSON, erro padrão, Decode, CORS, rate limit) continuam em httpx,
 // que este pacote usa para responder no formato de erro da API.
 //
-// Respostas longas: hoje nenhuma rota exporta, transmite ou recebe upload, então o
+// Respostas longas: hoje nenhuma rota exporta ou transmite, e o único upload (foto do modelo) tem até 1 MB, então o
 // WriteTimeout global serve a todas. Se surgir uma, estenda o prazo só nela com
 // http.NewResponseController(w).SetWriteDeadline em vez de afrouxar o padrão global.
 package httpserver

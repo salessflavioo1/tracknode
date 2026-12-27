@@ -96,6 +96,7 @@ type ProductModel struct {
 	GeneratedCount int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	PhotoID        sql.NullString
 }
 
 type Proof struct {

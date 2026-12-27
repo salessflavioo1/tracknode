@@ -24,6 +24,9 @@ var (
 	ErrDuplicateBatch = errors.New("clientBatchId já registrado")
 	// ErrItemCodeConflict: um produto avulso já usa o código que o item receberia.
 	ErrItemCodeConflict = errors.New("já existe um item com um dos códigos a gerar")
+	ErrPhotoNotFound    = errors.New("foto não encontrada")
+	// ErrPhotosUnavailable: o servidor não tem onde guardar fotos (PHOTOS_DIR).
+	ErrPhotosUnavailable = errors.New("as fotos estão indisponíveis no momento")
 )
 
 const (
@@ -60,6 +63,7 @@ type Model struct {
 	Attributes   []Attribute
 	// Generated é quantos itens já existem: o próximo número é Generated+1, e acima de zero o cadastro está travado.
 	Generated int
+	PhotoID   string // vazio = sem foto; não entra na prova
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

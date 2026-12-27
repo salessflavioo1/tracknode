@@ -7,7 +7,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api
 
 FROM alpine:3.23
 # O healthcheck usa o wget do busybox, que já vem na imagem.
-RUN apk add --no-cache ca-certificates && adduser -D -u 10001 app
+RUN apk add --no-cache ca-certificates && adduser -D -u 10001 app \
+  && install -d -o app -g app -m 750 /var/lib/tracknode/photos
 USER app
 COPY --from=build /out/api /usr/local/bin/api
 EXPOSE 8080

@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { eventJson, reportJson } from '../../../entities/verification/model/fixtures'
+import { eventJson, itemJson, reportJson } from '../../../entities/verification/model/fixtures'
 import { App } from '../../../app/App'
 
 const ID = '11111111-1111-4111-a111-111111111111'
@@ -50,6 +50,18 @@ describe('página de verificação', () => {
     expect(screen.getByText('GPS -2.53070, -44.30680', { exact: false })).toBeInTheDocument()
     expect(screen.getAllByText('Íntegro · prova e registro conferem')).toHaveLength(2)
     expect(f).toHaveBeenCalledWith(`/api/v1/public/verifications/${ID}`, expect.anything())
+  })
+
+  it('item numerado: empresa, coleção, número, características e foto', async () => {
+    stubFetch(json(200, reportJson({ product: itemJson() })))
+    renderApp()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Jaqueta X' })).toBeInTheDocument()
+    expect(screen.getByText('Ateliê Norte · Coleção Inverno')).toBeInTheDocument()
+    expect(screen.getByText('de 50')).toBeInTheDocument()
+    expect(screen.getByText('Sarja 100% algodão')).toBeInTheDocument()
+    expect(screen.getByText('Foto ilustrativa do modelo.')).toBeInTheDocument()
+    fireEvent.error(screen.getByRole('img', { name: 'Foto do modelo Jaqueta X' }))
+    expect(screen.queryByText('Foto ilustrativa do modelo.')).not.toBeInTheDocument()
   })
 
   it('a transação abre no Etherscan da rede, em outra aba', async () => {

@@ -24,10 +24,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.sp
 import com.tracknode.app.ui.QueueMark
 import com.tracknode.app.ui.Selection
-import com.tracknode.app.ui.common.BrandFont
+import com.tracknode.app.ui.common.ItemNumber
+import com.tracknode.app.ui.visitor.PublicItemScreen
 import com.tracknode.app.ui.currentCompany
 import com.tracknode.app.ui.scan.CameraAccess
 import com.tracknode.app.ui.scan.CameraScanner
@@ -265,6 +265,7 @@ fun ProductDetailScreen(productId: String, onBack: () -> Unit, onNewEvent: () ->
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.watchPendingProofs() }
     }
 
+    if (state == DetailState.NotOurs) return PublicItemScreen(productId, onBack)
     val company = currentCompany()
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(company.itemLabel, onBack) {
@@ -274,6 +275,7 @@ fun ProductDetailScreen(productId: String, onBack: () -> Unit, onNewEvent: () ->
         }
         when (val s = state) {
             DetailState.Loading -> LoadingBox()
+            DetailState.NotOurs -> Unit // já saiu acima
             is DetailState.Failed -> ErrorWithRetry(s.message, vm::load)
             is DetailState.Loaded -> DetailContent(s.detail, company, verify, canWrite, chainId, onNewEvent, vm::verifyIntegrity, onTxOpened = { openedTx = true })
         }
@@ -289,12 +291,7 @@ private fun DetailContent(d: ProductDetail, company: Company, verify: VerifyStat
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val p = d.product
-            p.serialNumber?.let { n ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("$n", Modifier.alignByBaseline(), fontSize = 48.sp, lineHeight = 52.sp, fontFamily = BrandFont, fontWeight = FontWeight.Bold)
-                    p.editionSize?.let { Text("de $it", Modifier.alignByBaseline(), fontSize = 20.sp, fontFamily = BrandFont, color = scheme.onSurfaceVariant) }
-                }
-            }
+            p.serialNumber?.let { ItemNumber(it, p.editionSize) }
             Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = if (p.serialNumber == null) FontWeight.Bold else FontWeight.Medium)
             if (p.serialNumber == null) {
                 // Com fonte grande, o código desce inteiro para a linha de baixo em vez de quebrar ao meio.

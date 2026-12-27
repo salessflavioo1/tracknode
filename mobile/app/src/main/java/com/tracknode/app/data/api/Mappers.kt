@@ -5,6 +5,7 @@ import com.tracknode.app.domain.Attribute
 import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.EventCheck
 import com.tracknode.app.domain.Product
+import com.tracknode.app.domain.PublicItem
 import com.tracknode.app.domain.Role
 import com.tracknode.app.domain.Seal
 import com.tracknode.app.domain.Step
@@ -42,4 +43,20 @@ fun VerificationDto.toDomain() = VerificationReport(
 
 fun BlockchainStatusDto.toDomain() = BlockchainStatus(
     enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures, chainId,
+)
+
+fun PublicItemDto.toDomain() = PublicItem(
+    product = product.run {
+        Product(id, name, sku, origin, lotCode, description, status, collection, serialNumber, editionSize, attributes.map { Attribute(it.name, it.value) })
+    },
+    companyName = product.companyName,
+    photoId = product.photoUrl?.substringAfterLast('/')?.ifBlank { null },
+    report = VerificationReport(seal.toSeal(), checkedAt, events.map { EventCheck(it.id, it.seal.toSeal(), it.onChainChecked) }),
+    events = events.map {
+        TimelineEvent(
+            it.id, product.id, it.status, it.stage, it.location, it.description, it.timestamp, it.latitude, it.longitude, accuracyMeters = null,
+            clientEventId = "", recordedAt = it.timestamp, proofHash = it.proofHash, onChainTxHash = it.onChainTxHash,
+        )
+    },
+    chainId = chainId,
 )

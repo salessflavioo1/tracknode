@@ -26,6 +26,7 @@ type Repository interface {
 
 	InsertModel(ctx context.Context, m Model) error // ErrCodeConflict se o código existe
 	UpdateModel(ctx context.Context, m Model) error
+	SetModelPhoto(ctx context.Context, m Model) error // grava só PhotoID e UpdatedAt
 	FindModel(ctx context.Context, companyID, id string) (Model, error)
 	FindModelForUpdate(ctx context.Context, companyID, id string) (Model, error)
 	// ListModels com collectionID vazio devolve os de todas as coleções.
@@ -47,10 +48,13 @@ type Items interface {
 }
 
 type Service struct {
-	repo  Repository
-	tx    TxRunner
-	items Items
-	now   func() time.Time
+	repo   Repository
+	tx     TxRunner
+	items  Items
+	now    func() time.Time
+	photos Photos // nil = sem armazenamento
+	// Uma imagem por vez: aberta, ela ocupa dezenas de MB, e o processo também atende a página pública.
+	photoSlot chan struct{}
 }
 
 func NewService(repo Repository, tx TxRunner, items Items) *Service {

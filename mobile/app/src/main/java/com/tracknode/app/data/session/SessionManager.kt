@@ -120,8 +120,8 @@ class SessionManager(
     }
 
     private suspend fun endSession(expired: Boolean) {
+        _expired.value = expired // antes de apagar: a tela troca assim que a sessão some, e já precisa saber o motivo
         store.clear()
-        _expired.value = expired
     }
 
     private fun SessionDto.toStored() = StoredSession(

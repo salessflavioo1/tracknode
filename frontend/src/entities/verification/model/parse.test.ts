@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eventJson, reportJson } from './fixtures'
+import { eventJson, itemJson, reportJson } from './fixtures'
 import { parseReport } from './parse'
 
 describe('parseReport', () => {
@@ -31,6 +31,8 @@ describe('parseReport', () => {
     ['null', null],
     ['lista', []],
     ['texto', 'ok'],
+    ['foto de outro endereço', reportJson({ product: itemJson({ photoUrl: 'https://outro.example/x.jpg' }) })],
+    ['característica sem valor', reportJson({ product: itemJson({ attributes: [{ name: 'Cor' }] }) })],
     ['sem produto', reportJson({ product: undefined })],
     ['selo desconhecido', reportJson({ seal: 'VERDE' })],
     ['selo de evento NONE', reportJson({ events: [eventJson({ seal: 'NONE' })] })],

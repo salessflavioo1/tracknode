@@ -91,7 +91,7 @@ func (q *Queries) GetCollectionForUpdate(ctx context.Context, arg GetCollectionF
 }
 
 const getModel = `-- name: GetModel :one
-SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at FROM product_models WHERE company_id = $1 AND id = $2
+SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at, photo_id FROM product_models WHERE company_id = $1 AND id = $2
 `
 
 type GetModelParams struct {
@@ -115,12 +115,13 @@ func (q *Queries) GetModel(ctx context.Context, arg GetModelParams) (ProductMode
 		&i.GeneratedCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoID,
 	)
 	return i, err
 }
 
 const getModelForUpdate = `-- name: GetModelForUpdate :one
-SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at FROM product_models WHERE company_id = $1 AND id = $2 FOR NO KEY UPDATE
+SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at, photo_id FROM product_models WHERE company_id = $1 AND id = $2 FOR NO KEY UPDATE
 `
 
 type GetModelForUpdateParams struct {
@@ -144,6 +145,7 @@ func (q *Queries) GetModelForUpdate(ctx context.Context, arg GetModelForUpdatePa
 		&i.GeneratedCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoID,
 	)
 	return i, err
 }
@@ -275,7 +277,7 @@ func (q *Queries) ListCollections(ctx context.Context, companyID string) ([]Coll
 }
 
 const listModels = `-- name: ListModels :many
-SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at FROM product_models WHERE company_id = $1 ORDER BY created_at DESC, id DESC
+SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at, photo_id FROM product_models WHERE company_id = $1 ORDER BY created_at DESC, id DESC
 `
 
 func (q *Queries) ListModels(ctx context.Context, companyID string) ([]ProductModel, error) {
@@ -300,6 +302,7 @@ func (q *Queries) ListModels(ctx context.Context, companyID string) ([]ProductMo
 			&i.GeneratedCount,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PhotoID,
 		); err != nil {
 			return nil, err
 		}
@@ -315,7 +318,7 @@ func (q *Queries) ListModels(ctx context.Context, companyID string) ([]ProductMo
 }
 
 const listModelsByCollection = `-- name: ListModelsByCollection :many
-SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at FROM product_models WHERE company_id = $1 AND collection_id = $2 ORDER BY created_at DESC, id DESC
+SELECT id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at, photo_id FROM product_models WHERE company_id = $1 AND collection_id = $2 ORDER BY created_at DESC, id DESC
 `
 
 type ListModelsByCollectionParams struct {
@@ -345,6 +348,7 @@ func (q *Queries) ListModelsByCollection(ctx context.Context, arg ListModelsByCo
 			&i.GeneratedCount,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PhotoID,
 		); err != nil {
 			return nil, err
 		}
@@ -357,6 +361,32 @@ func (q *Queries) ListModelsByCollection(ctx context.Context, arg ListModelsByCo
 		return nil, err
 	}
 	return items, nil
+}
+
+const setModelPhoto = `-- name: SetModelPhoto :execrows
+UPDATE product_models SET photo_id = $1, updated_at = $2
+WHERE company_id = $3 AND id = $4
+`
+
+type SetModelPhotoParams struct {
+	PhotoID   sql.NullString
+	UpdatedAt time.Time
+	CompanyID string
+	ID        string
+}
+
+// A foto fica fora do UpdateModel: muda mesmo com o cadastro travado, porque não entra na prova.
+func (q *Queries) SetModelPhoto(ctx context.Context, arg SetModelPhotoParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setModelPhoto,
+		arg.PhotoID,
+		arg.UpdatedAt,
+		arg.CompanyID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateCollection = `-- name: UpdateCollection :execrows

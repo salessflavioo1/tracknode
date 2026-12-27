@@ -43,7 +43,7 @@ export const isPassing = (e: unknown): boolean => e instanceof PanelFailure && (
 export const failureText = (e: unknown): string => (e instanceof PanelFailure ? e.message : errorText({ kind: 'server' }))
 
 export type Page<T> = Readonly<{ value: T; nextCursor: string | null }>
-type Method = 'GET' | 'POST' | 'PATCH'
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 
 // O access token vive só na memória desta página (decisão sessao-do-painel). O refresh está num cookie que o
 // JavaScript não lê.
@@ -68,7 +68,8 @@ export const setRenewedHandler = (f: (session: unknown) => void): void => {
 
 async function send(method: Method, path: string, body: unknown, withToken: boolean, signal?: AbortSignal): Promise<Result<Response, PanelError>> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const file = body instanceof Blob // arquivo vai como está; o resto é JSON
+  if (body !== undefined) headers['Content-Type'] = file ? body.type : 'application/json'
   if (withToken && accessToken !== null) headers['Authorization'] = `Bearer ${accessToken}`
   try {
     return ok(
@@ -76,7 +77,7 @@ async function send(method: Method, path: string, body: unknown, withToken: bool
         method,
         headers,
         credentials: 'same-origin',
-        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(body !== undefined && { body: file ? body : JSON.stringify(body) }),
         ...(signal && { signal }),
       }),
     )

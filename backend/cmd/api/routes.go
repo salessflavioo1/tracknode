@@ -31,8 +31,9 @@ const (
 	// senhas erradas por 15 minutos, por par (IP ou bloco IPv6 /64, e-mail); só a falha conta, então
 	// ninguém trava o login de outra pessoa a partir de outra origem
 	loginFailuresPerEmail = 10
-	refreshPerIP          = 30 // por minuto
-	publicPerIP           = 60 // por minuto
+	refreshPerIP          = 30  // por minuto
+	publicPerIP           = 60  // por minuto
+	photosPerIP           = 120 // por minuto; à parte, para a foto não gastar o limite da verificação
 )
 
 // routes monta o roteador. Leitura exige login na equipe de uma empresa; escrita exige ADMIN ou OPERATOR;
@@ -47,6 +48,7 @@ func (a *app) routes(opts routeOpts) http.Handler {
 
 	var authOpts []auth.HandlerOption
 	publicGuard := func(next http.Handler) http.Handler { return next }
+	photoGuard := publicGuard
 	if opts.RateLimit {
 		ip := httpx.ByIP(opts.TrustedProxies)
 		authOpts = append(authOpts,
@@ -55,6 +57,7 @@ func (a *app) routes(opts routeOpts) http.Handler {
 			auth.WithLoginFailureLimiter(httpx.NewRateLimiter(loginFailuresPerEmail, 15*time.Minute), ip),
 		)
 		publicGuard = httpx.RateLimit(httpx.NewRateLimiter(publicPerIP, time.Minute), ip)
+		photoGuard = httpx.RateLimit(httpx.NewRateLimiter(photosPerIP, time.Minute), ip)
 	}
 
 	authHandler := auth.NewHandler(a.users, authOpts...)
@@ -64,7 +67,9 @@ func (a *app) routes(opts routeOpts) http.Handler {
 	write := guards.Write // perfil conferido no banco a cada gravação (decisão perfil-conferido-no-banco)
 
 	company.NewHandler(a.companies, companyOf).Register(mux, read, guards.Admin, guards.Platform)
-	catalog.NewHandler(a.catalog, companyOf).Register(mux, read, write)
+	catalogHandler := catalog.NewHandler(a.catalog, companyOf)
+	catalogHandler.Register(mux, read, write)
+	catalogHandler.RegisterPublic(mux, photoGuard)
 	product.NewHandler(a.products, companyOf).Register(mux, read, write)
 	event.NewHandler(a.events, companyOf).Register(mux, read, write)
 	ownership.NewHandler(a.ownership, companyOf).Register(mux, write)

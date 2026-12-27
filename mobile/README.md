@@ -19,6 +19,7 @@ A URL da API de debug vem de `gradle.properties` (`tracknode.apiBaseUrl.debug`);
 Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale com `./gradlew :app:installDebug -Ptracknode.apiBaseUrl.debug=http://localhost:8080/`. Use `localhost`: HTTP puro com `127.0.0.1` é bloqueado pela configuração de rede do app.
 
 ## Como funciona
+- **Sem conta:** qualquer pessoa escaneia o QR (ou abre o link dele) e vê a história do item. A equipe entra por "Entrar como equipe".
 - **Sessão:** access token curto + refresh de uso único (decisão sessao-jwt-e-refresh), guardados cifrados (AES-GCM com chave do Android Keystore). Erro de rede nunca desloga; só a recusa do refresh encerra a sessão.
 - **Offline:** leituras vêm do Room. Evento criado sem rede entra na fila com o `clientEventId` gerado no aparelho e o WorkManager envia quando houver conexão; reenviar nunca duplica. Recusa do servidor (403, 422...) fica visível como "não enviado".
 - **Selo:** o texto diz o resultado (Íntegro, Prova pendente, Adulterado); a cor só reforça.
@@ -51,7 +52,7 @@ adb shell cmd connectivity airplane-mode enable    # testa a fila offline; "disa
 adb shell am start -a android.intent.action.VIEW -d "https://<host>/v/<uuid>" com.tracknode.app   # App Link
 adb logcat -d -s AndroidRuntime:E                  # travamentos
 ```
-O emulador alcança a API do host em `10.0.2.2:8080`. Roteiro mínimo: entrar, abrir produto, verificar integridade, registrar evento offline, voltar a ficar online e conferir no servidor, abrir um App Link, sair.
+O emulador alcança a API do host em `10.0.2.2:8080`. Roteiro mínimo: abrir um App Link sem entrar, com o app fechado e com ele aberto; entrar, abrir produto, verificar integridade, registrar evento offline, voltar a ficar online e conferir no servidor, abrir um App Link, sair.
 
 Lições que viraram regra:
 - **Keystore não aceita IV escolhido por quem chama** (`Caller-provided IV not permitted`): deixe o provedor gerar (`AesGcmBox`).

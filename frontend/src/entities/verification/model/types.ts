@@ -10,6 +10,13 @@ export type ProductInfo = Readonly<{
   lotCode: string | null
   description: string | null
   status: string
+  companyName: string | null
+  collection: string | null
+  serialNumber: number | null
+  editionSize: number | null
+  attributes: ReadonlyArray<Readonly<{ name: string; value: string }>>
+  /** Caminho no nosso servidor; null sem foto. */
+  photoUrl: string | null
 }>
 
 export type Coordinates = Readonly<{ latitude: number; longitude: number }>

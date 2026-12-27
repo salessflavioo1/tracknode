@@ -22,6 +22,7 @@ import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.NewEvent
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.productPublicUrl
+import com.tracknode.app.domain.PublicItem
 import com.tracknode.app.domain.Role
 import com.tracknode.app.domain.ScannedCode
 import com.tracknode.app.domain.User
@@ -282,7 +283,9 @@ class ProductsViewModel(private val c: AppDeps, private val searchOn: CoroutineD
     }
 }
 
-private fun scanFailure(error: ApiError): String = if ((error as? ApiError.Http)?.status == 404) "Código não reconhecido" else error.toMessage()
+private fun ApiError.isNotFound(): Boolean = (this as? ApiError.Http)?.status == 404
+
+private fun scanFailure(error: ApiError): String = if (error.isNotFound()) "Código não reconhecido" else error.toMessage()
 
 data class NewProductState(
     val name: String = "", val sku: String = "", val origin: String = "", val lot: String = "", val description: String = "",
@@ -318,6 +321,9 @@ sealed interface DetailState {
     data object Loading : DetailState
     data class Loaded(val detail: ProductDetail) : DetailState
     data class Failed(val message: String) : DetailState
+
+    /** Não é da empresa de quem entrou (ou não existe): a tela mostra o que é público. */
+    data object NotOurs : DetailState
 }
 
 sealed interface VerifyState {
@@ -403,7 +409,7 @@ class ProductDetailViewModel(
             }
             _state.value = when (res) {
                 is ApiResult.Ok -> DetailState.Loaded(res.value)
-                is ApiResult.Failure -> DetailState.Failed(res.error.toMessage())
+                is ApiResult.Failure -> if (res.error.isNotFound()) DetailState.NotOurs else DetailState.Failed(res.error.toMessage())
             }
             // Só pergunta a rede enquanto não a sabe e há transação para ligar, um pedido por vez.
             val hasTx = (res as? ApiResult.Ok)?.value?.let { d -> !d.fromCache && d.events.any { it.onChainTxHash != null } } == true
@@ -449,6 +455,39 @@ class ProductDetailViewModel(
                     else VerifyState.Failed("O servidor ainda não conferiu o evento mais recente. Tente de novo em instantes.")
                 }
                 is ApiResult.Failure -> VerifyState.Failed(res.error.toMessage())
+            }
+        }
+    }
+}
+
+// ---------------- item público (sem conta, ou de outra empresa) ----------------
+
+sealed interface PublicState {
+    data object Loading : PublicState
+    data class Loaded(val item: PublicItem) : PublicState
+    data object NotRegistered : PublicState
+    data class Failed(val message: String) : PublicState
+}
+
+class PublicItemViewModel(private val c: AppDeps, private val productId: String) : ViewModel() {
+    private val _state = MutableStateFlow<PublicState>(PublicState.Loading)
+    val state: StateFlow<PublicState> = _state
+    private val _photo = MutableStateFlow<ByteArray?>(null)
+    val photo: StateFlow<ByteArray?> = _photo
+
+    init {
+        load()
+    }
+
+    fun load() {
+        _state.value = PublicState.Loading
+        viewModelScope.launch {
+            when (val res = c.api.publicItem(productId)) {
+                is ApiResult.Ok -> {
+                    _state.value = PublicState.Loaded(res.value)
+                    _photo.value = res.value.photoId?.let { c.api.photo(it) } // depois: a tela não espera pela foto
+                }
+                is ApiResult.Failure -> _state.value = if (res.error.isNotFound()) PublicState.NotRegistered else PublicState.Failed(res.error.toMessage())
             }
         }
     }
@@ -540,7 +579,8 @@ class NewEventViewModel(private val c: AppDeps, private val productIds: List<Str
 
 data class ScanState(val typed: String = "", val searching: Boolean = false, val error: String? = null)
 
-class ScanViewModel(private val c: AppDeps) : ViewModel() {
+/** [visitor]: sem conta só o QR serve, porque a busca por código é da equipe. */
+class ScanViewModel(private val c: AppDeps, private val visitor: Boolean = false) : ViewModel() {
     private val _state = MutableStateFlow(ScanState())
     val state: StateFlow<ScanState> = _state
     private var lastRaw: String? = null
@@ -560,7 +600,7 @@ class ScanViewModel(private val c: AppDeps) : ViewModel() {
                 _state.update { it.copy(error = null) }
                 open(code.id)
             }
-            is ScannedCode.Sku -> {
+            is ScannedCode.Sku -> if (visitor) _state.update { it.copy(error = "Este código não é um QR do TrackNode.") } else {
                 _state.update { it.copy(searching = true, error = null) }
                 viewModelScope.launch {
                     when (val res = c.products.lookupSku(code.sku)) {

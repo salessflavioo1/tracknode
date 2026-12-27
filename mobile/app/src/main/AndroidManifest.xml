@@ -16,9 +16,11 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.TrackNode">
+        <!-- singleTask: com o app aberto, o link do QR chega à mesma tela. Uma segunda por cima perderia o link para a de baixo. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

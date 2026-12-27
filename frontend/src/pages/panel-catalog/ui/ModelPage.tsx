@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactElement } from 'react'
 import { isLocked, MAX_BATCH, remaining, useCollection, useModel, type Model } from '../../../entities/catalog'
 import type { Company } from '../../../entities/company'
 import { fetchAllItems, useItems, useSummary, type ListedItem } from '../../../entities/item'
+import { ModelPhoto } from '../../../features/model-photo'
 import { QrSheets, usePrint, type Label } from '../../../features/print-sheets'
 import { Button, Failure, Field, Head, LinkTo, Loaded } from '../../../shared/ui/panel'
 import { ItemTable } from '../../../widgets/item-table'
@@ -48,6 +49,7 @@ function ModelView({ model, company, writable }: Readonly<{ model: Model; compan
       </Head>
       <div className="p-stack" style={{ gap: 24 }}>
         <Loaded query={summary}>{(s) => <SituationCard model={model} summary={s} items={loaded} />}</Loaded>
+        <ModelPhoto model={model} writable={writable} />
         <Loaded query={items}>
           {() =>
             loaded.length === 0 ? (

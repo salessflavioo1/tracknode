@@ -5,6 +5,7 @@ import com.tracknode.app.data.session.SessionManager
 import com.tracknode.app.domain.BlockchainStatus
 import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.Product
+import com.tracknode.app.domain.PublicItem
 import com.tracknode.app.domain.TimelineEvent
 import com.tracknode.app.domain.User
 import com.tracknode.app.domain.VerificationReport
@@ -44,14 +45,26 @@ class TrackNodeApi(
     suspend fun blockchainStatus(): ApiResult<BlockchainStatus> =
         get(seg("blockchain", "status"), serializer = BlockchainStatusDto.serializer()).map { it.toDomain() }
 
+    suspend fun verification(productId: String): ApiResult<VerificationReport> = verified(productId, VerificationDto.serializer()).map { it.toDomain() }
+
+    /** A mesma verificação, com o item e o histórico: para quem não tem conta ou lê o QR de outra empresa. */
+    suspend fun publicItem(productId: String): ApiResult<PublicItem> = verified(productId, PublicItemDto.serializer()).map { it.toDomain() }
+
+    /** Foto do modelo; nulo se não der para baixar: a tela segue sem ela. */
+    suspend fun photo(id: String): ByteArray? = try {
+        http.bytes(seg("public", "photos", id))
+    } catch (_: IOException) {
+        null
+    }
+
     /** Rota pública: sem token, então 401 nunca acontece nem dispara renovação. */
-    suspend fun verification(productId: String): ApiResult<VerificationReport> {
+    private suspend fun <T> verified(productId: String, serializer: DeserializationStrategy<T>): ApiResult<T> {
         val reply = try {
             http.send("GET", seg("public", "verifications", productId))
         } catch (_: IOException) {
             return ApiResult.Failure(ApiError.Network)
         }
-        return reply.decode(json, VerificationDto.serializer()).map { it.toDomain() }
+        return reply.decode(json, serializer)
     }
 
     suspend fun listUsers(): ApiResult<List<User>> =

@@ -32,6 +32,7 @@ type Config struct {
 	TrustedProxy     []netip.Prefix
 	CORSOrigins      []string
 	HSTSMaxAge       time.Duration // 0 = Strict-Transport-Security desligado (dev em HTTP)
+	PhotosDir        string        // pasta das fotos dos modelos; vazia = fotos desligadas
 	AndroidLink      *AndroidLink  // nil = /.well-known/assetlinks.json responde 404
 }
 
@@ -53,7 +54,8 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	}
 	cfg := Config{HTTPAddr: def("HTTP_ADDR", ":8080"), AutoMigrate: def("AUTO_MIGRATE", "true") == "true",
 		AdminEmail: getenv("ADMIN_EMAIL"), AdminPassword: getenv("ADMIN_PASSWORD"),
-		PlatformEmail: getenv("PLATFORM_EMAIL"), PlatformPassword: getenv("PLATFORM_PASSWORD")}
+		PlatformEmail: getenv("PLATFORM_EMAIL"), PlatformPassword: getenv("PLATFORM_PASSWORD"),
+		PhotosDir: getenv("PHOTOS_DIR")}
 
 	d, err := db.ParseDriver(getenv("DB_DRIVER"))
 	if err != nil {

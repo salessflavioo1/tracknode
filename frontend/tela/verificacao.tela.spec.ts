@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { eventJson, reportJson } from '../src/entities/verification/model/fixtures'
+import { eventJson, itemJson, reportJson } from '../src/entities/verification/model/fixtures'
 
 // Teste de tela leve (AGENTS.md, Testes): a página que o QR abre, num celular emulado, com a API simulada.
 // Confere os estados que o usuário vê e que nada vaza da largura da tela. Fora do CI: pnpm tela.
@@ -60,4 +60,19 @@ test('"Acesso da empresa" leva ao painel, só a partir da página inicial', asyn
   await semRolagemLateral(page)
   await page.getByRole('link', { name: 'Acesso da empresa' }).click()
   await expect(page.getByRole('heading', { name: 'Painel da empresa' })).toBeVisible()
+})
+
+test('item numerado com foto cabe no celular; foto que não abre some', async ({ page }) => {
+  await simula(page, 200, reportJson({ product: itemJson({ attributes: [{ name: 'Composição do tecido externo', value: 'Sarja'.repeat(12) }] }) }))
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#334155"/></svg>'
+  await page.route('**/api/v1/public/photos/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: svg }))
+  await page.goto(`/v/${ID}`)
+  await expect(page.getByRole('img', { name: 'Foto do modelo Jaqueta X' })).toBeVisible()
+  await expect(page.getByText('7 de 50')).toBeVisible()
+  await semRolagemLateral(page)
+
+  await page.route('**/api/v1/public/photos/**', (route) => route.fulfill({ status: 404, body: '' }))
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Jaqueta X' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Foto do modelo Jaqueta X' })).toHaveCount(0)
 })

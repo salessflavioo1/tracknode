@@ -82,7 +82,7 @@ class AppContainer(context: Context) : AppDeps {
 
     val labels = ProductLabels(appContext)
 
-    /** Produto aberto por um QR (App Link) antes do login: abre depois que entrar. */
+    /** Item aberto por um QR (App Link), até a tela navegar: a ficha pública sem conta, a da equipe com ela. */
     val pendingDeepLink = MutableStateFlow<String?>(null)
 
     override suspend fun logout() {

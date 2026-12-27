@@ -30,6 +30,7 @@ O mesmo vale para a prova v3 (decisão prova-v3-itens): uma imagem anterior a el
 - Cada banco tem um backup agendado **diário às 03:00**, gravado no disco da própria VPS (retenção: hml 7 cópias/14 dias, prod 14 cópias/30 dias).
 - Backup só na VPS não protege contra perda da máquina. Configure um destino externo (S3, SFTP ou WebDAV) em *Storages* do Coolify e ligue `save_s3` nos dois agendamentos.
 - Antes de uma mudança arriscada, rode um backup manual (*Backup now* no Coolify).
+- **Fotos dos modelos:** ficam no volume `photos` (`PHOTOS_DIR`), que **não** entra no backup do banco. Copie a pasta junto, no mesmo dia. Perder o volume não afeta provas nem selos: as páginas saem sem foto até alguém enviar outra no painel.
 - **Restaurar:** crie um banco vazio descartável, restaure o arquivo `.dmp` com `pg_restore` (confira antes com `pg_restore -l arquivo.dmp`), aponte uma instância de teste para ele e só então substitua o banco real. Teste esta restauração em hml antes de precisar dela em prod.
 
 ## 4. Blockchain (ProofRegistry)

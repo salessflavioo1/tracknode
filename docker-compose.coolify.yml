@@ -18,6 +18,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       PLATFORM_EMAIL: ${PLATFORM_EMAIL:-}
       PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:-}
+      PHOTOS_DIR: /var/lib/tracknode/photos
       RATE_LIMIT: "true"
       # Redes internas do Docker e do Coolify: o Traefik do Coolify (10.x) e o nginx (web, 172.x)
       # ficam na frente da API, que só é alcançável por eles (sem porta publicada).
@@ -32,6 +33,8 @@ services:
       ETH_PRIVATE_KEY: ${ETH_PRIVATE_KEY:-}
       ANDROID_APP_PACKAGE: ${ANDROID_APP_PACKAGE:-com.tracknode.app}
       ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+    volumes:
+      - photos:/var/lib/tracknode/photos # sobrevive aos deploys; não entra no backup do banco (runbook, seção 3)
   web:
     build:
       context: ./frontend
@@ -40,3 +43,5 @@ services:
       - api
     environment:
       API_UPSTREAM: api-${COOLIFY_RESOURCE_UUID:-local}:8080 # nunca só "api" (ver acima)
+volumes:
+  photos:

@@ -58,6 +58,17 @@ data class EventCheck(val eventId: String, val seal: Seal, val onChainChecked: B
 
 data class VerificationReport(val seal: Seal, val checkedAt: String, val events: List<EventCheck>)
 
+/** O que qualquer pessoa vê de um item ao escanear o QR, sem conta. */
+data class PublicItem(
+    val product: Product,
+    val companyName: String?,
+    /** Foto do modelo; nulo sem foto. Ilustrativa: não entra na prova. */
+    val photoId: String?,
+    val report: VerificationReport,
+    val events: List<TimelineEvent>,
+    val chainId: Long?,
+)
+
 /** Evento criado sem rede, esperando o WorkManager enviar. [rejection] preenchido = o servidor recusou. */
 data class PendingEvent(
     val clientEventId: String,

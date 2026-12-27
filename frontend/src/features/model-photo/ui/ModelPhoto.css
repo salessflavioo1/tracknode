@@ -1,0 +1,6 @@
+.photo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.photo-row > .p-stack { flex: 1 1 240px; }
+.photo-thumb { width: 160px; height: 160px; flex: none; border-radius: 12px; object-fit: contain; background: var(--photo-bg); }
+.photo-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 132px; border: 1px dashed #64748b; border-radius: 12px; background: #fff; color: var(--cobalt); font: 500 15px/20px var(--font-ui); cursor: pointer; }
+.photo-drop:hover { background: var(--paper); }
+.photo-drop:disabled { color: var(--muted); cursor: default; }

@@ -103,7 +103,7 @@ Empresa ── Coleção ── Modelo ── Item (tem o QR) ── Eventos ─
 |---|---|---|
 | 1. Base | Empresas, isolamento, coleção, modelo, item numerado, prova v3 e ordem das etapas (API) | Duas empresas não se enxergam; QRs e provas antigas seguem iguais |
 | 2. Operação (na hml desde 2026-12-27, em validação) | Painel web, geração em lote, folhas de impressão, app da equipe ajustado | Uma coleção de 50 peças é criada, impressa e movimentada em hml |
-| 3. Consulta | App sem login; página pública com coleção, número e foto do modelo | Qualquer pessoa escaneia e vê a peça, com e sem app |
+| 3. Consulta (na hml desde 2026-12-27, em validação) | App sem login; página pública com coleção, número e foto do modelo | Qualquer pessoa escaneia e vê a peça, com e sem app |
 | 4. Posse | Conta de cliente, código secreto, "Meus itens", transferência, perdido ou roubado | Uma peça é assumida e transferida entre duas contas em hml |
 
 - Cada fase é validada em hml antes da seguinte. Telas novas passam pelo desenho aprovado.
@@ -121,6 +121,5 @@ Antes de abrir contas a clientes reais: política de privacidade, consentimento 
 
 | Ponto | Até quando | Recomendação |
 |---|---|---|
-| Onde guardar as fotos dos modelos | Fase 3 | Armazenamento de arquivos separado do banco |
 | Serviço de envio de e-mail | Fase 4 | Provedor pronto, com chave no Coolify |
 | Domínio definitivo | Primeira impressão real | Domínio próprio do TrackNode, comum a todas as empresas |

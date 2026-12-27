@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -103,6 +104,18 @@ class ProductDetailViewModelTest {
         vm.load(quiet = true)
         runCurrent()
         assertEquals("Café", shownName(vm))
+    }
+
+    @Test
+    fun `item de outra empresa leva a ficha publica, e servidor com problema nao`() = runTest(main) {
+        var status = 404
+        val vm = vm { ApiResult.Failure(ApiError.Http(status, null, "x")) }
+        runCurrent()
+        assertEquals(DetailState.NotOurs, vm.state.value)
+        status = 500
+        vm.load()
+        runCurrent()
+        assertTrue(vm.state.value is DetailState.Failed)
     }
 
     @Test

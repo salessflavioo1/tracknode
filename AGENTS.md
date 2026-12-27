@@ -40,7 +40,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 
 - Cliente do mesmo back-end HTTP; regra de negócio e prova ficam no servidor, o app só valida formato.
 - Offline: leituras do Room; eventos criados sem rede vão para a fila do WorkManager com `clientEventId` (UUID) idempotente. Resposta 403 deixa o item visível como não enviado.
-- Quatro abas (Início, Produtos, Escanear, Perfil), cada uma com pilha própria; o App Link `/v/{id}` abre o produto na aba Escanear (guardado até o login).
+- Quatro abas (Início, Produtos, Escanear, Perfil), cada uma com pilha própria; o App Link `/v/{id}` abre o produto na aba Escanear. Sem login, o app lê o QR e mostra a ficha pública do item, também pelo App Link; item de outra empresa abre essa mesma ficha.
 - Tokens só no Android Keystore. Protótipo de referência: `docs/prototipo/tracknode-prototipo-app.html`.
 
 ### Front-end (`frontend/src/`)

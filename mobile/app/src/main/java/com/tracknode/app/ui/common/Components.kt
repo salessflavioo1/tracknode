@@ -309,6 +309,15 @@ fun BrandMark(size: androidx.compose.ui.unit.Dp) {
 /** Fonte de destaque da web (--font-display): logotipo e número do item. */
 val BrandFont = FontFamily(Font(R.font.space_grotesk_bold, FontWeight.Bold))
 
+/** "7 de 50": o número do item em destaque. */
+@Composable
+fun ItemNumber(serial: Int, edition: Int?) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("$serial", Modifier.alignByBaseline(), fontSize = 48.sp, lineHeight = 52.sp, fontFamily = BrandFont, fontWeight = FontWeight.Bold)
+        edition?.let { Text("de $it", Modifier.alignByBaseline(), fontSize = 20.sp, fontFamily = BrandFont, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
 /** Nome com "Node" na cor primária. [large]: marca em cima do nome (login); senão, lado a lado (Início). */
 @Composable
 fun BrandWordmark(large: Boolean = false) {

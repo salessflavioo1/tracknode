@@ -51,12 +51,12 @@ type productJSON struct {
 	CreatedAt     string  `json:"createdAt"`
 	UpdatedAt     string  `json:"updatedAt"`
 	// Só nos itens numerados; null no produto avulso.
-	ModelID      *string         `json:"modelId"`
-	ModelCode    *string         `json:"modelCode"`
-	Collection   *string         `json:"collection"`
-	SerialNumber *int            `json:"serialNumber"`
-	EditionSize  *int            `json:"editionSize"`
-	Attributes   json.RawMessage `json:"attributes"` // lista, vazia quando não há
+	ModelID      *string     `json:"modelId"`
+	ModelCode    *string     `json:"modelCode"`
+	Collection   *string     `json:"collection"`
+	SerialNumber *int        `json:"serialNumber"`
+	EditionSize  *int        `json:"editionSize"`
+	Attributes   []attribute `json:"attributes"` // lista, vazia quando não há
 }
 
 type lastEventJSON struct {
@@ -84,12 +84,19 @@ func positive(n int) *int {
 	return &n
 }
 
-// attributesJSON repassa a lista gravada; texto estragado no banco sai como lista vazia em vez de quebrar a resposta.
-func attributesJSON(raw string) json.RawMessage {
-	if raw == "" || !json.Valid([]byte(raw)) {
-		return json.RawMessage("[]")
+type attribute struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// attributes lê a lista gravada e devolve sempre a forma do contrato: um item estragado direto no banco não pode impedir o
+// painel e o app de abrir a lista inteira.
+func attributes(raw string) []attribute {
+	var list []attribute
+	if json.Unmarshal([]byte(raw), &list) != nil || list == nil {
+		return []attribute{}
 	}
-	return json.RawMessage(raw)
+	return list
 }
 
 func toJSON(p Product) productJSON {
@@ -97,7 +104,7 @@ func toJSON(p Product) productJSON {
 		ID: p.ID, Name: p.Name, SKU: p.SKU, Origin: httpx.Ptr(p.Origin), LotCode: httpx.Ptr(p.LotCode), Description: httpx.Ptr(p.Description),
 		CurrentStatus: p.CurrentStatus, CreatedAt: httpx.FormatTime(p.CreatedAt), UpdatedAt: httpx.FormatTime(p.UpdatedAt),
 		ModelID: httpx.Ptr(p.ModelID), ModelCode: httpx.Ptr(p.ModelCode), Collection: httpx.Ptr(p.Collection),
-		SerialNumber: positive(p.Serial), EditionSize: positive(p.EditionSize), Attributes: attributesJSON(p.Attributes),
+		SerialNumber: positive(p.Serial), EditionSize: positive(p.EditionSize), Attributes: attributes(p.Attributes),
 	}
 }
 

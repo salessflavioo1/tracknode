@@ -25,5 +25,11 @@ fun Product.subtitle(): String = if (serialNumber == null) skuAndLot() else deta
 /** O mesmo com todos os atributos, para o detalhe. */
 fun Product.fullDetails(): String = detailsText(attributes)
 
+/** Os atributos sem a coleção, que a tela pública já mostra junto do nome da empresa. */
+fun Product.attributesText(): String = copy(collection = null).fullDetails()
+
+/** "Ateliê Norte · Inverno 2027". */
+fun PublicItem.fromText(): String = listOfNotNull(companyName, product.collection).joinToString(" · ")
+
 private fun Product.detailsText(shown: List<Attribute>): String =
     (listOfNotNull(collection) + shown.map { "${it.name.lowercase()} ${it.value}" }).joinToString(", ")
