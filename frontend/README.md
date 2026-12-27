@@ -11,6 +11,6 @@ pnpm e2e          # Playwright; exige a API no ar. Para o teste com dados: E2E_A
 
 O QR impresso no produto aponta para `/v/{uuid}`. Em produção sirva `dist/` com *fallback* para `index.html` nesse caminho e a API na mesma origem (ou, só para a página pública, configure `CORS_ALLOWED_ORIGINS` no back-end). Fora de `/v/{uuid}` e `/painel`, nenhum caminho consulta o servidor.
 
-O painel fica em `/painel`, num pacote separado que a página pública não baixa. Ele exige a API na mesma origem, por causa do cookie de sessão (decisão sessao-do-painel). `e2e/painel.spec.ts` percorre criar, gerar, imprimir e registrar com a API no ar; `tela/painel.tela.spec.ts` confere as telas com a API simulada.
+O painel fica em `/painel` (link "Acesso da empresa" no rodapé da página inicial, nunca na do QR), num pacote separado que a página pública não baixa. Ele exige a API na mesma origem, por causa do cookie de sessão (decisão sessao-do-painel). `e2e/painel.spec.ts` percorre criar, gerar, imprimir e registrar com a API no ar; `tela/painel.tela.spec.ts` confere as telas com a API simulada.
 
 O selo sempre diz o resultado em texto (Íntegro, Prova pendente, Adulterado, Sem registro). Um evento antigo pendente ou adulterado nunca fica escondido atrás de "ver anteriores".

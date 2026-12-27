@@ -48,3 +48,16 @@ test('servidor fora do ar não vira veredito: oferece tentar de novo', async ({ 
   await expect(page.getByRole('heading', { name: /^(Íntegro|Adulterado|Prova pendente)$/ })).toHaveCount(0)
   await semRolagemLateral(page)
 })
+
+test('"Acesso da empresa" leva ao painel, só a partir da página inicial', async ({ page }) => {
+  await simula(page, 200, reportJson())
+  await page.goto(`/v/${ID}`)
+  await expect(page.getByRole('status', { name: 'Selo de integridade' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Acesso da empresa' })).toHaveCount(0)
+
+  await page.route('**/api/v1/auth/panel/refresh', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"invalid_refresh_token","message":"Sessão expirada. Entre de novo."}}' }))
+  await page.goto('/')
+  await semRolagemLateral(page)
+  await page.getByRole('link', { name: 'Acesso da empresa' }).click()
+  await expect(page.getByRole('heading', { name: 'Painel da empresa' })).toBeVisible()
+})
