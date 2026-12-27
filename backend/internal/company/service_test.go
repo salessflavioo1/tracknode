@@ -65,6 +65,8 @@ func TestUpdateSettings(t *testing.T) {
 		"etapa desconhecida":     {Settings{Steps: &[]Step{{"VOANDO", "x"}}}, ErrInvalid},
 		"etapa repetida":         {Settings{Steps: &[]Step{{"SOLD", "a"}, {"SOLD", "b"}}}, ErrInvalid},
 		"etapa sem nome":         {Settings{Steps: &[]Step{{"SOLD", "  "}}}, ErrInvalid},
+		"plurais":                {Settings{CollectionLabelPlural: ptr("Safras"), ItemLabelPlural: ptr("Garrafas")}, nil},
+		"plural vazio":           {Settings{ItemLabelPlural: ptr("")}, ErrInvalid},
 		"nome de exibição vazio": {Settings{ItemLabel: ptr(" ")}, ErrInvalid},
 	}
 	for name, tc := range tests {

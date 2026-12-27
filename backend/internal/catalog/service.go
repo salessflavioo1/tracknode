@@ -39,7 +39,7 @@ type TxRunner interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// Items é a porta para os itens. Create grava cada item com o evento Criado e a prova local, na transação do ctx, e
+// Items é a porta para os itens. Create grava cada item com o evento Criado, a prova local e o código secreto, na transação do ctx, e
 // devolve ErrItemCodeConflict se um código já existe. BySerial relê os itens de uma geração.
 type Items interface {
 	Create(ctx context.Context, items []NewItem) ([]Item, error)

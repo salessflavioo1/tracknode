@@ -44,3 +44,26 @@ ORDER BY created_at DESC, id DESC LIMIT ?;
 
 -- name: UpdateProductStatus :execrows
 UPDATE products SET current_status = sqlc.arg(current_status), updated_at = sqlc.arg(updated_at) WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
+
+-- products.name usa a ordenação do servidor, que ignora acentos: o COLLATE dá o mesmo resultado do PostgreSQL.
+-- Busca do painel: filtro nulo (ou status vazio) não filtra. A primeira página usa um cursor no futuro.
+-- name: SearchProducts :many
+SELECT * FROM products
+WHERE company_id = sqlc.arg(company_id)
+  AND (sqlc.arg(model_id) IS NULL OR model_id = sqlc.arg(model_id))
+  AND (sqlc.arg(collection_name) IS NULL OR collection_name = sqlc.arg(collection_name))
+  AND (sqlc.arg(lot) IS NULL OR lot_code = sqlc.arg(lot))
+  AND (sqlc.arg(status) = '' OR current_status = sqlc.arg(status))
+  AND (LOWER(sku) LIKE sqlc.arg(pattern) OR LOWER(name) COLLATE utf8mb4_bin LIKE sqlc.arg(pattern))
+  AND (created_at < sqlc.arg(after_at) OR (created_at = sqlc.arg(after_at) AND id < sqlc.arg(after_id)))
+ORDER BY created_at DESC, id DESC LIMIT ?;
+
+-- name: CountProductsByStatus :many
+SELECT current_status, COUNT(*) AS total FROM products
+WHERE company_id = sqlc.arg(company_id)
+  AND (sqlc.arg(model_id) IS NULL OR model_id = sqlc.arg(model_id))
+  AND (sqlc.arg(collection_name) IS NULL OR collection_name = sqlc.arg(collection_name))
+  AND (sqlc.arg(lot) IS NULL OR lot_code = sqlc.arg(lot))
+  AND (sqlc.arg(status) = '' OR current_status = sqlc.arg(status))
+  AND (LOWER(sku) LIKE sqlc.arg(pattern) OR LOWER(name) COLLATE utf8mb4_bin LIKE sqlc.arg(pattern))
+GROUP BY current_status;

@@ -10,16 +10,20 @@ Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`
 | `POST /auth/login` `{email,password}` | público | 200 sessão · 401 `invalid_credentials` |
 | `POST /auth/refresh` `{refreshToken}` | público | 200 sessão nova (o refresh é de uso único) · 401 `invalid_refresh_token` |
 | `POST /auth/logout` `{refreshToken}` | público | 204 (idempotente) |
+| `POST /auth/panel/login` `{email,password}` · `POST /auth/panel/refresh` · `POST /auth/panel/logout` | público, só da mesma origem | Sessão do painel web (decisão sessao-do-painel): 200 `{accessToken, accessExpiresAt, user}`, com o refresh só no cookie `tracknode_painel`; o logout responde 204 e apaga o cookie. Erros como nas rotas acima, mais 403 `cross_origin` |
 | `GET /auth/me` | qualquer perfil | 200 usuário |
 | `GET /users` · `POST /users` · `PATCH /users/{id}` | ADMIN, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 200/201 · 409 `email_conflict` · 422 · 401 se a conta foi desativada · 403 `forbidden` se já não é ADMIN, mesmo com token emitido antes da mudança. O `PATCH` `{role?, active?, password?}` grava tudo ou nada; 422 ao desativar ou rebaixar a própria conta ou o último ADMIN ativo |
-| `GET /company` · `PATCH /company` `{collectionLabel?, itemLabel?, steps?}` | qualquer perfil · ADMIN | 200 a própria empresa · 422. O nome só a plataforma muda. `steps` é `[{status, label}]`, as etapas que as telas oferecem (vazio = todas); a API aceita qualquer status conhecido |
+| `GET /company` · `PATCH /company` `{collectionLabel?, itemLabel?, collectionLabelPlural?, itemLabelPlural?, steps?}` | qualquer perfil · ADMIN | 200 a própria empresa · 422. O nome só a plataforma muda. `steps` é `[{status, label}]`, as etapas que as telas oferecem (vazio = todas); a API aceita qualquer status conhecido |
 | `GET /companies` · `POST /companies` `{name, adminEmail, adminPassword}` · `PATCH /companies/{id}` `{name?, active?}` | PLATFORM, **conferido no banco a cada pedido** | 200/201 · 409 `company_conflict` ou `email_conflict` · 422 · 404. Criar grava a empresa e o primeiro ADMIN dela, os dois ou nenhum |
 | `GET /collections` · `GET /collections/{id}` | qualquer perfil | 200 · 404 |
 | `POST /collections` `{name, description?}` · `PATCH /collections/{id}` `{name?, description?, archived?}` | ADMIN, OPERATOR, conferido no banco | 201/200 · 409 `collection_conflict` · 409 `locked` (mudar o nome com itens gerados) · 422 · 404 |
 | `GET /models?collection=` · `GET /models/{id}` | qualquer perfil | 200 · 404. `editionSize: null` = sem limite; `generatedCount` acima de zero = cadastro travado |
 | `POST /models` `{collectionId, name, code, origin?, description?, editionSize?, attributes?}` · `PATCH /models/{id}` | ADMIN, OPERATOR, conferido no banco | 201/200 · 409 `model_code_conflict` · 409 `collection_archived` · 409 `locked` (já há itens) · 422 · 404. `attributes` é `[{name, value}]`, até 20 por item |
-| `POST /models/{id}/items` `{quantity, clientBatchId, attributes?}` | ADMIN, OPERATOR, conferido no banco | 201 `{batchId, modelId, firstSerial, quantity, createdAt, items:[{id, sku, serialNumber}]}` · 409 `edition_exceeded` · 409 `collection_archived` · 409 `client_batch_conflict` · 409 `sku_conflict` · 422 · 404. De 1 a 500 itens, todos ou nenhum, cada um com o evento Criado. Repetir o `clientBatchId` com o mesmo pedido devolve os mesmos itens |
-| `GET /products?lot=&model=&limit=&cursor=` · `GET /products/{id}` · `GET /lookup/sku/{sku}` | qualquer perfil | 200 · 404 · 400 `bad_request` (limit/cursor). A lista é paginada (ver "Paginação"), do mais recente para o mais antigo |
+| `POST /models/{id}/items` `{quantity, clientBatchId, attributes?}` | ADMIN, OPERATOR, conferido no banco | 201 `{batchId, modelId, firstSerial, quantity, createdAt, items:[{id, sku, serialNumber, secretCode}]}` · 409 `edition_exceeded` · 409 `collection_archived` · 409 `client_batch_conflict` · 409 `sku_conflict` · 422 · 404. De 1 a 500 itens, todos ou nenhum, cada um com o evento Criado. Repetir o `clientBatchId` com o mesmo pedido devolve os mesmos itens, com `secretCode: null`: o código só aparece na primeira resposta (decisão codigo-secreto) |
+| `POST /item-codes` `{productIds}` | ADMIN, OPERATOR, conferido no banco | 201 `{codes:[{productId, sku, secretCode}]}`, na ordem pedida · 404 · 409 `item_cancelled` · 422. De 1 a 500 itens, todos ou nenhum; o código anterior de cada um deixa de valer |
+| `POST /events/batch` `{status, location?, description?, recordedAt, items:[{productId, clientEventId}]}` | ADMIN, OPERATOR, conferido no banco | 200 `{results:[{productId, event, error}]}`, na ordem pedida · 422 (dado comum inválido: nada é gravado). De 1 a 100 itens; cada um é gravado sozinho, e o recusado vem com `event: null` e `error: {code, message}` (os códigos de `POST /products/{id}/events`, ou `internal` numa falha passageira do servidor: repita com o mesmo `clientEventId`), sem desfazer os outros. Repetir com os mesmos `clientEventId` não duplica |
+| `GET /products/summary?q=&model=&collection=&status=&lot=` | qualquer perfil | 200 `{total, byStatus:{STATUS: n}}` com os filtros da lista · 422 status desconhecido |
+| `GET /products?q=&model=&collection=&status=&lot=&limit=&cursor=` · `GET /products/{id}` · `GET /lookup/sku/{sku}` | qualquer perfil | 200 · 404 · 400 `bad_request` (limit/cursor). A lista é paginada (ver "Paginação"), do mais recente para o mais antigo |
 | `POST /products` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 201 · 409 `sku_conflict` · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava |
 | `GET /products/{id}/events?limit=&cursor=` | qualquer perfil | 200, mais recente primeiro, com `transactionHash` e `onChainTxHash` (`null` = pendente), paginado (ver "Paginação") · 400 `bad_request` (limit/cursor) · 404 produto inexistente ou de outra empresa |
 | `POST /products/{id}/events` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 201 · 404 · 409 `client_event_conflict` · 409 `event_out_of_order` (decisão ordem-das-etapas) · 409 `proof_chain_broken` (o último evento do produto está sem prova legível no banco; nada é gravado, decisão prova-v2-encadeada) · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava. Idempotente por `clientEventId` (UUID): repetir no mesmo produto devolve o mesmo evento; o mesmo `clientEventId` já usado em outro produto devolve 409 e não grava nada |
@@ -28,7 +32,8 @@ Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`
 | `GET /public/verifications/{productId}` | **público**, sem dados de usuários | 200 relatório com `seal` (`INTACT`, `PENDING`, `TAMPERED`, `NONE`), o selo de cada evento e `chainId` (a rede das provas, de `ETH_CHAIN_ID`; `null` com a blockchain desligada), para a página levar cada `onChainTxHash` a um explorador da Ethereum · 404 |
 
 Sessão: `{accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, user:{id,email,role,active,companyId}}` (`companyId` é `null` na conta da plataforma).
-Produto: além do cadastro, `modelId`, `modelCode`, `collection`, `serialNumber`, `editionSize` (todos `null` no produto avulso) e `attributes` (lista).
+Produto: além do cadastro, `modelId`, `modelCode`, `collection`, `serialNumber`, `editionSize` (todos `null` no produto avulso) e `attributes` (lista). Só em `GET /products`, cada um traz também `lastEvent` `{status, location, timestamp, onChainTxHash}`, ou `null` sem eventos; não é um veredito, o selo só sai da verificação.
+Filtros de `GET /products`: `q` procura um trecho do código ou do nome sem diferenciar maiúsculas; `collection` é o nome do agrupador; `status` é o status do produto. Os preenchidos se somam.
 Evento (entrada): `{status, location?, description?, latitude?, longitude?, accuracyMeters?, clientEventId, recordedAt}` (`recordedAt` em RFC 3339).
 
 ## Paginação (decisão paginacao-por-cursor)
@@ -49,14 +54,14 @@ Resposta `429` com `Retry-After` (segundos) e `{"error":{"code":"rate_limited",.
 
 | Rota | Limite |
 |---|---|
-| `POST /auth/login` | 10 por minuto por IP **e** 10 senhas erradas por 15 min por par (IP, e-mail sem diferenciar maiúsculas). Login certo não conta, e quem erra de outro IP não trava o dono da conta |
-| `POST /auth/refresh` e `POST /auth/logout` | 30 por minuto por IP, somados (um balde só para as duas rotas) |
+| `POST /auth/login` e `POST /auth/panel/login` | 10 por minuto por IP **e** 10 senhas erradas por 15 min por par (IP, e-mail sem diferenciar maiúsculas). Login certo não conta, e quem erra de outro IP não trava o dono da conta |
+| `POST /auth/refresh`, `POST /auth/logout` e as mesmas do painel | 30 por minuto por IP, somados (um balde só para as quatro rotas) |
 | `GET /public/verifications/{id}` | 60 por minuto por IP (mais o cache de 10 s por produto) |
 
 O IP vem de `RemoteAddr`; IPv6 conta por bloco /64. `X-Forwarded-For` só é considerado quando a conexão chega de um proxy listado em `TRUSTED_PROXIES`; fora disso o cabeçalho é ignorado, porque qualquer cliente poderia forjá-lo para escapar do limite.
 
 ## CORS
 
-Desligado por padrão (o app Android não usa CORS). `CORS_ALLOWED_ORIGINS` libera origens exatas, sem curinga e sem cookies (a autenticação é por `Authorization`). Cabeçalhos expostos ao navegador: `Retry-After`, `WWW-Authenticate` e `X-Next-Cursor`.
+Desligado por padrão (o app Android não usa CORS). `CORS_ALLOWED_ORIGINS` libera origens exatas, sem curinga e sem cookies (a autenticação é por `Authorization`). O painel só funciona na mesma origem da API: o cookie dele é `SameSite=Strict` e as rotas `/auth/panel` recusam outra origem. Cabeçalhos expostos ao navegador: `Retry-After`, `WWW-Authenticate` e `X-Next-Cursor`.
 
 Pendência conhecida: o limite é em memória, então com várias instâncias da API cada uma conta separado; nesse caso o limite deve passar para o proxy ou para um armazenamento compartilhado.

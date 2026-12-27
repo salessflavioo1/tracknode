@@ -22,6 +22,8 @@ class OutboxProcessor(private val api: TrackNodeApi, private val outbox: OutboxD
 
     suspend fun drain(): OutboxOutcome {
         for (item in outbox.sendable()) {
+            // Saiu da fila enquanto os anteriores iam (a conta saiu, ou o envio direto terminou): não é mais para enviar.
+            if (outbox.count(item.clientEventId) == 0) continue
             val request = CreateEventRequest(
                 status = item.status, location = item.location, description = item.description,
                 latitude = item.latitude, longitude = item.longitude, accuracyMeters = item.accuracyMeters,

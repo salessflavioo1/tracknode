@@ -20,16 +20,20 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Coleções, modelos e geração de itens numerados (decisão itens-numerados). `Generate` trava a coleção, depois o modelo, confere o `clientBatchId` (tabela `item_batches`), numera a partir de `generated_count` e chama a porta `Items`, que grava cada item com o evento Criado e a prova, tudo na mesma transação.
 - `ErrLocked`: com itens gerados, o modelo e o nome da coleção não mudam, porque a prova v3 os cobre.
 
+### `ownership`
+- Posse dos itens. Hoje só emite o código secreto (decisão codigo-secreto): `Issue`, chamado na transação da geração, e `Reissue`, para itens que já existem. O banco guarda `HashCode(id, código)`; nenhuma rota lê o código depois.
+
 ### `auth`
 - **Empresa:** `User.CompanyID` nunca muda e vai no token; `Claims.consistent` exige empresa na equipe e nenhuma na plataforma. Gestão de usuários, trava de administradores e "último ADMIN" são por empresa. `enabled` (conta e empresa ativas) vale no login, no refresh e nas guardas que releem o banco. Guardas: `Read` (equipe, pelo token), `Write`, `Admin` e `Platform`.
 - Perfis `ADMIN`/`OPERATOR`/`AUDITOR` (`AUDITOR` só lê). Porta `PasswordHasher` (bcrypt custo 12, máx. 72 bytes); senha mínima de 12 caracteres.
 - `Authenticate` devolve sempre `ErrInvalidCredentials` (inexistente, errada ou inativo) e gasta um `Verify` com hash de referência quando o e-mail não existe.
 - Sessão conforme decisão sessao-jwt-e-refresh; autorização por perfil nas rotas em `cmd/api/routes.go`. Leitura confia no perfil do token (até 15 min de atraso); gravação e gestão de usuários não (decisão perfil-conferido-no-banco): as guardas `RequireActiveWrite` (`Guards().Write`, produtos e eventos) e `RequireActiveAdmin` (`Guards().Admin`, `/users`) releem o usuário no banco a cada pedido, e `UpdateUser` e `CreateUserAs` exigem, dentro da transação, que quem pede esteja entre os ADMINs ativos travados (`ErrForbidden` → 403). `CreateUser`, sem ator, é só para o bootstrap.
 - `Service.UpdateUser(ctx, actorID, id, UserPatch)` aplica perfil, situação e senha numa só transação (tudo ou nada). Regras no service: ninguém desativa nem rebaixa a própria conta; o último ADMIN ativo não pode ser desativado nem rebaixado (os ADMINs ativos são travados com `LockActiveAdmins` antes do usuário, sempre nessa ordem, então rebaixamentos simultâneos não passam juntos); desativar ou trocar a senha revoga as sessões. `Refresh` e `Login` travam o usuário (`FindByIDForUpdate`) antes de gravar refresh token, na mesma ordem (usuário, depois tokens); o `Login` só abre a sessão se o hash da senha conferida ainda é o do banco (decisão perfil-conferido-no-banco).
+- **Painel web** (`panel.go`, decisão sessao-do-painel): `/auth/panel/{login,refresh,logout}` usam o mesmo service e os mesmos limites; muda só o transporte do refresh, num cookie `HttpOnly`.
 - Limite de senhas erradas no handler (`WithLoginFailureLimiter`): por par (origem, e-mail), só a falha consome ficha; a origem vem de `cmd/api` (IP, IPv6 agrupado por /64).
 
 ### `product`
-- Itens: produtos avulsos e itens numerados (`Numbered`, cópia do modelo feita na geração). `Get` filtra pela empresa; `GetPublic`, sem filtro, é só da verificação pública. `Service.ApplyStatus` é a ponta que `event` usa via adaptador. SKU único por empresa (`ErrSKUConflict`). Campos opcionais usam string vazia, gravada como NULL.
+- Itens: produtos avulsos e itens numerados (`Numbered`, cópia do modelo feita na geração). `Get` filtra pela empresa; `GetPublic`, sem filtro, é só da verificação pública. A lista aceita filtros que se somam (`Filter`), e a porta `Timeline` (ligada em `cmd/api` ao módulo de eventos) dá o último registro de cada item. `Summary` conta por status. `Service.ApplyStatus` é a ponta que `event` usa via adaptador. SKU único por empresa (`ErrSKUConflict`). Campos opcionais usam string vazia, gravada como NULL.
 - Não há rota de edição do cadastro: nome, SKU, origem, lote e descrição entram na prova dos eventos (decisões prova-v2-encadeada e prova-v3-itens). `GET /products` é paginado por cursor (decisão paginacao-por-cursor).
 
 ### `event`
@@ -37,7 +41,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Portas declaradas no service: `Repository`, `TxRunner`, `Products` (`CheckOwned`, que barra produto de outra empresa antes de tudo, e `ApplyStatus`, que devolve o `ProductSnapshot` usado na prova), `Proofs` (`Record`, `Lookup`). Nunca importa `product` nem `proof`.
 - Corrente de provas (decisão prova-v2-encadeada): dentro da transação, `Create` trava o último evento do produto (`LatestByProductForUpdate`), busca o hash da prova dele e o passa como `PrevHash` (sem prova legível, recusa com `ErrBrokenChain` em vez de recomeçar a corrente); o `OccurredAt` novo é sempre posterior ao do anterior (+1 µs se o relógio voltou).
 - `GET` da lista é paginado por cursor (`ListByProductPage`, decisão paginacao-por-cursor); a verificação pública usa `ListByProduct`, com a lista inteira.
-- A tabela de transições status → (etapa, status do produto) fica em `model.go` e parte da do protótipo, com `SOLD` a mais (11 status). `closed`, no mesmo arquivo, diz o que cabe depois de Entregue, Vendido e Cancelado (`ErrOutOfOrder`, decisão ordem-das-etapas). Coordenadas em graus×1e5 (`int64`), precisão em cm.
+- A tabela de transições status → (etapa, status do produto) fica em `model.go` e parte da do protótipo, com `SOLD` a mais (11 status). `closed`, no mesmo arquivo, diz o que cabe depois de Entregue, Vendido e Cancelado (`ErrOutOfOrder`, decisão ordem-das-etapas). `CreateMany` registra a mesma etapa em até 100 itens, uma transação por item. Coordenadas em graus×1e5 (`int64`), precisão em cm.
 - `OccurredAt` é o instante do servidor em µs e entra na prova; `RecordedAt` é o do aparelho.
 - UUIDs são normalizados para a forma canônica minúscula (decisão repositories-mysql-derivados).
 
@@ -70,7 +74,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - `httpserver.New` (timeouts 5s/15s/30s/60s, `MaxHeaderBytes` 64 KiB, sobrescrevíveis por `Options`), `Recovery`, `SecurityHeaders` (CSP, `HSTSMaxAge`; `HSTS_MAX_AGE=0` desliga) e `LimitBodyMiddleware`.
 - `httpx.RouteErrorsAsJSON` envolve o mux em `routes()` (por dentro do CORS): quando nenhuma rota casa (`mux.Handler` sem padrão), devolve `404 not_found` ou `405 method_not_allowed` (com `Allow`) no envelope JSON em vez do texto do `ServeMux`.
 - `httpx.LimitBody` é o único ponto com `http.MaxBytesReader`. `httpserver` importa `httpx`, nunca o contrário (evita ciclo).
-- Sem log de requisições e sem CSRF (auth é Bearer, sem cookies). O `WriteTimeout` global de 30 s vale; resposta longa exigiria `ResponseController.SetWriteDeadline`.
+- Sem log de requisições. As rotas usam Bearer, sem cookies, e por isso não precisam de CSRF; a exceção é `/auth/panel`, que tem a própria proteção (decisão sessao-do-painel). O `WriteTimeout` global de 30 s vale; resposta longa exigiria `ResponseController.SetWriteDeadline`.
 
 ## Contrato HTTP (resumo; o completo está em `docs/api.md`)
 
@@ -82,7 +86,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - CORS opcional (`CORS_ALLOWED_ORIGINS`, origens exatas, sem curinga, sem credenciais), desligado por padrão.
 - Limitação conhecida: os limites são em memória, por instância. Com várias instâncias, mover para o proxy ou para armazenamento compartilhado.
 
-## Sessão (decisão sessao-jwt-e-refresh, resumo)
+## Sessão (decisões sessao-jwt-e-refresh e sessao-do-painel, resumo)
 
 Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + refresh opaco de 256 bits guardado só como SHA-256, 30 dias, uso único com rotação; reuso revoga a família inteira. Desativar usuário e trocar senha revogam todas as sessões; o perfil é relido do banco a cada refresh. Tabela `refresh_tokens` (migration `0002`).
 
@@ -95,6 +99,8 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 ## Front-end (`frontend/`)
 
 - Página pública de verificação `/v/{uuid}`. React 19 + Vite + TS estrito + TanStack Query, FSD. Os tokens de cor e tipografia ficam em `frontend/src/shared/styles/tokens.css`; desenho novo segue "Telas e design" do `AGENTS.md`.
+- **Painel da equipe** em `/painel` (`app/panel`, carregado à parte da página pública): grupos, modelos, geração, itens, etapa em vários itens, folhas de impressão, equipe e ajustes; a conta PLATFORM vê só empresas. `shared/api/panel.ts` guarda o access token em memória e renova a sessão uma vez só entre abas (Web Locks). Um `QueryClient` por conta: nada de uma sobra para a outra. Os nomes da empresa aparecem no menu e nos títulos; os textos fixos dizem "item". As listas mostram "Registrada" ou "Pendente", nunca o selo: veredito só no item, depois de verificar.
+- **Folhas de impressão** (`features/print-sheets`): QR gerado no navegador (`qrcode-generator`). A de códigos secretos só existe enquanto a tela está aberta, porque o servidor não mostra o código de novo (decisão codigo-secreto).
 - `entities/verification` valida o JSON da API na borda (`parseReport`) e tem o hook `useVerification` (1 retry só para rede/5xx). `widgets/verification-report` nunca esconde evento antigo `PENDING`/`TAMPERED` atrás de "ver anteriores". Caminho que não é `/v/{uuid}` não consulta o servidor. `txExplorerUrl` liga cada `onChainTxHash` ao Etherscan só para chain id 1 ou 11155111 e hash no formato de transação; fora disso, o hash aparece sem link.
 - Em produção, servir `dist/` com fallback para `index.html` em `/v/*` e API na mesma origem (ou `CORS_ALLOWED_ORIGINS`).
 - Testes: vitest (unitário/componente), E2E Playwright (mobile e desktop) e `pnpm tela`; comandos e variáveis do E2E em `frontend/README.md`.
@@ -106,7 +112,10 @@ Access JWT HS256 de 15 min (só HS256 aceito; `AUTH_JWT_SECRET` ≥ 32 bytes) + 
 - **Detalhe do produto:** cargas numeradas (`loadGen`) para só a mais recente gravar na tela; recarga silenciosa não troca tela online por cache nem por erro; `watchPendingProofs` consulta de novo (esperas 3/5/8/13/20/30 s) só enquanto a tela está visível e há prova pendente vinda do servidor.
 - **Decisão de produto (responsável, 2026-12-07)** fora das decisões registradas: troca de perfil pelo link "Alterar perfil" (diálogo).
 - **Link do Etherscan:** `domain/Explorer.kt` monta a URL (chain id 1 ou 11155111 e hash no formato de transação); a rede vem de `blockchain/status`, à parte da carga da tela. Sem ela, o código aparece sem link.
-- **Filtro por lote:** `domain/LotFilter.kt`, no aparelho e sobre a lista inteira (aceita parte do texto, sem maiúsculas nem acentos). O `?lot=` da API só casa o lote idêntico.
+- **Busca:** `domain/Items.kt`, no aparelho e sobre a lista inteira (parte do código, nome, coleção ou lote, sem maiúsculas nem acentos). Dá o mesmo resultado sem rede.
+- **Nomes da empresa:** `CompanyRepository` guarda no aparelho o nome dos itens e das etapas (`GET /company`); sem resposta, vale o que já se sabe ou o padrão ("Item", "Itens"). Sair ou trocar de conta apaga.
+- **Etapa em vários itens:** `EventRepository.registerMany` põe um evento por item na fila, todos ou nenhum, e o `OutboxProcessor` envia um a um. O recusado fica marcado no próprio item. Evento novo de item que já tem outro na fila entra atrás dele, para as etapas não chegarem fora de ordem.
+- **Room versão 2:** `MIGRATION_1_2` só acrescenta colunas a `products`. Mudança de schema nunca pode apagar a fila (`MigrationInstrumentedTest`).
 - **QR code do produto:** `domain/ProductQr.kt` (endereço e matriz do QR, puro, com zxing) e `core/ProductLabel.kt` (`ProductLabels`: imagem da etiqueta, compartilhar por `FileProvider` restrito a `cache/etiquetas`, com o link público no texto (`shareText`), imprimir com `PrintHelper`); tela em `ui/products/ProductQrScreen.kt`. O domínio vem de `appLinkHost` (`BuildConfig.QR_HOST`), o mesmo do App Link. `ProductRepository.product` usa a cópia do aparelho primeiro, porque o cadastro não muda. Sair ou trocar de conta apaga as etiquetas do cache.
 - **Marca no app:** `res/drawable/ic_brand.xml` (também foreground do ícone adaptativo, fundo branco) e `res/font/space_grotesk_bold.ttf` (OFL em `mobile/licenses`), copiados de `frontend/public/favicon.svg`.
 - **UI:** componentes em `ui/common` (ícones próprios, sem `icons-extended`). Antes de codificar, conferir o desenho aprovado (protótipo em `docs/prototipo/` e, para telas novas, o desenho aprovado no Open-Pencil ou em mockup HTML, `AGENTS.md`) e depois conferir no aparelho.

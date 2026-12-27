@@ -1,10 +1,20 @@
-import type { ReactElement } from 'react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import { NotFoundView, VerificationPage } from '../pages/verification'
 import { PageShell } from '../shared/ui/PageShell'
 import { parseRoute } from './routes'
 
+// À parte: quem escaneia um QR não baixa o painel.
+const PanelApp = lazy(() => import('./panel/PanelApp'))
+
 export function App({ pathname }: Readonly<{ pathname: string }>): ReactElement {
   const route = parseRoute(pathname)
+  if (route.kind === 'panel') {
+    return (
+      <Suspense fallback={null}>
+        <PanelApp />
+      </Suspense>
+    )
+  }
   return (
     <PageShell>
       {route.kind === 'verify' && <VerificationPage key={route.productId} productId={route.productId} />}

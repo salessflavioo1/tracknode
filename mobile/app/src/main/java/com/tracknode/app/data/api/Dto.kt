@@ -29,6 +29,29 @@ data class ProductDto(
     val lotCode: String? = null,
     val description: String? = null,
     val currentStatus: String,
+    // Nulos no produto avulso; ausentes num servidor anterior aos itens numerados.
+    val collection: String? = null,
+    val serialNumber: Int? = null,
+    val editionSize: Int? = null,
+    val attributes: List<AttributeDto> = emptyList(),
+    /** Só vem na lista. */
+    val lastEvent: LastEventDto? = null,
+)
+
+@Serializable
+data class AttributeDto(val name: String, val value: String)
+
+@Serializable
+data class LastEventDto(val status: String)
+
+@Serializable
+data class StepDto(val status: String, val label: String)
+
+@Serializable
+data class CompanyDto(
+    val itemLabel: String,
+    val itemLabelPlural: String? = null,
+    val steps: List<StepDto> = emptyList(),
 )
 
 @Serializable

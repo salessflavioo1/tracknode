@@ -12,6 +12,9 @@ import com.tracknode.app.data.repo.EventRepository
 import com.tracknode.app.data.repo.OutboxScheduler
 import com.tracknode.app.data.repo.ProductRepository
 import com.tracknode.app.data.session.SessionManager
+import com.tracknode.app.data.session.StoredSession
+import com.tracknode.app.domain.Role
+import com.tracknode.app.domain.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -33,13 +36,22 @@ class TestDeps : AppDeps {
     private val json = Json { ignoreUnknownKeys = true }
     private val http = HttpExecutor(OkHttpClient(), "http://127.0.0.1:9/".toHttpUrl()) // estes testes não usam a rede
     override val outboxDao = FakeOutboxDao()
-    override val sessionStore = InMemorySessionStore()
+    override val sessionStore = InMemorySessionStore(StoredSession("acc", Long.MAX_VALUE, "ref", User("u1", "op@x.example", Role.OPERATOR, true)))
     override val sessions = SessionManager(AuthApi(http, json), sessionStore)
     override val api = TrackNodeApi(http, sessions, json)
-    override val products = ProductRepository(api, FakeProductDao(), FakeEventDao(), outboxDao)
+    val productDao = FakeProductDao()
+    override val products = ProductRepository(api, productDao, FakeEventDao(), outboxDao)
     var scheduled = 0
     override val outboxScheduler = OutboxScheduler { scheduled++ }
     override val events = EventRepository(api, outboxDao, outboxScheduler)
+    override val company = com.tracknode.app.data.repo.CompanyRepository(
+        api,
+        object : com.tracknode.app.data.repo.CompanyCache {
+            override fun read(): String? = null
+            override fun write(value: String?) = Unit
+        },
+        json,
+    )
     var loggedOut = 0
     override suspend fun logout() {
         loggedOut++

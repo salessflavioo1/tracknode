@@ -1,4 +1,7 @@
+import { EVENT_STATUS_LABEL, labelOf } from '../../../shared/lib/stages'
 import type { EventSeal, Seal } from './types'
+
+export { EVENT_STATUS_LABEL, labelOf }
 
 /** Etapas e status do backend (event.transitions) em português, como no app. */
 export const STAGE_LABEL: Readonly<Record<string, string>> = {
@@ -7,20 +10,6 @@ export const STAGE_LABEL: Readonly<Record<string, string>> = {
   RECEIPT: 'Recebimento',
   DELIVERY: 'Entrega',
   EXCEPTION: 'Exceção',
-}
-
-export const EVENT_STATUS_LABEL: Readonly<Record<string, string>> = {
-  CREATED: 'Criado',
-  MANUFACTURED: 'Fabricado',
-  PICKED_UP: 'Coletado',
-  IN_TRANSIT: 'Em trânsito',
-  ARRIVED_AT_HUB: 'Chegou ao centro',
-  STORED: 'Armazenado',
-  OUT_FOR_DELIVERY: 'Saiu para entrega',
-  DELIVERED: 'Entregue',
-  SOLD: 'Vendido',
-  RETURNED: 'Devolvido',
-  CANCELLED: 'Cancelado',
 }
 
 export const PRODUCT_STATUS_LABEL: Readonly<Record<string, string>> = {
@@ -33,9 +22,6 @@ export const PRODUCT_STATUS_LABEL: Readonly<Record<string, string>> = {
   RETURNED: 'Devolvido',
   CANCELLED: 'Cancelado',
 }
-
-/** Valor desconhecido aparece como veio, nunca como "undefined". */
-export const labelOf = (table: Readonly<Record<string, string>>, key: string): string => table[key] ?? key
 
 export const eventTitle = (stage: string, status: string): string => `${labelOf(STAGE_LABEL, stage)} · ${labelOf(EVENT_STATUS_LABEL, status)}`
 

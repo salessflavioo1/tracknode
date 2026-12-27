@@ -25,6 +25,9 @@ func (f *fakeAPI) Create(_ context.Context, in CreateInput) (Event, error) {
 	f.got = in
 	return f.ev, f.err
 }
+func (f *fakeAPI) CreateMany(_ context.Context, in []CreateInput) ([]BatchResult, error) {
+	return nil, f.err
+}
 func (f *fakeAPI) ListByProductPage(_ context.Context, _, _ string, p Page) ([]Event, *Cursor, error) {
 	f.page = p
 	return []Event{f.ev}, f.next, f.err

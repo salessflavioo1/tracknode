@@ -88,6 +88,8 @@ type Item struct {
 	ID     string
 	SKU    string
 	Serial int
+	// SecretCode só vem na geração; no pedido repetido vem vazio, porque o banco guarda só o hash (decisão codigo-secreto).
+	SecretCode string
 }
 
 type CollectionInput struct {

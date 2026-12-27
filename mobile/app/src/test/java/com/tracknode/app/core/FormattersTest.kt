@@ -5,11 +5,15 @@ import org.junit.Test
 import java.time.Instant
 
 class FormattersTest {
+    private fun at(iso: String) = formatWhen(iso, java.time.ZoneId.of("America/Sao_Paulo"), java.time.Instant.parse("2026-12-27T15:00:00Z"))
+
     @Test
     fun `formata em UTC com data valida ou devolve o texto`() {
-        assertEquals("05/12/2026 · 11:20 UTC", formatUtc("2026-12-05T11:20:00.123456Z"))
-        assertEquals("05/12/2026 · 11:20 UTC", formatUtc("2026-12-05T11:20:00Z"))
-        assertEquals("ontem", formatUtc("ontem"))
+        assertEquals("5 dez, 08:20", at("2026-12-05T11:20:00.123456Z"))
+        assertEquals("Hoje, 00:30", at("2026-12-27T03:30:00Z"))
+        assertEquals("o dia é o do aparelho, não o UTC", "26 dez, 23:59", at("2026-12-27T02:59:00Z"))
+        assertEquals("5 jan 2025, 09:00", at("2025-01-05T12:00:00Z"))
+        assertEquals("ontem", at("ontem"))
     }
 
     @Test

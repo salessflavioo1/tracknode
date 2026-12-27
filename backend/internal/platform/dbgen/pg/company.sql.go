@@ -11,7 +11,7 @@ import (
 )
 
 const getCompany = `-- name: GetCompany :one
-SELECT id, name, active, collection_label, item_label, steps, created_at, updated_at FROM companies WHERE id = $1
+SELECT id, name, active, collection_label, item_label, steps, created_at, updated_at, collection_label_plural, item_label_plural FROM companies WHERE id = $1
 `
 
 func (q *Queries) GetCompany(ctx context.Context, id string) (Company, error) {
@@ -26,12 +26,14 @@ func (q *Queries) GetCompany(ctx context.Context, id string) (Company, error) {
 		&i.Steps,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CollectionLabelPlural,
+		&i.ItemLabelPlural,
 	)
 	return i, err
 }
 
 const getCompanyForUpdate = `-- name: GetCompanyForUpdate :one
-SELECT id, name, active, collection_label, item_label, steps, created_at, updated_at FROM companies WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, name, active, collection_label, item_label, steps, created_at, updated_at, collection_label_plural, item_label_plural FROM companies WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) GetCompanyForUpdate(ctx context.Context, id string) (Company, error) {
@@ -46,23 +48,27 @@ func (q *Queries) GetCompanyForUpdate(ctx context.Context, id string) (Company, 
 		&i.Steps,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CollectionLabelPlural,
+		&i.ItemLabelPlural,
 	)
 	return i, err
 }
 
 const insertCompany = `-- name: InsertCompany :exec
-INSERT INTO companies (id, name, active, collection_label, item_label, steps, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO companies (id, name, active, collection_label, item_label, steps, created_at, updated_at, collection_label_plural, item_label_plural) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertCompanyParams struct {
-	ID              string
-	Name            string
-	Active          bool
-	CollectionLabel string
-	ItemLabel       string
-	Steps           string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID                    string
+	Name                  string
+	Active                bool
+	CollectionLabel       string
+	ItemLabel             string
+	Steps                 string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	CollectionLabelPlural string
+	ItemLabelPlural       string
 }
 
 func (q *Queries) InsertCompany(ctx context.Context, arg InsertCompanyParams) error {
@@ -75,12 +81,14 @@ func (q *Queries) InsertCompany(ctx context.Context, arg InsertCompanyParams) er
 		arg.Steps,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.CollectionLabelPlural,
+		arg.ItemLabelPlural,
 	)
 	return err
 }
 
 const listCompanies = `-- name: ListCompanies :many
-SELECT id, name, active, collection_label, item_label, steps, created_at, updated_at FROM companies ORDER BY name, id
+SELECT id, name, active, collection_label, item_label, steps, created_at, updated_at, collection_label_plural, item_label_plural FROM companies ORDER BY name, id
 `
 
 func (q *Queries) ListCompanies(ctx context.Context) ([]Company, error) {
@@ -101,6 +109,8 @@ func (q *Queries) ListCompanies(ctx context.Context) ([]Company, error) {
 			&i.Steps,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CollectionLabelPlural,
+			&i.ItemLabelPlural,
 		); err != nil {
 			return nil, err
 		}
@@ -116,17 +126,19 @@ func (q *Queries) ListCompanies(ctx context.Context) ([]Company, error) {
 }
 
 const updateCompany = `-- name: UpdateCompany :execrows
-UPDATE companies SET name = $1, active = $2, collection_label = $3, item_label = $4, steps = $5, updated_at = $6 WHERE id = $7
+UPDATE companies SET name = $1, active = $2, collection_label = $3, item_label = $4, steps = $5, collection_label_plural = $6, item_label_plural = $7, updated_at = $8 WHERE id = $9
 `
 
 type UpdateCompanyParams struct {
-	Name            string
-	Active          bool
-	CollectionLabel string
-	ItemLabel       string
-	Steps           string
-	UpdatedAt       time.Time
-	ID              string
+	Name                  string
+	Active                bool
+	CollectionLabel       string
+	ItemLabel             string
+	Steps                 string
+	CollectionLabelPlural string
+	ItemLabelPlural       string
+	UpdatedAt             time.Time
+	ID                    string
 }
 
 func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (int64, error) {
@@ -136,6 +148,8 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (i
 		arg.CollectionLabel,
 		arg.ItemLabel,
 		arg.Steps,
+		arg.CollectionLabelPlural,
+		arg.ItemLabelPlural,
 		arg.UpdatedAt,
 		arg.ID,
 	)

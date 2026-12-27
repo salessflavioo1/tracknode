@@ -11,6 +11,61 @@ import (
 	"time"
 )
 
+const countProductsByStatus = `-- name: CountProductsByStatus :many
+SELECT current_status, COUNT(*) AS total FROM products
+WHERE company_id = $1
+  AND ($2::text IS NULL OR model_id = $2::text)
+  AND ($3::text IS NULL OR collection_name = $3::text)
+  AND ($4::text IS NULL OR lot_code = $4::text)
+  AND ($5::text = '' OR current_status = $5::text)
+  AND (LOWER(sku) LIKE $6::text OR LOWER(name) LIKE $6::text)
+GROUP BY current_status
+`
+
+type CountProductsByStatusParams struct {
+	CompanyID      string
+	ModelID        sql.NullString
+	CollectionName sql.NullString
+	Lot            sql.NullString
+	Status         string
+	Pattern        string
+}
+
+type CountProductsByStatusRow struct {
+	CurrentStatus string
+	Total         int64
+}
+
+func (q *Queries) CountProductsByStatus(ctx context.Context, arg CountProductsByStatusParams) ([]CountProductsByStatusRow, error) {
+	rows, err := q.db.QueryContext(ctx, countProductsByStatus,
+		arg.CompanyID,
+		arg.ModelID,
+		arg.CollectionName,
+		arg.Lot,
+		arg.Status,
+		arg.Pattern,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountProductsByStatusRow
+	for rows.Next() {
+		var i CountProductsByStatusRow
+		if err := rows.Scan(&i.CurrentStatus, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCompanyProduct = `-- name: GetCompanyProduct :one
 SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE company_id = $1 AND id = $2
 `
@@ -499,6 +554,81 @@ func (q *Queries) ListProductsBySerial(ctx context.Context, arg ListProductsBySe
 		arg.ModelID,
 		arg.FirstSerial,
 		arg.LastSerial,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Sku,
+			&i.Origin,
+			&i.LotCode,
+			&i.Description,
+			&i.CurrentStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchProducts = `-- name: SearchProducts :many
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products
+WHERE company_id = $1
+  AND ($2::text IS NULL OR model_id = $2::text)
+  AND ($3::text IS NULL OR collection_name = $3::text)
+  AND ($4::text IS NULL OR lot_code = $4::text)
+  AND ($5::text = '' OR current_status = $5::text)
+  AND (LOWER(sku) LIKE $6::text OR LOWER(name) LIKE $6::text)
+  AND (created_at < $7 OR (created_at = $7 AND id < $8))
+ORDER BY created_at DESC, id DESC LIMIT $9
+`
+
+type SearchProductsParams struct {
+	CompanyID      string
+	ModelID        sql.NullString
+	CollectionName sql.NullString
+	Lot            sql.NullString
+	Status         string
+	Pattern        string
+	AfterAt        time.Time
+	AfterID        string
+	Limit          int32
+}
+
+// Busca do painel: filtro nulo (ou status vazio) não filtra. A primeira página usa um cursor no futuro.
+func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, searchProducts,
+		arg.CompanyID,
+		arg.ModelID,
+		arg.CollectionName,
+		arg.Lot,
+		arg.Status,
+		arg.Pattern,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Limit,
 	)
 	if err != nil {
 		return nil, err

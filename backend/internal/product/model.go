@@ -80,10 +80,22 @@ type CreateInput struct {
 	Description string
 }
 
-// Filter restringe a listagem; os vazios não filtram. Lote e modelo não se combinam: com os dois, vale o modelo.
+// Filter restringe a listagem; os vazios não filtram, e os preenchidos se somam.
 type Filter struct {
-	Lot     string
-	ModelID string
+	Lot        string
+	ModelID    string
+	Collection string // nome do agrupador, como está no item
+	Status     Status
+	Text       string // trecho do código ou do nome, sem diferenciar maiúsculas
+}
+
+// LastEvent é o registro mais recente de um item, para as listas da equipe. Não é um veredito: o selo só sai da
+// verificação, que confere a prova.
+type LastEvent struct {
+	Status        string
+	Location      string
+	At            time.Time
+	OnChainTxHash string // vazio = registro na blockchain pendente
 }
 
 // ItemInput é um item numerado a gravar. Quem o monta (o catálogo) já validou os dados.

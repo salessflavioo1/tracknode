@@ -103,7 +103,7 @@ private fun QrContent(s: QrState.Ready) {
             }
         }
         Text(
-            "Quem escanear abre a página pública de verificação deste produto.",
+            "Quem escanear abre a página pública de verificação deste item.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         Text(

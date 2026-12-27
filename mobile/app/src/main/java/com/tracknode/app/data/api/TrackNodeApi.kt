@@ -3,6 +3,7 @@ package com.tracknode.app.data.api
 import com.tracknode.app.data.session.RefreshOutcome
 import com.tracknode.app.data.session.SessionManager
 import com.tracknode.app.domain.BlockchainStatus
+import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.TimelineEvent
 import com.tracknode.app.domain.User
@@ -21,8 +22,10 @@ class TrackNodeApi(
 ) {
     suspend fun me(): ApiResult<User> = get(seg("auth", "me"), serializer = UserDto.serializer()).map { it.toDomain() }
 
-    suspend fun listProducts(lot: String? = null): ApiResult<List<Product>> =
-        getAllPages(seg("products"), lot?.let { mapOf("lot" to it) }.orEmpty(), ProductDto.serializer()).map { l -> l.map { it.toDomain() } }
+    suspend fun company(): ApiResult<Company> = get(seg("company"), serializer = CompanyDto.serializer()).map { it.toDomain() }
+
+    suspend fun listProducts(): ApiResult<List<Product>> =
+        getAllPages(seg("products"), emptyMap(), ProductDto.serializer()).map { l -> l.map { it.toDomain() } }
 
     suspend fun getProduct(id: String): ApiResult<Product> = get(seg("products", id), serializer = ProductDto.serializer()).map { it.toDomain() }
 

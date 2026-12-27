@@ -17,6 +17,8 @@ type api interface {
 	Get(ctx context.Context, companyID, id string) (Product, error)
 	FindBySKU(ctx context.Context, companyID, sku string) (Product, error)
 	List(ctx context.Context, companyID string, f Filter, p Page) ([]Product, *Cursor, error)
+	LastEvents(ctx context.Context, ps []Product) (map[string]LastEvent, error)
+	Summary(ctx context.Context, companyID string, f Filter) (map[Status]int, error)
 }
 
 type Handler struct {
@@ -33,6 +35,7 @@ func NewHandler(svc api, companyOf func(context.Context) string) *Handler {
 func (h *Handler) Register(mux *http.ServeMux, read, write httpx.Middleware) {
 	mux.Handle("POST /api/v1/products", write(http.HandlerFunc(h.create)))
 	mux.Handle("GET /api/v1/products", read(http.HandlerFunc(h.list)))
+	mux.Handle("GET /api/v1/products/summary", read(http.HandlerFunc(h.summary)))
 	mux.Handle("GET /api/v1/products/{id}", read(http.HandlerFunc(h.get)))
 	mux.Handle("GET /api/v1/lookup/sku/{sku}", read(http.HandlerFunc(h.getBySKU)))
 }
@@ -54,6 +57,24 @@ type productJSON struct {
 	SerialNumber *int            `json:"serialNumber"`
 	EditionSize  *int            `json:"editionSize"`
 	Attributes   json.RawMessage `json:"attributes"` // lista, vazia quando não há
+}
+
+type lastEventJSON struct {
+	Status        string  `json:"status"`
+	Location      *string `json:"location"`
+	Timestamp     string  `json:"timestamp"`
+	OnChainTxHash *string `json:"onChainTxHash"`
+}
+
+// listedJSON é o produto como sai na lista: com o registro mais recente (null quando não há evento).
+type listedJSON struct {
+	productJSON
+	LastEvent *lastEventJSON `json:"lastEvent"`
+}
+
+func filterOf(r *http.Request) Filter {
+	q := r.URL.Query()
+	return Filter{Lot: q.Get("lot"), ModelID: q.Get("model"), Collection: q.Get("collection"), Status: Status(q.Get("status")), Text: q.Get("q")}
 }
 
 func positive(n int) *int {
@@ -115,8 +136,16 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if pq.HasAfter {
 		page.After = &Cursor{At: pq.AfterAt, ID: pq.AfterID}
 	}
-	q := r.URL.Query()
-	ps, next, err := h.svc.List(r.Context(), h.companyOf(r.Context()), Filter{Lot: q.Get("lot"), ModelID: q.Get("model")}, page)
+	ps, next, err := h.svc.List(r.Context(), h.companyOf(r.Context()), filterOf(r), page)
+	if errors.Is(err, ErrInvalid) {
+		httpx.Error(w, http.StatusUnprocessableEntity, "invalid", err.Error())
+		return
+	}
+	if err != nil {
+		httpx.InternalError(w)
+		return
+	}
+	last, err := h.svc.LastEvents(r.Context(), ps)
 	if err != nil {
 		httpx.InternalError(w)
 		return
@@ -124,11 +153,35 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if next != nil {
 		httpx.SetNextCursor(w, next.At, next.ID)
 	}
-	out := make([]productJSON, len(ps))
+	out := make([]listedJSON, len(ps))
 	for i, p := range ps {
-		out[i] = toJSON(p)
+		out[i].productJSON = toJSON(p)
+		if e, ok := last[p.ID]; ok {
+			out[i].LastEvent = &lastEventJSON{Status: e.Status, Location: httpx.Ptr(e.Location), Timestamp: httpx.FormatTime(e.At), OnChainTxHash: httpx.Ptr(e.OnChainTxHash)}
+		}
 	}
 	httpx.JSON(w, http.StatusOK, out)
+}
+
+// summary conta os itens do filtro por status, para a barra do modelo e a seleção em lote.
+func (h *Handler) summary(w http.ResponseWriter, r *http.Request) {
+	n, err := h.svc.Summary(r.Context(), h.companyOf(r.Context()), filterOf(r))
+	if errors.Is(err, ErrInvalid) {
+		httpx.Error(w, http.StatusUnprocessableEntity, "invalid", err.Error())
+		return
+	}
+	if err != nil {
+		httpx.InternalError(w)
+		return
+	}
+	total := 0
+	for _, v := range n {
+		total += v
+	}
+	httpx.JSON(w, http.StatusOK, struct {
+		Total    int            `json:"total"`
+		ByStatus map[Status]int `json:"byStatus"`
+	}{total, n})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

@@ -20,7 +20,17 @@ data class Product(
     val lotCode: String?,
     val description: String?,
     val currentStatus: String,
+    // Só nos itens gerados de um modelo; nulos no produto avulso.
+    val collection: String? = null,
+    val serialNumber: Int? = null,
+    /** Nulo com [serialNumber] preenchido = tiragem sem limite. */
+    val editionSize: Int? = null,
+    val attributes: List<Attribute> = emptyList(),
+    /** Etapa do último evento (EVENT_STATUS). Nulo: sem eventos, ou ainda não se sabe. */
+    val lastStatus: String? = null,
 )
+
+data class Attribute(val name: String, val value: String)
 
 data class TimelineEvent(
     val id: String,

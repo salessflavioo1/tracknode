@@ -1,0 +1,14 @@
+.filters { display: grid; gap: 12px; margin-bottom: 20px; }
+.picked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 20px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 500; position: sticky; top: 8px; z-index: 2; }
+.picked .p-link { color: #fff; }
+.item__number { font: 700 48px/56px var(--font-display); }
+.item__number small { font: 400 20px/28px var(--font-display); color: var(--muted); }
+.trail li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 20px 24px; }
+.trail li::before { content: ''; position: absolute; left: 0; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+.trail li:not(:last-child)::after { content: ''; position: absolute; left: 4px; top: 20px; bottom: 0; width: 2px; background: var(--line); }
+.trail strong { font-weight: 500; }
+.facts { display: grid; grid-template-columns: minmax(80px, auto) 1fr; gap: 6px 20px; margin: 0; font-size: 15px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.secret { font: 400 22px/30px var(--font-mono); }
+@media (min-width: 720px) { .filters { grid-template-columns: minmax(0, 1fr) 200px 200px; } }

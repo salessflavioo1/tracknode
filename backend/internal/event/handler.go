@@ -10,10 +10,14 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 )
 
-const maxBody = 16 << 10
+const (
+	maxBody      = 16 << 10
+	maxBatchBody = 32 << 10 // 100 itens com dois UUIDs cada
+)
 
 type api interface {
 	Create(ctx context.Context, in CreateInput) (Event, error)
+	CreateMany(ctx context.Context, in []CreateInput) ([]BatchResult, error)
 	ListByProductPage(ctx context.Context, companyID, productID string, p Page) ([]Event, *Cursor, error)
 }
 
@@ -29,6 +33,7 @@ func NewHandler(svc api, companyOf func(context.Context) string) *Handler {
 
 func (h *Handler) Register(mux *http.ServeMux, read, write httpx.Middleware) {
 	mux.Handle("POST /api/v1/products/{id}/events", write(http.HandlerFunc(h.create)))
+	mux.Handle("POST /api/v1/events/batch", write(http.HandlerFunc(h.createMany)))
 	mux.Handle("GET /api/v1/products/{id}/events", read(http.HandlerFunc(h.list)))
 }
 
@@ -100,24 +105,87 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		CompanyID: h.companyOf(r.Context()), ProductID: r.PathValue("id"), Status: in.Status, Location: in.Location, Description: in.Description,
 		LatitudeE5: lat, LongitudeE5: lon, AccuracyCm: acc, ClientEventID: in.ClientEventID, RecordedAt: recordedAt,
 	})
+	if err != nil {
+		status, code, msg := problem(err)
+		httpx.Error(w, status, code, msg)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, toJSON(e))
+}
+
+// problem traduz o erro de um registro para status, código e mensagem da API.
+func problem(err error) (int, string, string) {
 	switch {
-	case err == nil:
-		httpx.JSON(w, http.StatusCreated, toJSON(e))
 	case errors.Is(err, ErrInvalid):
-		httpx.Error(w, http.StatusUnprocessableEntity, "invalid", err.Error())
+		return http.StatusUnprocessableEntity, "invalid", err.Error()
 	case errors.Is(err, ErrProductNotFound):
-		httpx.Error(w, http.StatusNotFound, "not_found", ErrProductNotFound.Error())
+		return http.StatusNotFound, "not_found", ErrProductNotFound.Error()
 	case errors.Is(err, ErrClientEventConflict):
-		httpx.Error(w, http.StatusConflict, "client_event_conflict", ErrClientEventConflict.Error())
+		return http.StatusConflict, "client_event_conflict", ErrClientEventConflict.Error()
 	case errors.Is(err, ErrOutOfOrder):
 		// 409 e não 5xx: no app, o item da fila fica visível como não enviado.
-		httpx.Error(w, http.StatusConflict, "event_out_of_order", ErrOutOfOrder.Error()+": o item já foi entregue, vendido ou cancelado")
+		return http.StatusConflict, "event_out_of_order", ErrOutOfOrder.Error() + ": o item já foi entregue, vendido ou cancelado"
 	case errors.Is(err, ErrBrokenChain):
 		// 4xx, não 5xx: a recusa é permanente, e o app trata 5xx como falha passageira e para a fila inteira.
-		httpx.Error(w, http.StatusConflict, "proof_chain_broken", ErrBrokenChain.Error())
-	default:
-		httpx.InternalError(w)
+		return http.StatusConflict, "proof_chain_broken", ErrBrokenChain.Error()
 	}
+	return http.StatusInternalServerError, "internal", "erro interno"
+}
+
+// createMany registra a mesma etapa em vários itens. Responde 200 com o resultado de cada um, na ordem do pedido.
+func (h *Handler) createMany(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Status      Status `json:"status"`
+		Location    string `json:"location"`
+		Description string `json:"description"`
+		RecordedAt  string `json:"recordedAt"`
+		Items       []struct {
+			ProductID     string `json:"productId"`
+			ClientEventID string `json:"clientEventId"`
+		} `json:"items"`
+	}
+	if err := httpx.Decode(w, r, &in, maxBatchBody); err != nil {
+		httpx.BadRequest(w, err)
+		return
+	}
+	recordedAt, err := time.Parse(time.RFC3339Nano, in.RecordedAt)
+	if err != nil {
+		httpx.Error(w, http.StatusUnprocessableEntity, "invalid", "recordedAt deve estar em RFC 3339")
+		return
+	}
+	company := h.companyOf(r.Context())
+	many := make([]CreateInput, len(in.Items))
+	for i, it := range in.Items {
+		many[i] = CreateInput{CompanyID: company, ProductID: it.ProductID, Status: in.Status, Location: in.Location, Description: in.Description,
+			ClientEventID: it.ClientEventID, RecordedAt: recordedAt}
+	}
+	results, err := h.svc.CreateMany(r.Context(), many)
+	if err != nil {
+		status, code, msg := problem(err)
+		httpx.Error(w, status, code, msg)
+		return
+	}
+	type itemError struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	type result struct {
+		ProductID string     `json:"productId"`
+		Event     *eventJSON `json:"event"`
+		Error     *itemError `json:"error"`
+	}
+	out := make([]result, len(results))
+	for i, res := range results {
+		out[i].ProductID = res.ProductID
+		if res.Err != nil {
+			_, code, msg := problem(res.Err)
+			out[i].Error = &itemError{Code: code, Message: msg}
+			continue
+		}
+		e := toJSON(res.Event)
+		out[i].Event = &e
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"results": out})
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {

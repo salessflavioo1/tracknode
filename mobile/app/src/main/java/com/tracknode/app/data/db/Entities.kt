@@ -14,6 +14,12 @@ data class ProductEntity(
     val description: String?,
     val currentStatus: String,
     val sortKey: Long = 0,
+    val collection: String? = null,
+    val serialNumber: Int? = null,
+    val editionSize: Int? = null,
+    /** Lista de {name, value} em JSON; nulo = nenhuma. */
+    val attributes: String? = null,
+    val lastStatus: String? = null,
 )
 
 /**

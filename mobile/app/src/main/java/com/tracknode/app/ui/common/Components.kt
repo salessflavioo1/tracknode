@@ -9,6 +9,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -47,18 +51,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
-import com.tracknode.app.domain.STAGE_LABEL
 import androidx.compose.ui.unit.dp
 import com.tracknode.app.core.formatCoordinates
-import com.tracknode.app.core.formatUtc
+import com.tracknode.app.core.formatWhen
 import com.tracknode.app.core.shortHash
-import com.tracknode.app.domain.EVENT_STATUS_LABEL
 import com.tracknode.app.domain.EventCheck
 import com.tracknode.app.domain.PendingEvent
 import com.tracknode.app.domain.Seal
 import com.tracknode.app.domain.SealCopy
 import com.tracknode.app.domain.TimelineEvent
-import com.tracknode.app.domain.labelOf
 import com.tracknode.app.ui.theme.SealColors
 
 fun Seal.color(): Color = when (this) {
@@ -179,8 +180,8 @@ fun SealBlock(seal: Seal, modifier: Modifier = Modifier, detail: String = SealCo
 @Composable
 fun TimelineHeader(count: Int, waiting: Int = 0) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Text("Linha do tempo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Text(if (waiting > 0) "$waiting aguardando envio" else "$count ${if (count == 1) "evento" else "eventos"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Histórico", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(if (waiting > 0) "$waiting aguardando envio" else "$count ${if (count == 1) "etapa" else "etapas"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -196,47 +197,61 @@ private fun TimelineRow(marker: Color, hollow: Boolean, last: Boolean, content: 
     }
 }
 
+/**
+ * Uma etapa do histórico: nome, quando e onde, e a situação da prova. O toque abre o resto (descrição, GPS, hash e transação).
+ *
+ * Antes de conferir, o escudo é cinza (registrado, mas não verificado) ou âmbar (sem registro). Verde só depois do veredito:
+ * um evento adulterado nunca pode parecer aprovado.
+ */
 @Composable
-fun EventCard(event: TimelineEvent, check: EventCheck?, txUrl: String?, onTxOpened: () -> Unit, last: Boolean = false) {
+fun EventCard(event: TimelineEvent, stage: String, check: EventCheck?, txUrl: String?, onTxOpened: () -> Unit, last: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
-    // Antes de conferir: cinza (registrado, mas não verificado) ou âmbar (sem registro). Verde só depois do veredito:
-    // um evento adulterado nunca pode parecer aprovado.
+    var open by rememberSaveable(event.id) { mutableStateOf(false) }
     val verdict = check?.seal
-    val marker = when {
+    val color = when {
         verdict != null -> verdict.color()
         event.onChainTxHash == null -> SealColors.Pending
         else -> scheme.outline
     }
-    TimelineRow(marker, hollow = false, last = last) {
-        if (verdict != null && verdict != Seal.INTACT) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(if (verdict == Seal.TAMPERED) AppIcons.CircleCross else AppIcons.forSeal(verdict), null, tint = marker, modifier = Modifier.size(14.dp))
-                SectionLabelColored(if (verdict == Seal.TAMPERED) "Não confere com a prova" else SealCopy.title(verdict), marker)
+    val proof = when {
+        verdict == Seal.TAMPERED -> "Não confere com a prova"
+        verdict != null -> SealCopy.title(verdict)
+        event.onChainTxHash == null -> "Prova pendente"
+        else -> "Prova registrada, ainda não verificada"
+    }
+    TimelineRow(if (verdict == Seal.TAMPERED) color else scheme.onSurface, hollow = false, last = last) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Fechar os detalhes" else "Ver os detalhes", role = Role.Button) { open = !open },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stage, style = MaterialTheme.typography.titleMedium)
+                Text(listOfNotNull(formatWhen(event.timestamp), event.location).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                // O problema se lê sem tocar em nada: nunca só pela cor nem escondido nos detalhes.
+                if (verdict != null && verdict != Seal.INTACT) SectionLabelColored(proof, color)
             }
-        } else {
-            SectionLabel(STAGE_LABEL.labelOf(event.stage))
+            Icon(AppIcons.forSeal(verdict ?: if (event.onChainTxHash == null) Seal.PENDING else Seal.NONE), contentDescription = proof, tint = color, modifier = Modifier.size(22.dp))
         }
-        Text(EVENT_STATUS_LABEL.labelOf(event.status), style = MaterialTheme.typography.titleMedium)
-        Text(listOfNotNull(event.location, formatUtc(event.timestamp)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        if (open) EventDetails(event, proof, txUrl, onTxOpened)
+    }
+}
+
+@Composable
+private fun EventDetails(event: TimelineEvent, proof: String, txUrl: String?, onTxOpened: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         event.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
         if (event.latitude != null && event.longitude != null) {
             Text(formatCoordinates(event.latitude, event.longitude, event.accuracyMeters), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
-        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Prova  ${event.proofHash?.let { shortHash(it) } ?: "—"}", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val pending = event.onChainTxHash == null
-                if (pending) Icon(AppIcons.Clock, null, tint = scheme.tertiary, modifier = Modifier.size(14.dp))
-                else if (verdict == Seal.INTACT) Icon(AppIcons.CircleCheck, null, tint = SealColors.Intact, modifier = Modifier.size(14.dp))
-                if (txUrl != null && event.onChainTxHash != null) {
-                    Text("On-chain", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-                    TxLink(shortHash(event.onChainTxHash), txUrl, onTxOpened)
-                } else {
-                    Text(
-                        "On-chain  ${event.onChainTxHash?.let { shortHash(it) } ?: "pendente"}", style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace, color = if (pending) scheme.tertiary else scheme.onSurface,
-                    )
-                }
+        Text(proof, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Text("Prova  ${event.proofHash?.let { shortHash(it) } ?: "—"}", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (txUrl != null && event.onChainTxHash != null) {
+                Text("On-chain", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                TxLink(shortHash(event.onChainTxHash), txUrl, onTxOpened)
+            } else {
+                Text("On-chain  ${event.onChainTxHash?.let { shortHash(it) } ?: "pendente"}", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
             }
         }
     }
@@ -264,7 +279,7 @@ private fun SectionLabelColored(text: String, color: Color) {
 
 /** Evento criado sem rede, ainda na fila: marcador vazado âmbar ("aguardando") ou vermelho se o servidor recusou. */
 @Composable
-fun PendingEventCard(event: PendingEvent, last: Boolean = false) {
+fun PendingEventCard(event: PendingEvent, stage: String, last: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     TimelineRow(if (event.rejection != null) scheme.error else scheme.tertiary, hollow = true, last = last) {
         val color = if (event.rejection != null) scheme.error else scheme.tertiary
@@ -272,8 +287,8 @@ fun PendingEventCard(event: PendingEvent, last: Boolean = false) {
             Icon(if (event.rejection != null) AppIcons.CircleCross else AppIcons.Clock, null, tint = color, modifier = Modifier.size(14.dp))
             SectionLabelColored(if (event.rejection != null) "Não enviado" else "Aguardando envio", color)
         }
-        Text(EVENT_STATUS_LABEL.labelOf(event.status), style = MaterialTheme.typography.titleMedium)
-        Text(event.location?.let { "$it · registrado neste aparelho em ${formatUtc(event.recordedAt)}" } ?: "Registrado neste aparelho em ${formatUtc(event.recordedAt)}", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Text(stage, style = MaterialTheme.typography.titleMedium)
+        Text(listOfNotNull(formatWhen(event.recordedAt), event.location, "neste aparelho").joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         if (event.rejection != null) Text(event.rejection, color = scheme.error, style = MaterialTheme.typography.bodyMedium)
         else Text("Será enviado quando a conexão voltar.", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
     }
@@ -291,8 +306,8 @@ fun BrandMark(size: androidx.compose.ui.unit.Dp) {
     Image(painterResource(R.drawable.ic_brand), contentDescription = null, modifier = Modifier.size(size))
 }
 
-/** Fonte do nome na web (--font-display). Só o logotipo a usa. */
-private val BrandFont = FontFamily(Font(R.font.space_grotesk_bold, FontWeight.Bold))
+/** Fonte de destaque da web (--font-display): logotipo e número do item. */
+val BrandFont = FontFamily(Font(R.font.space_grotesk_bold, FontWeight.Bold))
 
 /** Nome com "Node" na cor primária. [large]: marca em cima do nome (login); senão, lado a lado (Início). */
 @Composable

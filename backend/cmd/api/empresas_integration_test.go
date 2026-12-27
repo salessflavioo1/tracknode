@@ -15,6 +15,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/catalog"
 	"github.com/salessflavioo1/tracknode/backend/internal/company"
 	"github.com/salessflavioo1/tracknode/backend/internal/event"
+	"github.com/salessflavioo1/tracknode/backend/internal/ownership"
 	pdb "github.com/salessflavioo1/tracknode/backend/internal/platform/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/dbtest"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
@@ -75,6 +76,7 @@ func TestEmpresasNaoSeEnxergam(t *testing.T) {
 			{"GET", "/products/" + w.pid + "/events", nil},
 			{"POST", "/products/" + w.pid + "/events", ctEvent(c2, "STORED")},
 			{"POST", "/products/" + w.pid + "/events", ctEvent(c1, "STORED")}, // clientEventId já usado pela dona
+			{"POST", "/item-codes", map[string]any{"productIds": []string{items[0]}}},
 			{"GET", "/collections/" + col, nil},
 			{"PATCH", "/collections/" + col, map[string]any{"archived": true}},
 			{"GET", "/models/" + model, nil},
@@ -86,6 +88,14 @@ func TestEmpresasNaoSeEnxergam(t *testing.T) {
 			if r := w.c.call(cs.method, "/api/v1"+cs.path, other, cs.body); r.Status != 404 {
 				t.Errorf("%s %s pela outra empresa = %d %s, quero 404", cs.method, cs.path, r.Status, r.Raw)
 			}
+		}
+		batch := w.c.call("POST", "/api/v1/events/batch", other, map[string]any{"status": "STORED", "recordedAt": "2026-12-05T11:32:10Z",
+			"items": []map[string]string{{"productId": items[0], "clientEventId": uuid.NewString()}}})
+		if res := batch.Obj(t)["results"].([]any)[0].(map[string]any); res["event"] != nil || res["error"].(map[string]any)["code"] != "not_found" {
+			t.Errorf("lote sobre item de outra empresa = %v", res)
+		}
+		if s := w.c.call("GET", "/api/v1/products/summary", other, nil).Obj(t); s["total"].(float64) != 0 {
+			t.Errorf("contagem revelou itens de outra empresa: %v", s)
 		}
 		// Nomes e códigos iguais convivem: um conflito revelaria o que a outra tem.
 		if _, _, its := numbered(t, w, other, 1); len(its) != 1 {
@@ -240,7 +250,7 @@ func TestMigracaoComDadosAnteriores(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
 		// O dbtest entrega o banco já migrado: apaga tudo e sobe só até a 0006.
-		for _, tb := range []string{"proofs", "events", "products", "item_batches", "product_models", "collections", "refresh_tokens", "users", "companies", "schema_migrations"} {
+		for _, tb := range []string{"item_codes", "proofs", "events", "products", "item_batches", "product_models", "collections", "refresh_tokens", "users", "companies", "schema_migrations"} {
 			e.Exec(t, "DROP TABLE "+tb)
 		}
 		dir := path.Join("migrations", string(e.Dialect))
@@ -315,6 +325,91 @@ func TestLoteMaximoCabeNoPrazo(t *testing.T) {
 		t.Logf("%s por item", each)
 		if total := each * catalog.MaxBatch; total > 15*time.Second {
 			t.Errorf("%d itens levariam %s", catalog.MaxBatch, total)
+		}
+	})
+}
+
+// O que o painel usa: códigos secretos, busca, contagem, último registro e a mesma etapa em vários itens.
+func TestOperacaoDoPainel(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+		ctx := context.Background()
+		w := newCTWorld(t, e)
+		col := w.c.call("POST", "/api/v1/collections", w.oper, map[string]any{"name": "Inverno"}).Obj(t)["id"]
+		model := w.c.call("POST", "/api/v1/models", w.oper, map[string]any{"collectionId": col, "name": "Jaqueta X", "code": "JAQX"}).Obj(t)["id"].(string)
+		gen := map[string]any{"quantity": 3, "clientBatchId": uuid.NewString()}
+		list := func(r map[string]any) []map[string]any {
+			var out []map[string]any
+			for _, it := range r["items"].([]any) {
+				out = append(out, it.(map[string]any))
+			}
+			return out
+		}
+		items := list(w.c.call("POST", "/api/v1/models/"+model+"/items", w.oper, gen).Obj(t))
+		stored := func(id any) string {
+			var h string
+			if err := e.DB.QueryRowContext(ctx, pdb.Rebind(e.Dialect, "SELECT code_hash FROM item_codes WHERE product_id = ?"), id).Scan(&h); err != nil {
+				t.Fatal(err)
+			}
+			return h
+		}
+		id0, code0 := items[0]["id"].(string), items[0]["secretCode"].(string)
+		if stored(id0) != ownership.HashCode(id0, code0) {
+			t.Fatal("o hash gravado deve ser o do código entregue")
+		}
+		if again := list(w.c.call("POST", "/api/v1/models/"+model+"/items", w.oper, gen).Obj(t)); again[0]["id"] != id0 || again[0]["secretCode"] != nil {
+			t.Fatalf("o pedido repetido não tem como mostrar o código de novo: %v", again[0])
+		}
+		re := w.c.call("POST", "/api/v1/item-codes", w.oper, map[string]any{"productIds": []string{id0}})
+		if re.Status != 201 {
+			t.Fatalf("emitir de novo = %d %s", re.Status, re.Raw)
+		}
+		if n := re.Obj(t)["codes"].([]any)[0].(map[string]any); n["sku"] != "JAQX-0001" || stored(id0) != ownership.HashCode(id0, n["secretCode"].(string)) {
+			t.Fatalf("código novo = %v", n)
+		}
+
+		if r := w.c.call("POST", "/api/v1/products/"+id0+"/events", w.oper, ctEvent(c1, "CANCELLED")); r.Status != 201 {
+			t.Fatalf("cancelar = %d %s", r.Status, r.Raw)
+		}
+		if r := w.c.call("POST", "/api/v1/item-codes", w.oper, map[string]any{"productIds": []string{id0}}); r.ErrCode() != "item_cancelled" {
+			t.Errorf("código de item cancelado = %d %s", r.Status, r.Raw)
+		}
+		var sel []map[string]any
+		for _, it := range items {
+			sel = append(sel, map[string]any{"productId": it["id"], "clientEventId": uuid.NewString()})
+		}
+		batch := map[string]any{"status": "STORED", "location": "Ateliê", "recordedAt": "2026-12-05T11:32:10Z", "items": sel}
+		for range 2 { // repetir devolve o mesmo resultado, sem duplicar
+			r := w.c.call("POST", "/api/v1/events/batch", w.oper, batch)
+			if r.Status != 200 {
+				t.Fatalf("lote = %d %s", r.Status, r.Raw)
+			}
+			res := r.Obj(t)["results"].([]any)
+			if x := res[0].(map[string]any); x["event"] != nil || x["error"].(map[string]any)["code"] != "event_out_of_order" {
+				t.Fatalf("o cancelado deveria ser recusado: %v", x)
+			}
+			if x := res[2].(map[string]any); x["error"] != nil || x["event"].(map[string]any)["status"] != "STORED" {
+				t.Fatalf("os outros deveriam entrar: %v", x)
+			}
+		}
+		if evs := w.c.call("GET", "/api/v1/products/"+items[2]["id"].(string)+"/events", w.aud, nil).List(t); len(evs) != 2 {
+			t.Fatalf("eventos do item = %d, quero Criado e Armazenado", len(evs))
+		}
+
+		s := w.c.call("GET", "/api/v1/products/summary?model="+model, w.aud, nil).Obj(t)
+		if by := s["byStatus"].(map[string]any); s["total"].(float64) != 3 || by["IN_WAREHOUSE"].(float64) != 2 || by["CANCELLED"].(float64) != 1 {
+			t.Errorf("contagem = %v", s)
+		}
+		found := w.c.call("GET", "/api/v1/products?q=jaqx&collection=Inverno&status=IN_WAREHOUSE&model="+model, w.aud, nil).List(t)
+		if len(found) != 2 {
+			t.Fatalf("busca = %v", found)
+		}
+		last := found[0].(map[string]any)["lastEvent"].(map[string]any)
+		wantKeys(t, "último registro", last, "status", "location", "timestamp", "onChainTxHash")
+		if last["status"] != "STORED" || last["location"] != "Ateliê" || last["onChainTxHash"] != nil {
+			t.Errorf("último registro = %v", last)
+		}
+		if r := w.c.call("GET", "/api/v1/products?status=VOANDO", w.aud, nil); r.Status != 422 {
+			t.Errorf("status desconhecido = %d, quero 422", r.Status)
 		}
 	})
 }

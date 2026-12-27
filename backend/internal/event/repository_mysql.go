@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
 	dbmysql "github.com/salessflavioo1/tracknode/backend/internal/platform/dbgen/mysql"
@@ -83,6 +84,49 @@ func (r *MySQLRepository) ListByProductPage(ctx context.Context, productID strin
 		out[i] = toEventMySQL(row)
 	}
 	return out, nil
+}
+
+// latestChunk mantém a lista do IN pequena; a página da lista de produtos vai até 500.
+func (r *MySQLRepository) LatestByProducts(ctx context.Context, productIDs []string) ([]Event, error) {
+	out := make([]Event, 0, len(productIDs))
+	for start := 0; start < len(productIDs); start += latestChunk {
+		chunk := productIDs[start:min(start+latestChunk, len(productIDs))]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		// O sqlc não tem lista variável que gere o mesmo código nos dois dialetos.
+		query := db.Rebind(db.MySQL, `SELECT id, product_id, status, stage, location, occurred_at FROM (
+			SELECT id, product_id, status, stage, location, occurred_at, ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY occurred_at DESC, id DESC) AS pos
+			FROM events WHERE product_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+`)) latest WHERE pos = 1`)
+		if err := r.scanLatest(ctx, query, args, &out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (r *MySQLRepository) scanLatest(ctx context.Context, query string, args []any, out *[]Event) error {
+	rows, err := r.m.Executor(ctx).QueryContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("buscar últimos eventos: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			e        Event
+			location sql.NullString
+		)
+		if err := rows.Scan(&e.ID, &e.ProductID, &e.Status, &e.Stage, &location, &e.OccurredAt); err != nil {
+			return fmt.Errorf("ler último evento: %w", err)
+		}
+		e.Location, e.OccurredAt = location.String, e.OccurredAt.UTC()
+		*out = append(*out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("ler últimos eventos: %w", err)
+	}
+	return nil
 }
 
 func (r *MySQLRepository) LatestByProductForUpdate(ctx context.Context, productID string) (Event, error) {

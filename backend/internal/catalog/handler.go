@@ -202,9 +202,10 @@ func (h *Handler) updateModel(w http.ResponseWriter, r *http.Request) {
 }
 
 type itemJSON struct {
-	ID           string `json:"id"`
-	SKU          string `json:"sku"`
-	SerialNumber int    `json:"serialNumber"`
+	ID           string  `json:"id"`
+	SKU          string  `json:"sku"`
+	SerialNumber int     `json:"serialNumber"`
+	SecretCode   *string `json:"secretCode"` // null no pedido repetido
 }
 
 func (h *Handler) generate(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +226,7 @@ func (h *Handler) generate(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]itemJSON, len(g.Items))
 	for i, it := range g.Items {
-		items[i] = itemJSON{ID: it.ID, SKU: it.SKU, SerialNumber: it.Serial}
+		items[i] = itemJSON{ID: it.ID, SKU: it.SKU, SerialNumber: it.Serial, SecretCode: httpx.Ptr(it.SecretCode)}
 	}
 	httpx.JSON(w, http.StatusCreated, struct {
 		BatchID     string     `json:"batchId"`

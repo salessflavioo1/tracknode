@@ -24,6 +24,7 @@ O que vale na operação e não está no `AGENTS.md` (regras), no `docs/runbook.
 - Toda transação da API roda em READ COMMITTED (`platform/db.Manager.WithinTx`, decisão prova-v2-encadeada). Num MySQL/MariaDB próprio, o binlog não pode estar em `STATEMENT` (escrever em READ COMMITTED dá erro 1665); `ROW` (padrão do MySQL 8.x) ou `MIXED` (padrão da MariaDB) funcionam. Origem: revisão de arquitetura da prova v2, 2026-12-20.
 
 - **Empresas e itens numerados (0007 a 0009, decisões empresas-isoladas e itens-numerados):** faça backup manual antes. A 0007 leva o que existe para a empresa inicial, e a 0009 troca a unicidade global do SKU pela unicidade por empresa. Rollback só do código continua funcionando enquanto existir só a empresa inicial: o código anterior grava nela, mas não separa empresas. **Com uma segunda empresa, não volte o código para antes da 0007:** ele mostraria os dados de todas para todas.
+- **Operação do painel (0010, decisão codigo-secreto):** só acrescenta. O rollback do código para a fase 1 é seguro; itens gerados nesse intervalo ficam sem código secreto até alguém pedir um novo no painel (`POST /item-codes`). No MySQL e na MariaDB, a tabela `item_codes` herda a ordenação padrão do servidor, que precisa ser a mesma de quando o banco foi criado: num servidor atualizado que mudou esse padrão, a chave estrangeira é recusada e a API não sobe.
 
 ## 3. Blockchain e contrato
 

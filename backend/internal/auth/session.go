@@ -131,10 +131,17 @@ func (s *Service) Logout(ctx context.Context, raw string) error {
 	if err != nil {
 		return fmt.Errorf("buscar refresh token: %w", err)
 	}
-	if err := s.sessions.RevokeFamily(ctx, rt.FamilyID, s.now()); err != nil {
-		return fmt.Errorf("revogar sessão: %w", err)
-	}
-	return nil
+	// Trava o usuário antes, na mesma ordem do Refresh: uma renovação em curso termina primeiro, e o token que ela
+	// emitiu também é revogado aqui.
+	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if _, err := s.repo.FindByIDForUpdate(ctx, rt.UserID); err != nil && !errors.Is(err, ErrNotFound) {
+			return fmt.Errorf("travar usuário: %w", err)
+		}
+		if err := s.sessions.RevokeFamily(ctx, rt.FamilyID, s.now()); err != nil {
+			return fmt.Errorf("revogar sessão: %w", err)
+		}
+		return nil
+	})
 }
 
 // ParseAccess valida o access token do cabeçalho Authorization.

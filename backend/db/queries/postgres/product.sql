@@ -44,3 +44,25 @@ ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
 
 -- name: UpdateProductStatus :execrows
 UPDATE products SET current_status = sqlc.arg(current_status), updated_at = sqlc.arg(updated_at) WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
+
+-- Busca do painel: filtro nulo (ou status vazio) não filtra. A primeira página usa um cursor no futuro.
+-- name: SearchProducts :many
+SELECT * FROM products
+WHERE company_id = sqlc.arg(company_id)
+  AND (sqlc.narg(model_id)::text IS NULL OR model_id = sqlc.narg(model_id)::text)
+  AND (sqlc.narg(collection_name)::text IS NULL OR collection_name = sqlc.narg(collection_name)::text)
+  AND (sqlc.narg(lot)::text IS NULL OR lot_code = sqlc.narg(lot)::text)
+  AND (sqlc.arg(status)::text = '' OR current_status = sqlc.arg(status)::text)
+  AND (LOWER(sku) LIKE sqlc.arg(pattern)::text OR LOWER(name) LIKE sqlc.arg(pattern)::text)
+  AND (created_at < sqlc.arg(after_at) OR (created_at = sqlc.arg(after_at) AND id < sqlc.arg(after_id)))
+ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
+
+-- name: CountProductsByStatus :many
+SELECT current_status, COUNT(*) AS total FROM products
+WHERE company_id = sqlc.arg(company_id)
+  AND (sqlc.narg(model_id)::text IS NULL OR model_id = sqlc.narg(model_id)::text)
+  AND (sqlc.narg(collection_name)::text IS NULL OR collection_name = sqlc.narg(collection_name)::text)
+  AND (sqlc.narg(lot)::text IS NULL OR lot_code = sqlc.narg(lot)::text)
+  AND (sqlc.arg(status)::text = '' OR current_status = sqlc.arg(status)::text)
+  AND (LOWER(sku) LIKE sqlc.arg(pattern)::text OR LOWER(name) LIKE sqlc.arg(pattern)::text)
+GROUP BY current_status;

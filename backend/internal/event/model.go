@@ -155,3 +155,10 @@ type Cursor struct {
 	At time.Time
 	ID string
 }
+
+// BatchResult é o resultado de um item do registro em lote: Event, ou Err quando ele foi recusado.
+type BatchResult struct {
+	ProductID string
+	Event     Event
+	Err       error
+}

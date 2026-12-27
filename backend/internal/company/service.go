@@ -47,7 +47,7 @@ func NewService(repo Repository, tx TxRunner, admins Admins, validStatus func(st
 // Create cria a empresa e o primeiro administrador dela: os dois, ou nenhum.
 func (s *Service) Create(ctx context.Context, in CreateInput) (Company, error) {
 	now := s.now()
-	c := Company{ID: uuid.NewString(), Name: strings.TrimSpace(in.Name), Active: true, CollectionLabel: "Coleção", ItemLabel: "Item", CreatedAt: now, UpdatedAt: now}
+	c := Company{ID: uuid.NewString(), Name: strings.TrimSpace(in.Name), Active: true, CollectionLabel: "Coleção", ItemLabel: "Item", CollectionLabelPlural: "Coleções", ItemLabelPlural: "Itens", CreatedAt: now, UpdatedAt: now}
 	if err := s.validate(c); err != nil {
 		return Company{}, err
 	}
@@ -88,6 +88,8 @@ func (s *Service) UpdateSettings(ctx context.Context, id string, p Settings) (Co
 	return s.update(ctx, id, func(c *Company) {
 		set(&c.CollectionLabel, p.CollectionLabel)
 		set(&c.ItemLabel, p.ItemLabel)
+		set(&c.CollectionLabelPlural, p.CollectionLabelPlural)
+		set(&c.ItemLabelPlural, p.ItemLabelPlural)
 		if p.Steps != nil {
 			c.Steps = make([]Step, len(*p.Steps))
 			for i, st := range *p.Steps {
@@ -142,7 +144,7 @@ func (s *Service) validate(c Company) error {
 	if c.Name == "" || len(c.Name) > 200 {
 		return fmt.Errorf("%w: nome é obrigatório (máx. 200)", ErrInvalid)
 	}
-	for _, l := range []string{c.CollectionLabel, c.ItemLabel} {
+	for _, l := range []string{c.CollectionLabel, c.ItemLabel, c.CollectionLabelPlural, c.ItemLabelPlural} {
 		if l == "" || len(l) > 40 {
 			return fmt.Errorf("%w: nome de exibição é obrigatório (máx. 40)", ErrInvalid)
 		}

@@ -6,6 +6,8 @@ import com.tracknode.app.data.api.AuthApi
 import com.tracknode.app.data.api.HttpExecutor
 import com.tracknode.app.data.api.TrackNodeApi
 import com.tracknode.app.data.db.OutboxEntity
+import com.tracknode.app.data.repo.CompanyCache
+import com.tracknode.app.data.repo.CompanyRepository
 import com.tracknode.app.data.repo.EventRepository
 import com.tracknode.app.data.repo.OutboxOutcome
 import com.tracknode.app.data.repo.OutboxProcessor
@@ -13,9 +15,14 @@ import com.tracknode.app.data.repo.ProductRepository
 import com.tracknode.app.data.repo.RegisterResult
 import com.tracknode.app.data.session.SessionManager
 import com.tracknode.app.data.session.StoredSession
+import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.NewEvent
 import com.tracknode.app.domain.Role
+import com.tracknode.app.domain.Step
 import com.tracknode.app.domain.User
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import mockwebserver3.MockResponse
@@ -71,7 +78,7 @@ class RepositoriesTest {
     @Test
     fun `cadastro ja baixado abre sem ir ao servidor, e o que falta vem dele`() = runBlocking {
         server.enqueue(ok("[${productJson("p1")}]"))
-        productRepo().list(null)
+        productRepo().list()
         assertEquals("Produto p1", (productRepo().product("p1") as ApiResult.Ok).value.name)
         assertEquals("só a lista foi ao servidor", 1, server.requestCount)
 
@@ -154,6 +161,56 @@ class RepositoriesTest {
         assertTrue(outbox.rows.isEmpty())
     }
 
+    @Test
+    fun `a mesma etapa em varios itens vira um evento por item na fila, cada um com o seu clientEventId`() = runBlocking {
+        var n = 0
+        val repo = eventRepo { "c${++n}" }
+        assertEquals(RegisterResult.Queued, repo.registerMany(listOf("p1", "p2", "p3").map { newEvent().copy(productId = it) }))
+
+        assertEquals(listOf("c1" to "p1", "c2" to "p2", "c3" to "p3"), outbox.rows.values.map { it.clientEventId to it.productId })
+        assertEquals("a mesma hora de registro", 1, outbox.rows.values.map { it.recordedAt }.toSet().size)
+        assertEquals(1, scheduled)
+        assertEquals("quem envia é a fila", 0, server.requestCount)
+        assertEquals(1, repo.registrations.value)
+    }
+
+    @Test
+    fun `evento novo de um item com outro na fila entra atras dele, em vez de passar na frente`() = runBlocking {
+        outbox.insert(queued("c0"))
+        assertEquals(RegisterResult.Queued, eventRepo().register(newEvent()))
+        assertEquals(listOf("c0", "client-1"), outbox.rows.keys.toList())
+        assertEquals(0, server.requestCount)
+
+        // recusado não segura ninguém: não será reenviado
+        outbox.clear()
+        outbox.insert(queued("c0").copy(rejection = "fora de ordem"))
+        server.enqueue(status(201, eventJson("e1", "2026-12-05T12:00:00Z")))
+        assertTrue(eventRepo().register(newEvent()) is RegisterResult.Sent)
+    }
+
+    @Test
+    fun `voltar da tela no meio do envio nao perde o evento`() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(201).body(eventJson("e1", "2026-12-05T12:00:00Z")).headersDelay(5, TimeUnit.SECONDS).build())
+        val sending = launch(Dispatchers.IO) { eventRepo().register(newEvent()) }
+        server.takeRequest() // já saiu do aparelho
+        sending.cancelAndJoin()
+
+        assertEquals("fica na fila com o mesmo clientEventId", listOf("client-1"), outbox.sendable().map { it.clientEventId })
+        assertEquals(1, scheduled)
+    }
+
+    @Test
+    fun `evento apagado durante a rodada nao e enviado depois, com a conta de outra pessoa`() = runBlocking {
+        val wiping = object : com.tracknode.app.data.db.OutboxDao by outbox {
+            override suspend fun delete(clientEventId: String) = outbox.clear() // a conta saiu enquanto o primeiro ia
+        }
+        listOf("c1", "c2").forEach { outbox.insert(queued(it)) }
+        repeat(2) { server.enqueue(status(201, eventJson("e$it", "2026-12-05T12:00:00Z"))) }
+
+        assertEquals(OutboxOutcome.Drained, OutboxProcessor(api, wiping).drain())
+        assertEquals(1, server.requestCount)
+    }
+
     // ---------------- esvaziar a fila ----------------
 
     private fun queued(id: String, product: String = "p1") =
@@ -218,37 +275,67 @@ class RepositoriesTest {
         server.enqueue(ok("[${productJson("p1")},${productJson("p2", "L2")}]"))
         val repo = productRepo()
 
-        val online = (repo.list(null) as ApiResult.Ok).value
+        val online = (repo.list() as ApiResult.Ok).value
         assertEquals(listOf("p1", "p2"), online.items.map { it.id })
         assertFalse(online.offline)
 
         server.close()
-        val offline = (repo.list(null) as ApiResult.Ok).value
+        val offline = (repo.list() as ApiResult.Ok).value
         assertEquals("a ordem do servidor é preservada", listOf("p1", "p2"), offline.items.map { it.id })
         assertTrue(offline.offline)
-        assertEquals(listOf("p2"), (repo.list("L2") as ApiResult.Ok).value.items.map { it.id })
     }
 
     @Test
-    fun `filtro por lote aceita parte do texto, sem diferenciar maiuscula nem acento, com e sem rede`() = runBlocking {
-        val body = "[${productJson("p1", "Lote Teste3")},${productJson("p2", "Lote Verão")},${productJson("p3", "28")}]"
-        val repo = productRepo()
-        suspend fun ids(lot: String) = (repo.list(lot) as ApiResult.Ok).value.items.map { it.id }
-
-        repeat(3) { server.enqueue(ok(body)) }
-        assertEquals(listOf("p1"), ids("teste3"))
-        assertEquals(listOf("p2"), ids(" VERAO "))
-        assertEquals(emptyList<String>(), ids("inexistente"))
-
+    fun `item numerado guarda numero, colecao, atributos e ultima etapa para uso sem rede`() = runBlocking {
+        server.enqueue(ok("""[{"id":"p1","name":"Jaqueta X","sku":"JAQX-0022","currentStatus":"IN_WAREHOUSE","collection":"Inverno 2027","serialNumber":22,"editionSize":50,
+            "attributes":[{"name":"Tamanho","value":"M"}],"lastEvent":{"status":"STORED","location":null,"timestamp":"2026-12-05T12:00:00Z","onChainTxHash":null}}]"""))
+        val online = (productRepo().list() as ApiResult.Ok).value.items.single()
+        assertEquals(22, online.serialNumber)
+        assertEquals("STORED", online.lastStatus)
         server.close()
-        assertEquals(listOf("p1", "p2"), ids("lote"))
-        assertEquals("sem filtro, a lista volta inteira", listOf("p1", "p2", "p3"), (repo.list(null) as ApiResult.Ok).value.items.map { it.id })
+        assertEquals(online, (productRepo().list() as ApiResult.Ok).value.items.single())
+    }
+
+    // ---------------- empresa ----------------
+
+    private class MemoryCache(var text: String? = null) : CompanyCache {
+        override fun read() = text
+        override fun write(value: String?) {
+            text = value
+        }
+    }
+
+    @Test
+    fun `nomes da empresa ficam no aparelho, sobrevivem sem rede e somem ao sair`() = runBlocking {
+        val cache = MemoryCache()
+        server.enqueue(ok("""{"id":"c","itemLabel":"Peça","itemLabelPlural":"Peças","steps":[{"status":"STORED","label":"No ateliê"}]}"""))
+        val repo = CompanyRepository(api, cache, json)
+        assertEquals(Company.DEFAULT, repo.company.value)
+        repo.refresh()
+        assertEquals(Company("Peça", "Peças", listOf(Step("STORED", "No ateliê"))), repo.company.value)
+
+        server.enqueue(status(500))
+        repo.refresh()
+        assertEquals("falha mantém o que já se sabe", "Peças", repo.company.value.itemLabelPlural)
+        assertEquals("app reaberto", repo.company.value, CompanyRepository(api, cache, json).company.value)
+
+        repo.clear()
+        assertEquals(Company.DEFAULT, repo.company.value)
+        assertNull(cache.text)
+    }
+
+    @Test
+    fun `servidor sem o plural e cache ilegivel caem no padrao`() = runBlocking {
+        server.enqueue(ok("""{"id":"c","itemLabel":"Peça","steps":[]}"""))
+        val repo = CompanyRepository(api, MemoryCache("{quebrado"), json)
+        repo.refresh()
+        assertEquals(Company("Peça", "Itens", emptyList()), repo.company.value)
     }
 
     @Test
     fun `sem rede e sem nada guardado e erro, nao lista vazia`() = runBlocking {
         server.close()
-        assertEquals(ApiResult.Failure(ApiError.Network), productRepo().list(null))
+        assertEquals(ApiResult.Failure(ApiError.Network), productRepo().list())
     }
 
     @Test
@@ -274,7 +361,7 @@ class RepositoriesTest {
         server.enqueue(ok("[${productJson("p1")}]")) // lista atualizada depois
         val repo = productRepo()
         repo.detail("p1")
-        repo.list(null)
+        repo.list()
 
         server.close()
         val offline = (repo.detail("p1") as ApiResult.Ok).value
@@ -286,7 +373,7 @@ class RepositoriesTest {
     fun `produto so visto na lista, sem rede, diz que a linha do tempo e desconhecida`() = runBlocking {
         server.enqueue(ok("[${productJson("p1")}]"))
         val repo = productRepo()
-        repo.list(null)
+        repo.list()
 
         server.close()
         val d = (repo.detail("p1") as ApiResult.Ok).value

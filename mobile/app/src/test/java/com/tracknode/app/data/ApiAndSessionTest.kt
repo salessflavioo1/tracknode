@@ -119,12 +119,12 @@ class ApiAndSessionTest {
     @Test
     fun `requisicao autenticada leva o Bearer`() = runBlocking {
         server.enqueue(json(200, """[{"id":"p1","name":"Café","sku":"1","currentStatus":"CREATED"}]"""))
-        val res = fixture().api.listProducts("L1")
+        val res = fixture().api.listProducts()
 
         assertEquals("Café", (res as ApiResult.Ok).value.single().name)
         val req = server.takeRequest()
         assertEquals("Bearer acc-1", req.headers["Authorization"])
-        assertEquals("/api/v1/products?lot=L1&limit=500", req.url.encodedPath + "?" + req.url.encodedQuery)
+        assertEquals("/api/v1/products?limit=500", req.url.encodedPath + "?" + req.url.encodedQuery)
     }
 
     private fun eventJson(id: String, status: String, at: String) =

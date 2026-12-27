@@ -3,6 +3,8 @@ package product
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,62 @@ const empInicial = "00000000-0000-4000-8000-000000000001"
 
 func sample(id, sku, lot string, at time.Time) Product {
 	return Product{ID: id, CompanyID: empInicial, Name: "Café " + sku, SKU: sku, LotCode: lot, CurrentStatus: StatusCreated, CreatedAt: at, UpdatedAt: at}
+}
+
+func TestRepositoryBusca(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
+		ctx, repo := context.Background(), newRepo(e)
+		t0 := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)
+		add := func(n int, name, sku, lot, model, col string, st Status) {
+			p := sample(fmt.Sprintf("%08d-1111-4111-a111-111111111111", n), sku, lot, t0.Add(time.Duration(n)*time.Second))
+			p.Name, p.CurrentStatus, p.ModelID, p.Collection, p.Serial = name, st, model, col, n
+			if err := repo.Insert(ctx, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// O modelo é FK: sem catálogo aqui, os itens ficam sem ele; model+filtros é coberto em cmd/api.
+		add(1, "Calça Reta", "CAL-0001", "", "", "Inverno", StatusInWarehouse)
+		add(2, "Calça Reta", "CAL-0002", "L1", "", "Inverno", StatusSold)
+		add(3, "Vinho 100%", "VIN_0003", "L1", "", "Safra", StatusInWarehouse)
+		for name, tc := range map[string]struct {
+			f    Filter
+			want string
+		}{
+			"código, sem caixa":     {Filter{Text: "cal-"}, "CAL-0002 CAL-0001"},
+			"nome com acento":       {Filter{Text: "CALÇA"}, "CAL-0002 CAL-0001"},
+			"sem o acento não acha": {Filter{Text: "calca"}, ""},
+			"número":                {Filter{Text: "0003"}, "VIN_0003"},
+			"por cento é literal":   {Filter{Text: "%"}, "VIN_0003"},
+			"sublinhado é literal":  {Filter{Text: "_"}, "VIN_0003"},
+			"barra não quebra":      {Filter{Text: `\`}, ""},
+			"agrupador":             {Filter{Collection: "Inverno"}, "CAL-0002 CAL-0001"},
+			"etapa":                 {Filter{Status: StatusInWarehouse}, "VIN_0003 CAL-0001"},
+			"filtros se somam":      {Filter{Collection: "Inverno", Status: StatusInWarehouse, Text: "cal"}, "CAL-0001"},
+			"lote e etapa se somam": {Filter{Lot: "L1", Status: StatusSold}, "CAL-0002"},
+		} {
+			ps, err := repo.List(ctx, empInicial, tc.f, Page{Limit: 10})
+			var got []string
+			for _, p := range ps {
+				got = append(got, p.SKU)
+			}
+			if err != nil || strings.Join(got, " ") != tc.want {
+				t.Errorf("%s: %v err=%v, quero %q", name, got, err, tc.want)
+			}
+			n, err := repo.CountByStatus(ctx, empInicial, tc.f)
+			total := 0
+			for _, v := range n {
+				total += v
+			}
+			if err != nil || total != len(ps) {
+				t.Errorf("%s: contagem %v err=%v, quero %d", name, n, err, len(ps))
+			}
+		}
+		one, _ := repo.List(ctx, empInicial, Filter{Text: "cal"}, Page{Limit: 1})
+		rest, err := repo.List(ctx, empInicial, Filter{Text: "cal"}, Page{Limit: 5, After: &Cursor{At: one[0].CreatedAt, ID: one[0].ID}})
+		if err != nil || len(rest) != 1 || rest[0].SKU != "CAL-0001" {
+			t.Errorf("segunda página da busca = %v err=%v", rest, err)
+		}
+	})
 }
 
 func TestRepositoryContrato(t *testing.T) {

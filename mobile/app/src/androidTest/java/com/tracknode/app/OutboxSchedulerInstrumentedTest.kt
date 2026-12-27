@@ -49,6 +49,14 @@ class OutboxSchedulerInstrumentedTest {
         assertTrue(states.toString(), states.containsAll(listOf(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED)))
     }
 
+    @Test
+    fun enviarAgoraNaoFicaAtrasDeUmaRodadaEmEspera() {
+        val scheduler = WorkManagerOutboxScheduler(context)
+        scheduler.schedule()
+        scheduler.retryNow()
+        assertEquals(listOf(WorkInfo.State.ENQUEUED), infos().map { it.state }.filter { !it.isFinished })
+    }
+
     private companion object {
         // Contrato com o WorkManager: mudar este nome orfana o trabalho já agendado em aparelhos instalados.
         const val UNIQUE_NAME = "tracknode-outbox"

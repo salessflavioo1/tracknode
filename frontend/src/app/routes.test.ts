@@ -15,5 +15,7 @@ describe('parseRoute', () => {
     [`/x/${ID}`, { kind: 'unknown' }],
     [`/v/${ID}/extra`, { kind: 'unknown' }],
     ['/v', { kind: 'unknown' }],
+    ['/painel', { kind: 'panel' }],
+    [`/painel/itens/${ID}`, { kind: 'panel' }],
   ])('%s', (path, want) => expect(parseRoute(path)).toEqual(want))
 })

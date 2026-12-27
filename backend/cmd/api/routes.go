@@ -9,6 +9,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/catalog"
 	"github.com/salessflavioo1/tracknode/backend/internal/company"
 	"github.com/salessflavioo1/tracknode/backend/internal/event"
+	"github.com/salessflavioo1/tracknode/backend/internal/ownership"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 	"github.com/salessflavioo1/tracknode/backend/internal/product"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
@@ -66,6 +67,7 @@ func (a *app) routes(opts routeOpts) http.Handler {
 	catalog.NewHandler(a.catalog, companyOf).Register(mux, read, write)
 	product.NewHandler(a.products, companyOf).Register(mux, read, write)
 	event.NewHandler(a.events, companyOf).Register(mux, read, write)
+	ownership.NewHandler(a.ownership, companyOf).Register(mux, write)
 	proof.NewHandler(a.proofs, opts.ChainID, companyOf).Register(mux, read)
 	verification.NewHandler(a.verify, opts.ChainID).Register(mux, publicGuard)
 

@@ -7,11 +7,14 @@ import com.tracknode.app.data.api.AuthApi
 import com.tracknode.app.data.api.HttpExecutor
 import com.tracknode.app.data.api.TrackNodeApi
 import com.tracknode.app.data.db.AppDatabase
+import com.tracknode.app.data.db.MIGRATION_1_2
 import com.tracknode.app.data.db.OutboxDao
+import com.tracknode.app.data.repo.CompanyRepository
 import com.tracknode.app.data.repo.EventRepository
 import com.tracknode.app.data.repo.OutboxProcessor
 import com.tracknode.app.data.repo.OutboxScheduler
 import com.tracknode.app.data.repo.ProductRepository
+import com.tracknode.app.data.repo.SharedPrefsCompanyCache
 import com.tracknode.app.data.session.KeystoreSessionStore
 import com.tracknode.app.data.session.LocalDataGuard
 import com.tracknode.app.data.session.SharedPrefsLocalDataOwnerStore
@@ -31,6 +34,7 @@ interface AppDeps {
     val api: TrackNodeApi
     val products: ProductRepository
     val events: EventRepository
+    val company: CompanyRepository
     val outboxDao: OutboxDao
     val outboxScheduler: OutboxScheduler
 
@@ -52,7 +56,7 @@ class AppContainer(context: Context) : AppDeps {
 
     private val http = HttpExecutor(httpClient, BuildConfig.API_BASE_URL.toHttpUrl())
 
-    private val database = Room.databaseBuilder(appContext, AppDatabase::class.java, "tracknode.db").build()
+    private val database = Room.databaseBuilder(appContext, AppDatabase::class.java, "tracknode.db").addMigrations(MIGRATION_1_2).build()
 
     // A lambda só roda no login, quando o container já está montado (products existe).
     private val localData: LocalDataGuard = LocalDataGuard(
@@ -72,6 +76,7 @@ class AppContainer(context: Context) : AppDeps {
 
     override val products: ProductRepository = ProductRepository(api, database.products(), database.events(), database.outbox())
     override val events = EventRepository(api, database.outbox(), outboxScheduler)
+    override val company = CompanyRepository(api, SharedPrefsCompanyCache(appContext), json)
     val outboxProcessor = OutboxProcessor(api, database.outbox())
     override val outboxDao: OutboxDao = database.outbox()
 
@@ -88,6 +93,7 @@ class AppContainer(context: Context) : AppDeps {
 
     private suspend fun wipeLocalData() {
         products.wipeLocalData()
+        company.clear()
         labels.clear()
     }
 }

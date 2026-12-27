@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tracknode.app.AppContainer
@@ -17,6 +18,7 @@ import com.tracknode.app.data.db.OutboxEntity
 import com.tracknode.app.data.repo.ProductDetail
 import com.tracknode.app.data.repo.RegisterResult
 import com.tracknode.app.data.session.StoredSession
+import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.NewEvent
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.productPublicUrl
@@ -31,6 +33,10 @@ import com.tracknode.app.domain.pendingQueueKey
 import com.tracknode.app.domain.verificationCoversTimeline
 import com.tracknode.app.domain.proofRefreshDelayMs
 import com.tracknode.app.domain.timelineFingerprint
+import com.tracknode.app.domain.search
+import com.tracknode.app.domain.shortTitle
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +46,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -48,6 +56,10 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun appContainer(): AppContainer = (LocalContext.current.applicationContext as TrackNodeApp).container
+
+/** Nomes de itens e etapas da empresa de quem entrou. */
+@Composable
+fun currentCompany(): Company = appContainer().company.company.collectAsStateWithLifecycle().value
 
 @Composable
 inline fun <reified VM : ViewModel> containerViewModel(crossinline create: (AppContainer) -> VM): VM {
@@ -94,7 +106,7 @@ class LoginViewModel(private val c: AppDeps) : ViewModel() {
         viewModelScope.launch {
             when (val res = c.sessions.login(s.email.trim(), s.password, discardOthersQueue)) {
                 is ApiResult.Ok -> {
-                    c.outboxScheduler.schedule() // o que ficou na fila antes sai agora
+                    c.outboxScheduler.retryNow() // o que ficou na fila antes sai agora
                     _state.value = LoginState()
                 }
                 is ApiResult.Failure -> {
@@ -138,7 +150,7 @@ class HomeViewModel(private val c: AppDeps) : ViewModel() {
     }
 
     fun syncNow() {
-        c.outboxScheduler.schedule()
+        c.outboxScheduler.retryNow()
     }
 }
 
@@ -150,43 +162,127 @@ sealed interface ListState {
     data class Failed(val message: String) : ListState
 }
 
-class ProductsViewModel(private val c: AppDeps) : ViewModel() {
+/** Registro deste aparelho que ainda não chegou ao servidor ([rejected] = foi recusado e não será reenviado). */
+data class QueueMark(val status: String, val rejected: Boolean)
+
+/** Modo de vários itens. Os escaneados entram no topo, para a pessoa conferir o que acabou de ler. */
+data class Selection(val items: List<Product> = emptyList(), val scanning: Boolean = false, val notice: String? = null) {
+    val ids: Set<String> = items.mapTo(hashSetOf()) { it.id }
+}
+
+class ProductsViewModel(private val c: AppDeps, private val searchOn: CoroutineDispatcher = Dispatchers.Default) : ViewModel() {
     private val _state = MutableStateFlow<ListState>(ListState.Loading)
     val state: StateFlow<ListState> = _state
-    private val _lotText = MutableStateFlow("")
-    val lotText: StateFlow<String> = _lotText
-    private var appliedLot: String? = null
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query
+    private val _selection = MutableStateFlow<Selection?>(null)
+    val selection: StateFlow<Selection?> = _selection
+    private var lastRaw: String? = null
+    private var lastSeenMs = 0L
+    private var loading: Job? = null
 
     val canWrite: StateFlow<Boolean> = c.sessionStore.session.map { it?.user?.role?.canWrite == true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val filterApplied: Boolean get() = appliedLot != null && _lotText.value.isBlank()
+    /** O que a busca encontra na lista carregada. Fora da thread da tela: a lista pode ter milhares de itens. */
+    val found: StateFlow<List<Product>> = combine(_state, _query) { s, q -> (s as? ListState.Loaded)?.items.orEmpty().search(q) }
+        .flowOn(searchOn).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Por item, o registro mais recente que está na fila deste aparelho. */
+    val queue: StateFlow<Map<String, QueueMark>> = c.outboxDao.observeAll()
+        .map { q -> q.associate { it.productId to QueueMark(it.status, it.rejection != null) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     init {
         load()
-    }
-
-    fun onLotText(v: String) {
-        _lotText.value = v
-    }
-
-    /** "Filtrar" aplica o texto; com texto vazio e filtro ativo o botão vira "Limpar". */
-    fun applyOrClear() {
-        val text = _lotText.value.trim()
-        appliedLot = text.ifEmpty { null }
-        load()
-    }
-
-    fun load() {
-        _state.value = ListState.Loading
         viewModelScope.launch {
-            _state.value = when (val res = c.products.list(appliedLot)) {
-                is ApiResult.Ok -> ListState.Loaded(res.value.items, res.value.offline)
-                is ApiResult.Failure -> ListState.Failed(res.error.toMessage())
+            c.events.registrations.drop(1).collect { _selection.value = null } // registrou: a seleção cumpriu o papel dela
+        }
+        viewModelScope.launch {
+            // Registro novo ou fila que andou muda a etapa dos itens. Enquanto a fila escoa a espera é maior: cada recarga
+            // baixa a lista inteira, e uma leva de 50 itens não pode virar 50 recargas.
+            combine(c.events.registrations, queue) { n, q -> n to q }.drop(1).distinctUntilChanged().collectLatest { (_, q) ->
+                delay(if (q.values.any { !it.rejected }) RELOAD_WHILE_SENDING_MS else RELOAD_AFTER_MS)
+                load(quiet = true)
             }
         }
     }
+
+    fun onQuery(v: String) {
+        _query.value = v
+    }
+
+    /** [quiet]: recarrega sem tirar a lista da tela; sem rede, fica o que já estava nela. */
+    fun load(quiet: Boolean = false) {
+        val silent = quiet && _state.value is ListState.Loaded
+        if (!silent) _state.value = ListState.Loading
+        loading?.cancel() // só a carga mais recente vale
+        loading = viewModelScope.launch {
+            when (val res = c.products.list()) {
+                is ApiResult.Ok -> if (!silent || !res.value.offline) _state.value = ListState.Loaded(res.value.items, res.value.offline)
+                is ApiResult.Failure -> if (!silent) _state.value = ListState.Failed(res.error.toMessage())
+            }
+        }
+    }
+
+    // ---- vários itens ----
+
+    fun startSelection(first: Product? = null) {
+        if (canWrite.value) _selection.value = Selection(listOfNotNull(first))
+    }
+
+    fun cancelSelection() {
+        _selection.value = null
+    }
+
+    fun toggle(p: Product) = _selection.update { s ->
+        s?.copy(items = if (p.id in s.ids) s.items.filter { it.id != p.id } else listOf(p) + s.items, notice = null)
+    }
+
+    fun toggleScanner() {
+        lastRaw = null
+        _selection.update { it?.copy(scanning = !it.scanning, notice = null) }
+    }
+
+    /** A câmera repete a mesma leitura enquanto o código está na frente dela: só conta de novo depois de 3 s sem vê-lo. */
+    fun onScan(raw: String, nowMs: Long = System.currentTimeMillis(), added: () -> Unit = {}) {
+        if (_selection.value?.scanning != true) return
+        val repeated = raw == lastRaw && nowMs - lastSeenMs < 3_000
+        lastRaw = raw
+        lastSeenMs = nowMs
+        if (repeated) return
+        val loaded = (_state.value as? ListState.Loaded)?.items.orEmpty()
+        val code = parseScannedCode(raw)
+        viewModelScope.launch {
+            val res = when (code) {
+                ScannedCode.Empty -> return@launch
+                is ScannedCode.ProductId -> loaded.firstOrNull { it.id == code.id }?.let { ApiResult.Ok(it) } ?: c.products.product(code.id)
+                is ScannedCode.Sku -> loaded.firstOrNull { it.sku == code.sku }?.let { ApiResult.Ok(it) } ?: c.products.lookupSku(code.sku)
+            }
+            var isNew = false
+            _selection.update { s ->
+                isNew = false
+                when {
+                    s == null -> null
+                    res is ApiResult.Ok && res.value.id in s.ids -> s.copy(notice = "${res.value.shortTitle()} já está na seleção.")
+                    res is ApiResult.Ok -> {
+                        isNew = true
+                        s.copy(items = listOf(res.value) + s.items, notice = "${res.value.shortTitle()} entrou na seleção.")
+                    }
+                    else -> s.copy(notice = scanFailure((res as ApiResult.Failure).error))
+                }
+            }
+            if (isNew) added()
+        }
+    }
+
+    private companion object {
+        const val RELOAD_AFTER_MS = 500L
+        const val RELOAD_WHILE_SENDING_MS = 5_000L
+    }
 }
+
+private fun scanFailure(error: ApiError): String = if ((error as? ApiError.Http)?.status == 404) "Código não reconhecido" else error.toMessage()
 
 data class NewProductState(
     val name: String = "", val sku: String = "", val origin: String = "", val lot: String = "", val description: String = "",
@@ -400,11 +496,26 @@ sealed interface EventDone {
     data object Queued : EventDone
 }
 
-class NewEventViewModel(private val c: AppDeps, private val productId: String) : ViewModel() {
+/** Quem recebe a etapa: um item, com número e etapa atual, ou só a quantidade. */
+sealed interface EventTarget {
+    data class One(val product: Product?) : EventTarget
+    data class Many(val count: Int) : EventTarget
+}
+
+class NewEventViewModel(private val c: AppDeps, private val productIds: List<String>) : ViewModel() {
     private val _state = MutableStateFlow(NewEventState())
     val state: StateFlow<NewEventState> = _state
     private val _done = MutableStateFlow<EventDone?>(null)
     val done: StateFlow<EventDone?> = _done
+    private val _target = MutableStateFlow(if (productIds.size == 1) EventTarget.One(null) else EventTarget.Many(productIds.size))
+    val target: StateFlow<EventTarget> = _target
+
+    init {
+        // Só para dizer na tela de qual item se trata: sem isso, dá para registrar do mesmo jeito.
+        if (productIds.size == 1) viewModelScope.launch {
+            (c.products.product(productIds.single()) as? ApiResult.Ok)?.let { _target.value = EventTarget.One(it.value) }
+        }
+    }
 
     fun edit(change: (NewEventState) -> NewEventState) = _state.update { change(it).copy(error = null) }
 
@@ -412,11 +523,11 @@ class NewEventViewModel(private val c: AppDeps, private val productId: String) :
     fun submit(coordinates: com.tracknode.app.core.Coordinates?) {
         val s = _state.value
         val status = s.status ?: return
-        if (s.saving) return
+        if (s.saving || productIds.isEmpty()) return
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            val event = NewEvent(productId, status, s.location, s.description, coordinates?.latitude, coordinates?.longitude, coordinates?.accuracyMeters)
-            when (val res = c.events.register(event)) {
+            val events = productIds.map { NewEvent(it, status, s.location, s.description, coordinates?.latitude, coordinates?.longitude, coordinates?.accuracyMeters) }
+            when (val res = if (events.size == 1) c.events.register(events.single()) else c.events.registerMany(events)) {
                 is RegisterResult.Sent -> _done.value = EventDone.Sent
                 RegisterResult.Queued -> _done.value = EventDone.Queued
                 is RegisterResult.Failed -> _state.update { it.copy(saving = false, error = res.error.toMessage()) }
@@ -458,7 +569,7 @@ class ScanViewModel(private val c: AppDeps) : ViewModel() {
                             open(res.value.id)
                         }
                         is ApiResult.Failure -> _state.update {
-                            it.copy(searching = false, error = if ((res.error as? ApiError.Http)?.status == 404) "Código não reconhecido" else res.error.toMessage())
+                            it.copy(searching = false, error = scanFailure(res.error))
                         }
                     }
                 }

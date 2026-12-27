@@ -1,18 +1,26 @@
 package com.tracknode.app.core
 
 import java.time.Instant
-import java.time.ZoneOffset
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
-private val UTC_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm 'UTC'").withZone(ZoneOffset.UTC)
+private val MONTHS = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 
-/** "2026-12-05T11:20:00.123456Z" -> "05/12/2026 · 11:20 UTC". Texto que não é data volta como veio. */
-fun formatUtc(iso: String): String = try {
-    UTC_FORMAT.format(Instant.parse(iso))
+/** "Hoje, 14:32", "26 dez, 09:10" ou, em outro ano, "26 dez 2025, 09:10". No fuso do aparelho, como no painel. */
+fun formatWhen(iso: String, zone: ZoneId = ZoneId.systemDefault(), now: Instant = Instant.now()): String = try {
+    val at = Instant.parse(iso).atZone(zone)
+    val today = now.atZone(zone).toLocalDate()
+    val time = "%02d:%02d".format(java.util.Locale.ROOT, at.hour, at.minute)
+    val day = "${at.dayOfMonth} ${MONTHS[at.monthValue - 1]}"
+    when {
+        at.toLocalDate() == today -> "Hoje, $time"
+        at.year == today.year -> "$day, $time"
+        else -> "$day ${at.year}, $time"
+    }
 } catch (_: DateTimeParseException) {
     iso
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/catalog"
 	"github.com/salessflavioo1/tracknode/backend/internal/company"
 	"github.com/salessflavioo1/tracknode/backend/internal/event"
+	"github.com/salessflavioo1/tracknode/backend/internal/ownership"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/product"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
@@ -27,6 +28,7 @@ type app struct {
 	events    *event.Service
 	proofs    *proof.Service
 	verify    *verification.Service
+	ownership *ownership.Service
 }
 
 // authOpts reúne o que o módulo auth precisa e que vem da configuração.
@@ -56,6 +58,7 @@ type repos struct {
 	products  product.Repository
 	events    event.Repository
 	proofs    proof.Repository
+	ownership ownership.Repository
 }
 
 func newRepos(d db.Dialect, m *db.Manager) (repos, error) {
@@ -65,12 +68,14 @@ func newRepos(d db.Dialect, m *db.Manager) (repos, error) {
 		return repos{
 			users: ar, sessions: ar, companies: company.NewPGRepository(m), catalog: catalog.NewPGRepository(m),
 			products: product.NewPGRepository(m), events: event.NewPGRepository(m), proofs: proof.NewPGRepository(m),
+			ownership: ownership.NewPGRepository(m),
 		}, nil
 	case db.MySQL:
 		ar := auth.NewMySQLRepository(m)
 		return repos{
 			users: ar, sessions: ar, companies: company.NewMySQLRepository(m), catalog: catalog.NewMySQLRepository(m),
 			products: product.NewMySQLRepository(m), events: event.NewMySQLRepository(m), proofs: proof.NewMySQLRepository(m),
+			ownership: ownership.NewMySQLRepository(m),
 		}, nil
 	}
 	return repos{}, fmt.Errorf("dialeto %q sem repositories", d)
@@ -87,10 +92,13 @@ func compose(m *db.Manager, r repos, chain proof.ChainRegistry, ao authOpts) (*a
 	proofSvc := proof.NewService(r.proofs, chain)
 	eventSvc := event.NewService(r.events, m, eventProducts{productSvc}, eventProofs{proofSvc})
 	proofSvc.WithTimeline(eventSvc) // o reenvio confere o elo na linha do tempo antes de anotá-lo on-chain (decisão sucessora-no-proofregistry)
+	productSvc.WithTimeline(productTimeline{eventSvc})
+	ownershipSvc := ownership.NewService(r.ownership, m, ownershipItems{productSvc})
 	return &app{
-		users: userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
+		ownership: ownershipSvc,
+		users:     userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
 		companies: company.NewService(r.companies, m, companyAdmins{userSvc}, event.ValidStatus),
-		catalog:   catalog.NewService(r.catalog, m, catalogItems{productSvc, eventSvc}),
+		catalog:   catalog.NewService(r.catalog, m, catalogItems{productSvc, eventSvc, ownershipSvc}),
 		verify:    verification.NewService(verificationProducts{productSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
 	}, nil
 }
@@ -157,11 +165,12 @@ func (a companyAdmins) CreateFirstAdmin(ctx context.Context, companyID, email, p
 	return err
 }
 
-// catalogItems adapta product.Service e event.Service à porta catalog.Items: cada item nasce com o evento Criado,
-// que grava a prova local. Tudo na transação do ctx, aberta pelo catálogo.
+// catalogItems adapta product, event e ownership à porta catalog.Items: cada item nasce com o evento Criado, que
+// grava a prova local, e com o código secreto. Tudo na transação do ctx, aberta pelo catálogo.
 type catalogItems struct {
 	products *product.Service
 	events   *event.Service
+	codes    *ownership.Service
 }
 
 func (c catalogItems) Create(ctx context.Context, items []catalog.NewItem) ([]catalog.Item, error) {
@@ -186,7 +195,19 @@ func (c catalogItems) Create(ctx context.Context, items []catalog.NewItem) ([]ca
 			return nil, fmt.Errorf("registrar criação do item %s: %w", p.SKU, err)
 		}
 	}
-	return toCatalogItems(created), nil
+	owned := make([]ownership.Item, len(created))
+	for i, p := range created {
+		owned[i] = ownership.Item{ID: p.ID, SKU: p.SKU}
+	}
+	issued, err := c.codes.Issue(ctx, owned)
+	if err != nil {
+		return nil, err
+	}
+	out := toCatalogItems(created)
+	for i := range out {
+		out[i].SecretCode = issued[i].Code
+	}
+	return out, nil
 }
 
 func (c catalogItems) BySerial(ctx context.Context, companyID, modelID string, first, last int) ([]catalog.Item, error) {
@@ -203,6 +224,39 @@ func toCatalogItems(ps []product.Product) []catalog.Item {
 		out[i] = catalog.Item{ID: p.ID, SKU: p.SKU, Serial: p.Serial}
 	}
 	return out
+}
+
+// productTimeline adapta event.Service à porta product.Timeline.
+type productTimeline struct{ svc *event.Service }
+
+func (t productTimeline) LastByProducts(ctx context.Context, ids []string) (map[string]product.LastEvent, error) {
+	es, err := t.svc.LatestByProducts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]product.LastEvent, len(es))
+	for id, e := range es {
+		last := product.LastEvent{Status: string(e.Status), Location: e.Location, At: e.OccurredAt}
+		if e.Proof != nil {
+			last.OnChainTxHash = e.Proof.OnChainTxHash
+		}
+		out[id] = last
+	}
+	return out, nil
+}
+
+// ownershipItems adapta product.Service à porta ownership.Items.
+type ownershipItems struct{ svc *product.Service }
+
+func (o ownershipItems) Find(ctx context.Context, companyID, id string) (ownership.Item, error) {
+	p, err := o.svc.Get(ctx, companyID, id)
+	if errors.Is(err, product.ErrNotFound) {
+		return ownership.Item{}, ownership.ErrItemNotFound
+	}
+	if err != nil {
+		return ownership.Item{}, err
+	}
+	return ownership.Item{ID: p.ID, SKU: p.SKU, Cancelled: p.CurrentStatus == product.StatusCancelled}, nil
 }
 
 // eventProducts adapta product.Service à porta event.Products.

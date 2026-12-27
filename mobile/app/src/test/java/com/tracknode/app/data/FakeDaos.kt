@@ -46,21 +46,29 @@ class FakeEventDao : EventDao {
 
 class FakeOutboxDao : OutboxDao {
     val rows = linkedMapOf<String, OutboxEntity>()
-    override suspend fun insert(event: OutboxEntity) {
-        rows[event.clientEventId] = event
+    private val changes = kotlinx.coroutines.flow.MutableStateFlow(emptyList<OutboxEntity>())
+    override suspend fun insert(event: OutboxEntity) = insertAll(listOf(event))
+    override suspend fun insertAll(events: List<OutboxEntity>) {
+        events.forEach { rows[it.clientEventId] = it }
+        changes.value = rows.values.toList()
     }
+
+    override fun observeAll() = changes
 
     override suspend fun all() = rows.values.toList()
     override suspend fun sendable() = rows.values.filter { it.rejection == null }
     override suspend fun byProduct(productId: String) = rows.values.filter { it.productId == productId }
     override fun observeByProduct(productId: String) = kotlinx.coroutines.flow.flowOf(rows.values.filter { it.productId == productId })
+    override suspend fun count(clientEventId: String) = if (clientEventId in rows) 1 else 0
     override suspend fun countSendable() = sendable().size
     override suspend fun delete(clientEventId: String) {
         rows.remove(clientEventId)
+        changes.value = rows.values.toList()
     }
 
     override suspend fun reject(clientEventId: String, reason: String) {
         rows[clientEventId]?.let { rows[clientEventId] = it.copy(rejection = reason) }
+        changes.value = rows.values.toList()
     }
 
     override suspend fun clear() = rows.clear()

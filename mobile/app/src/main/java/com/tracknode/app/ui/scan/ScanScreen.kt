@@ -46,37 +46,40 @@ import com.tracknode.app.ui.containerViewModel
 fun ScanScreen(onOpenProduct: (String) -> Unit) {
     val vm = containerViewModel { ScanViewModel(it) }
     val s by vm.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Escanear", large = true)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Aponte a câmera para o QR do TrackNode ou para o código de barras do item.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CameraAccess(denied = "Sem acesso à câmera. Permita o uso da câmera para ler o QR ou digite o código abaixo.") {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                    CameraScanner(onCode = { raw -> vm.handle(raw, fromCamera = true, open = onOpenProduct) }, modifier = Modifier.fillMaxSize())
+                    Canvas(Modifier.fillMaxSize(0.58f)) { drawCorners() }
+                }
+            }
+            if (s.searching) Text("Procurando o código…")
+            s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            OutlinedTextField(s.typed, vm::onTyped, label = { Text("Ou digite o código do item") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { vm.handle(s.typed, fromCamera = false, open = onOpenProduct) }, enabled = s.typed.isNotBlank() && !s.searching, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text("Abrir item")
+            }
+        }
+    }
+}
 
+/** Mostra [content] com a permissão da câmera. Pede uma vez ao entrar; se negarem, diz [denied] e oferece pedir de novo. */
+@Composable
+fun CameraAccess(denied: String = "Sem acesso à câmera. Permita o uso da câmera para ler os QRs.", content: @Composable () -> Unit) {
+    val context = LocalContext.current
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var asked by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         granted = ok
         asked = true
     }
-    // Pede ao entrar na aba (uma vez); se negar, o campo digitável continua funcionando.
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
-
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Escanear", large = true)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Aponte a câmera para o QR do TrackNode ou para o código de barras do produto.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (granted) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                    CameraScanner(onCode = { raw -> vm.handle(raw, fromCamera = true, open = onOpenProduct) }, modifier = Modifier.fillMaxSize())
-                    Canvas(Modifier.fillMaxSize(0.58f)) { drawCorners() }
-                }
-            } else {
-                Text("Sem acesso à câmera. Permita o uso da câmera para ler o QR ou digite o código abaixo.")
-                if (asked) Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Permitir câmera") }
-            }
-            if (s.searching) Text("Procurando o SKU…")
-            s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            OutlinedTextField(s.typed, vm::onTyped, label = { Text("Ou digite o código do produto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { vm.handle(s.typed, fromCamera = false, open = onOpenProduct) }, enabled = s.typed.isNotBlank() && !s.searching, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("Abrir produto")
-            }
-        }
+    if (granted) content() else Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(denied)
+        if (asked) Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text("Permitir câmera") }
     }
 }
 

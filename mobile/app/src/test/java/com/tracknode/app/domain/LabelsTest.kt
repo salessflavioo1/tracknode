@@ -29,21 +29,8 @@ class LabelsTest {
     }
 
     @Test
-    fun `opcoes de status seguem a cadeia e a etapa do back-end`() {
-        // "SOLD" já é exibido, mas só entra nas opções de registro com o desenho aprovado da fase 2 (docs/proposta-itens-e-posse.md).
-        assertEquals(backendEventStatus - "SOLD", EVENT_STATUS_OPTIONS.map { it.status })
-        val stageOf = mapOf(
-            "CREATED" to "ORIGIN", "MANUFACTURED" to "ORIGIN", "PICKED_UP" to "TRANSPORT", "IN_TRANSIT" to "TRANSPORT",
-            "OUT_FOR_DELIVERY" to "TRANSPORT", "ARRIVED_AT_HUB" to "RECEIPT", "STORED" to "RECEIPT",
-            "DELIVERED" to "DELIVERY", "RETURNED" to "EXCEPTION", "CANCELLED" to "EXCEPTION",
-        )
-        EVENT_STATUS_OPTIONS.forEach { assertEquals(it.status, stageOf[it.status], it.stage) }
-    }
-
-    @Test
     fun `valor desconhecido aparece como veio`() {
         assertEquals("NOVA", STAGE_LABEL.labelOf("NOVA"))
-        assertEquals("Recebimento · Chegou ao centro", eventTitle("RECEIPT", "ARRIVED_AT_HUB"))
     }
 
     @Test

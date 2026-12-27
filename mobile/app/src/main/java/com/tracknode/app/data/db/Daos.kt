@@ -7,6 +7,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Dao
 interface ProductDao {
@@ -64,6 +66,13 @@ interface OutboxDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(event: OutboxEntity)
 
+    /** Todos ou nenhum: registrar uma etapa em vários itens nunca fica pela metade no aparelho. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(events: List<OutboxEntity>)
+
+    @Query("SELECT * FROM outbox ORDER BY rowid ASC")
+    fun observeAll(): kotlinx.coroutines.flow.Flow<List<OutboxEntity>>
+
     /** Em ordem de criação (rowid): a fila preserva a sequência em que o operador registrou. */
     @Query("SELECT * FROM outbox ORDER BY rowid ASC")
     suspend fun all(): List<OutboxEntity>
@@ -78,6 +87,9 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE productId = :productId ORDER BY rowid ASC")
     fun observeByProduct(productId: String): kotlinx.coroutines.flow.Flow<List<OutboxEntity>>
 
+    @Query("SELECT COUNT(*) FROM outbox WHERE clientEventId = :clientEventId")
+    suspend fun count(clientEventId: String): Int
+
     @Query("SELECT COUNT(*) FROM outbox WHERE rejection IS NULL")
     suspend fun countSendable(): Int
 
@@ -91,7 +103,15 @@ interface OutboxDao {
     suspend fun clear()
 }
 
-@Database(entities = [ProductEntity::class, EventEntity::class, OutboxEntity::class, TimelineSyncEntity::class], version = 1, exportSchema = true)
+/** Itens numerados (fase 2). Só acrescenta colunas: a fila de eventos ainda não enviados atravessa a atualização do app. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        listOf("collection TEXT", "serialNumber INTEGER", "editionSize INTEGER", "attributes TEXT", "lastStatus TEXT")
+            .forEach { db.execSQL("ALTER TABLE products ADD COLUMN $it") }
+    }
+}
+
+@Database(entities = [ProductEntity::class, EventEntity::class, OutboxEntity::class, TimelineSyncEntity::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun products(): ProductDao
     abstract fun events(): EventDao

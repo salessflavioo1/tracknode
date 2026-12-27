@@ -1,0 +1,20 @@
+.print-area { display: none; }
+@page { size: A4; margin: 10mm; }
+@media print {
+  body { background: #fff; }
+  body > :not(.print-area) { display: none !important; }
+  .print-area { display: block; }
+  .sheet { break-after: page; }
+  .sheet:last-child { break-after: auto; }
+  .sheet__head { height: 12mm; font: 400 9pt/12pt var(--font-ui); }
+  .sheet__head strong { display: block; font-size: 10pt; }
+  .sheet__grid { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px dashed #94a3b8; border-left: 1px dashed #94a3b8; }
+  .sheet__cell { height: 50mm; padding: 6mm 5mm; overflow: hidden; border-right: 1px dashed #94a3b8; border-bottom: 1px dashed #94a3b8; font: 400 9pt/13pt var(--font-ui); overflow-wrap: anywhere; }
+  .tag { display: flex; gap: 6mm; align-items: center; }
+  .tag svg { width: 34mm; height: 34mm; flex: none; }
+  .tag__number { font: 700 22pt/24pt var(--font-display); }
+  .tag__number small { font: 400 11pt/12pt var(--font-display); }
+  .tag strong, .code strong { display: block; font-weight: 600; font-size: 10pt; }
+  .code__head { display: flex; justify-content: space-between; gap: 4mm; }
+  .code__value { margin: 4mm 0 3mm; font: 400 16pt/20pt var(--font-mono); white-space: nowrap; }
+}

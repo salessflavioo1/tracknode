@@ -39,6 +39,9 @@ object AppIcons {
 
     val Clock = stroke("Clock", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7.5V12l3 2")
     val Search = stroke("Search", "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "m16 16 4.5 4.5")
+    val Close = stroke("Close", "M6 6l12 12", "M18 6 6 18")
+    val Checklist = stroke("Checklist", "m4 6.5 1.5 1.5L8 5.5", "m4 13.5 1.5 1.5L8 12.5", "M12 7h8", "M12 14h8", "M12 20h8", "M5 20h1")
+    val Pin = stroke("Pin", "M12 21c4-4.5 6.5-7.7 6.5-11a6.5 6.5 0 1 0-13 0c0 3.3 2.5 6.5 6.5 11z", "M12 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z")
     val Plus = stroke("Plus", "M12 5v14", "M5 12h14")
     val WifiOff = stroke("WifiOff", "M3 3l18 18", "M8.5 15.5a5 5 0 0 1 5.5-1", "M5 12a10 10 0 0 1 4-2.4", "M2 8.5a15 15 0 0 1 4-2.6", "M13.5 9.6A10 10 0 0 1 19 12", "M11 5a15 15 0 0 1 11 3.5", "M12 19h.01")
 

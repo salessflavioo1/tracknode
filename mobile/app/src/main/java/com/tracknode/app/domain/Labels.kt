@@ -37,25 +37,6 @@ val PRODUCT_STATUS_LABEL: Map<String, String> = mapOf(
 /** Valor desconhecido aparece como veio, nunca como "null". */
 fun Map<String, String>.labelOf(key: String): String = this[key] ?: key
 
-fun eventTitle(stage: String, status: String): String =
-    "${STAGE_LABEL.labelOf(stage)} · ${EVENT_STATUS_LABEL.labelOf(status)}"
-
-data class EventStatusOption(val status: String, val stage: String)
-
-/** Ordem da cadeia, agrupada por etapa na tela "Registrar evento". */
-val EVENT_STATUS_OPTIONS: List<EventStatusOption> = listOf(
-    EventStatusOption("CREATED", "ORIGIN"),
-    EventStatusOption("MANUFACTURED", "ORIGIN"),
-    EventStatusOption("PICKED_UP", "TRANSPORT"),
-    EventStatusOption("IN_TRANSIT", "TRANSPORT"),
-    EventStatusOption("OUT_FOR_DELIVERY", "TRANSPORT"),
-    EventStatusOption("ARRIVED_AT_HUB", "RECEIPT"),
-    EventStatusOption("STORED", "RECEIPT"),
-    EventStatusOption("DELIVERED", "DELIVERY"),
-    EventStatusOption("RETURNED", "EXCEPTION"),
-    EventStatusOption("CANCELLED", "EXCEPTION"),
-)
-
 object SealCopy {
     fun title(seal: Seal): String = when (seal) {
         Seal.INTACT -> "Íntegro"

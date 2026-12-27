@@ -30,6 +30,9 @@ type Company struct {
 	Active          bool
 	CollectionLabel string // como a empresa chama o agrupador: "Coleção", "Safra", "Linha"
 	ItemLabel       string // como chama o item: "Peça", "Garrafa"
+	// Os plurais vão no menu e nos títulos: não há regra que os derive ("Coleções", "Itens").
+	CollectionLabelPlural string
+	ItemLabelPlural       string
 	// Steps são as etapas oferecidas nas telas; vazio = todas, com os nomes padrão. É apresentação: a API aceita
 	// qualquer status conhecido, para um app desatualizado ou uma fila offline não perder registro.
 	Steps     []Step
@@ -46,9 +49,11 @@ type CreateInput struct {
 // Settings é o que o administrador da empresa ajusta (nil = manter). O nome fica fora: ele é único no sistema, e o
 // conflito revelaria ao administrador quem são as outras empresas. Só a plataforma renomeia.
 type Settings struct {
-	CollectionLabel *string
-	ItemLabel       *string
-	Steps           *[]Step
+	CollectionLabel       *string
+	ItemLabel             *string
+	CollectionLabelPlural *string
+	ItemLabelPlural       *string
+	Steps                 *[]Step
 }
 
 // PlatformPatch é o que a plataforma ajusta (nil = manter).

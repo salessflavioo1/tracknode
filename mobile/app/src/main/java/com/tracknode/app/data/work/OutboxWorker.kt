@@ -28,13 +28,19 @@ class OutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 }
 
 class WorkManagerOutboxScheduler(private val context: Context) : OutboxScheduler {
-    override fun schedule() {
+    // APPEND: um evento enfileirado enquanto uma rodada roda não fica esperando a próxima abertura do app.
+    override fun schedule() = enqueue(ExistingWorkPolicy.APPEND_OR_REPLACE)
+
+    // REPLACE: APPEND ficaria atrás de uma rodada em espera, que pode levar horas. Interromper uma rodada em curso é
+    // seguro: o evento continua na fila e o reenvio leva o mesmo clientEventId.
+    override fun retryNow() = enqueue(ExistingWorkPolicy.REPLACE)
+
+    private fun enqueue(policy: ExistingWorkPolicy) {
         val request = OneTimeWorkRequestBuilder<OutboxWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        // APPEND: um evento enfileirado enquanto uma rodada roda não fica esperando a próxima abertura do app.
-        WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_NAME, policy, request)
     }
 
     private companion object {

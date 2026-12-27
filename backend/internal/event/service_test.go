@@ -46,6 +46,7 @@ func (r *fakeRepo) FindByID(_ context.Context, id string) (Event, error) {
 	}
 	return Event{}, ErrNotFound
 }
+func (r *fakeRepo) LatestByProducts(context.Context, []string) ([]Event, error) { return nil, nil }
 func (r *fakeRepo) ListByProduct(_ context.Context, pid string) ([]Event, error) {
 	var out []Event
 	for _, e := range r.byID {
@@ -457,5 +458,33 @@ func TestProdutoDeOutraEmpresaNaoExiste(t *testing.T) {
 	}
 	if _, _, err := svc.ListByProductPage(context.Background(), "emp-2", "p1", Page{}); !errors.Is(err, ErrProductNotFound) {
 		t.Fatalf("lista = %v", err)
+	}
+}
+
+func TestCreateManyRecusaSoOItemQueNaoCabe(t *testing.T) {
+	const (
+		p1, p2 = "a1000000-0000-4000-a000-000000000001", "a2000000-0000-4000-a000-000000000002"
+		k1, k2 = "c1000000-0000-4000-a000-000000000001", "c2000000-0000-4000-a000-000000000002"
+	)
+	in := func(p, k string) CreateInput {
+		return CreateInput{CompanyID: emp, ProductID: p, Status: "IN_TRANSIT", ClientEventID: k, RecordedAt: time.Now()}
+	}
+	newSvc := func() (*Service, *fakeRepo) {
+		repo := newFakeRepo()
+		repo.byID["e0"] = Event{ID: "e0", ProductID: p1, Status: "CANCELLED", OccurredAt: time.Now().Add(-time.Hour)}
+		return NewService(repo, &fakeTx{}, &fakeProducts{}, &fakeProofs{known: map[string]ProofInfo{"e0": {Hash: strings.Repeat("ab", 32)}}}), repo
+	}
+	svc, repo := newSvc()
+	res, err := svc.CreateMany(context.Background(), []CreateInput{in(p1, k1), in(p2, k2)})
+	if err != nil || !errors.Is(res[0].Err, ErrOutOfOrder) || res[1].Err != nil || res[1].Event.ProductID != p2 || repo.inserts != 1 {
+		t.Fatalf("res=%+v err=%v gravados=%d", res, err, repo.inserts)
+	}
+	many := make([]CreateInput, MaxBatch+1)
+	bad := in(p2, "x")
+	for name, req := range map[string][]CreateInput{"vazio": nil, "acima do máximo": many, "item repetido": {in(p2, k1), in(p2, k2)}, "chave que não é UUID": {in(p1, k1), bad}} {
+		svc, repo := newSvc()
+		if _, err := svc.CreateMany(context.Background(), req); !errors.Is(err, ErrInvalid) || repo.inserts != 0 {
+			t.Errorf("%s: err=%v gravados=%d", name, err, repo.inserts)
+		}
 	}
 }

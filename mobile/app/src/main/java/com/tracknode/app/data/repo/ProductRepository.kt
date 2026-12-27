@@ -9,10 +9,12 @@ import com.tracknode.app.data.db.EventEntity
 import com.tracknode.app.data.db.OutboxDao
 import com.tracknode.app.data.db.ProductDao
 import com.tracknode.app.data.db.ProductEntity
+import com.tracknode.app.domain.Attribute
 import com.tracknode.app.domain.PendingEvent
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.TimelineEvent
-import com.tracknode.app.domain.matchesLot
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 data class ProductList(val items: List<Product>, val offline: Boolean)
 
@@ -32,20 +34,18 @@ class ProductRepository(
     private val events: EventDao,
     private val outbox: OutboxDao,
 ) {
-    /** Baixa sempre a lista inteira e filtra no aparelho: aceita parte do lote e dá o mesmo resultado com e sem rede. */
-    suspend fun list(lot: String?): ApiResult<ProductList> {
-        val filter = lot?.trim()?.ifEmpty { null }
-        fun List<Product>.ofLot() = if (filter == null) this else filter { it.matchesLot(filter) }
+    /** Baixa sempre a lista inteira; a busca é feita no aparelho e dá o mesmo resultado com e sem rede. */
+    suspend fun list(): ApiResult<ProductList> {
         return when (val res = api.listProducts()) {
             is ApiResult.Ok -> {
                 products.upsert(res.value.mapIndexed { i, p -> p.toEntity(sortKey = i.toLong()) })
-                ApiResult.Ok(ProductList(res.value.ofLot(), offline = false))
+                ApiResult.Ok(ProductList(res.value, offline = false))
             }
             is ApiResult.Failure ->
                 if (res.error == ApiError.Network) {
                     val cached = products.all().map { it.toDomain() }
                     // Sem nada guardado e sem rede: erro de verdade, não uma lista vazia que pareça "sem produtos".
-                    if (cached.isEmpty()) res else ApiResult.Ok(ProductList(cached.ofLot(), offline = true))
+                    if (cached.isEmpty()) res else ApiResult.Ok(ProductList(cached, offline = true))
                 } else {
                     res
                 }
@@ -58,9 +58,11 @@ class ProductRepository(
         if (remote is ApiResult.Ok) {
             val timeline = api.listEvents(id)
             if (timeline is ApiResult.Ok) {
-                products.upsert(listOf(remote.value.toEntity(sortKey = products.find(id)?.sortKey ?: 0)))
+                // A última etapa só vem na lista; aqui ela sai da linha do tempo recém-baixada (mais recente primeiro).
+                val product = remote.value.copy(lastStatus = timeline.value.firstOrNull()?.status)
+                products.upsert(listOf(product.toEntity(sortKey = products.find(id)?.sortKey ?: 0)))
                 events.replaceForProduct(id, timeline.value.map { it.toEntity() })
-                return ApiResult.Ok(ProductDetail(remote.value, timeline.value, pending, fromCache = false, eventsUnknown = false))
+                return ApiResult.Ok(ProductDetail(product, timeline.value, pending, fromCache = false, eventsUnknown = false))
             }
             return fallback(id, pending, timeline as ApiResult.Failure)
         }
@@ -82,7 +84,7 @@ class ProductRepository(
         )
     }
 
-    /** Só o cadastro. Ele nunca muda (entra na prova), então a cópia do aparelho basta e funciona sem rede. */
+    /** O cadastro, que nunca muda (entra na prova), e a última etapa conhecida: a cópia do aparelho basta e funciona sem rede. */
     suspend fun product(id: String): ApiResult<Product> = products.find(id)?.let { ApiResult.Ok(it.toDomain()) } ?: api.getProduct(id)
 
     suspend fun lookupSku(sku: String): ApiResult<Product> = api.lookupSku(sku)
@@ -104,9 +106,18 @@ class ProductRepository(
     }
 }
 
-private fun Product.toEntity(sortKey: Long) = ProductEntity(id, name, sku, origin, lotCode, description, currentStatus, sortKey)
+private fun Product.toEntity(sortKey: Long) = ProductEntity(
+    id, name, sku, origin, lotCode, description, currentStatus, sortKey, collection, serialNumber, editionSize,
+    attributes.ifEmpty { null }?.let { list -> Json.encodeToString(list.map { StoredAttribute(it.name, it.value) }) }, lastStatus,
+)
 
-private fun ProductEntity.toDomain() = Product(id, name, sku, origin, lotCode, description, currentStatus)
+private fun ProductEntity.toDomain() = Product(
+    id, name, sku, origin, lotCode, description, currentStatus, collection, serialNumber, editionSize,
+    attributes?.let { json -> Json.decodeFromString<List<StoredAttribute>>(json).map { Attribute(it.name, it.value) } }.orEmpty(), lastStatus,
+)
+
+@Serializable
+private data class StoredAttribute(val name: String, val value: String)
 
 private fun TimelineEvent.toEntity() = EventEntity(
     id, productId, status, stage, location, description, timestamp, latitude, longitude, accuracyMeters, clientEventId, recordedAt, proofHash, onChainTxHash,

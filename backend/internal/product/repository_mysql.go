@@ -61,6 +61,9 @@ func (r *MySQLRepository) ListBySerial(ctx context.Context, companyID, modelID s
 }
 
 func (r *MySQLRepository) List(ctx context.Context, companyID string, f Filter, p Page) ([]Product, error) {
+	if f.Text != "" || f.Collection != "" || f.Status != "" || (f.Lot != "" && f.ModelID != "") {
+		return r.search(ctx, companyID, f, p)
+	}
 	q, limit, lot, model := r.q(ctx), int32(p.Limit), db.NullString(f.Lot), db.NullString(f.ModelID)
 	if p.After == nil {
 		switch {
@@ -79,6 +82,32 @@ func (r *MySQLRepository) List(ctx context.Context, companyID string, f Filter, 
 		return listMySQL(q.ListProductsByLotAfter(ctx, dbmysql.ListProductsByLotAfterParams{CompanyID: companyID, Lot: lot, AfterAt: at, AfterID: id, Limit: limit}))
 	}
 	return listMySQL(q.ListProductsAfter(ctx, dbmysql.ListProductsAfterParams{CompanyID: companyID, AfterAt: at, AfterID: id, Limit: limit}))
+}
+
+// search atende as combinações de filtros; as listas de um filtro só têm consultas próprias, que usam os índices.
+func (r *MySQLRepository) search(ctx context.Context, companyID string, f Filter, p Page) ([]Product, error) {
+	after := Cursor{At: firstPage, ID: ""}
+	if p.After != nil {
+		after = *p.After
+	}
+	return listMySQL(r.q(ctx).SearchProducts(ctx, dbmysql.SearchProductsParams{
+		CompanyID: companyID, ModelID: db.NullString(f.ModelID), CollectionName: db.NullString(f.Collection), Lot: db.NullString(f.Lot), Status: string(f.Status),
+		Pattern: likePattern(f.Text), AfterAt: after.At, AfterID: after.ID, Limit: int32(p.Limit),
+	}))
+}
+
+func (r *MySQLRepository) CountByStatus(ctx context.Context, companyID string, f Filter) (map[Status]int, error) {
+	rows, err := r.q(ctx).CountProductsByStatus(ctx, dbmysql.CountProductsByStatusParams{
+		CompanyID: companyID, ModelID: db.NullString(f.ModelID), CollectionName: db.NullString(f.Collection), Lot: db.NullString(f.Lot), Status: string(f.Status), Pattern: likePattern(f.Text),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("contar por status: %w", err)
+	}
+	out := make(map[Status]int, len(rows))
+	for _, row := range rows {
+		out[Status(row.CurrentStatus)] = int(row.Total)
+	}
+	return out, nil
 }
 
 func (r *MySQLRepository) UpdateStatus(ctx context.Context, companyID, id string, s Status, at time.Time) error {

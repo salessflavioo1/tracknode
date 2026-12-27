@@ -20,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -74,11 +76,11 @@ fun AppRoot() {
     }
 }
 
-private data class Tab(val graph: String, val start: String, val label: String, val icon: ImageVector)
+private data class Tab(val graph: String, val start: String, val label: String?, val icon: ImageVector)
 
 private val TABS = listOf(
     Tab("tab_home", "home", "Início", AppIcons.Home),
-    Tab("tab_products", "products", "Produtos", AppIcons.Box),
+    Tab("tab_products", "products", null /* o nome que a empresa dá aos itens */, AppIcons.Box),
     Tab("tab_scan", "scan", "Escanear", AppIcons.Scan),
     Tab("tab_profile", "profile", "Perfil", AppIcons.Person),
 )
@@ -89,7 +91,16 @@ private fun MainShell(session: StoredSession) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val snackbar = remember { SnackbarHostState() }
+    // Escopo da casca, não da tela de registro: ela fecha logo depois de avisar e levaria o aviso junto.
+    val scope = rememberCoroutineScope()
+    val notify: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
     val pendingLink by container.pendingDeepLink.collectAsStateWithLifecycle()
+
+    val company by container.company.company.collectAsStateWithLifecycle()
+    LaunchedEffect(session.user.id) {
+        if (container.outboxDao.countSendable() > 0) container.outboxScheduler.retryNow() // sobrou de antes de o app fechar
+        container.company.refresh()
+    }
 
     // QR aberto por App Link: leva ao produto na aba Escanear (depois do login, se foi aberto antes).
     LaunchedEffect(pendingLink) {
@@ -121,7 +132,7 @@ private fun MainShell(session: StoredSession) {
                             }
                         },
                         icon = { Icon(tab.icon, contentDescription = null) },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label ?: company.itemLabelPlural, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -140,17 +151,22 @@ private fun MainShell(session: StoredSession) {
                 composable("home") { HomeScreen(session.user.email, session.user.role.label) }
             }
             navigation(route = "tab_products", startDestination = "products") {
-                composable("products") { ProductsScreen(onOpen = { nav.navigate("products/product/$it") }, onNew = { nav.navigate("products/new") }) }
+                composable("products") {
+                    ProductsScreen(
+                        onOpen = { nav.navigate("products/product/$it") }, onNew = { nav.navigate("products/new") },
+                        onRegister = { ids -> nav.navigate("products/event/${ids.joinToString(",")}") },
+                    )
+                }
                 composable("products/new") {
                     NewProductScreen(onBack = { nav.popBackStack() }, onCreated = { id ->
                         nav.navigate("products/product/$id") { popUpTo("products") }
                     })
                 }
-                productFlow("products", nav, snackbar)
+                productFlow("products", nav, notify)
             }
             navigation(route = "tab_scan", startDestination = "scan") {
                 composable("scan") { ScanScreen(onOpenProduct = { nav.navigate("scan/product/$it") }) }
-                productFlow("scan", nav, snackbar)
+                productFlow("scan", nav, notify)
             }
             navigation(route = "tab_profile", startDestination = "profile") {
                 composable("profile") { ProfileScreen(onUsers = { nav.navigate("profile/users") }) }
@@ -161,7 +177,7 @@ private fun MainShell(session: StoredSession) {
 }
 
 /** Detalhe do produto e registro de evento, repetidos em cada aba para que cada uma tenha a própria pilha. */
-private fun NavGraphBuilder.productFlow(prefix: String, nav: NavHostController, snackbar: SnackbarHostState) {
+private fun NavGraphBuilder.productFlow(prefix: String, nav: NavHostController, notify: (String) -> Unit) {
     val idArg = listOf(navArgument("id") { type = NavType.StringType })
     composable("$prefix/product/{id}", idArg) { entry ->
         val id = entry.arguments?.getString("id").orEmpty()
@@ -171,11 +187,11 @@ private fun NavGraphBuilder.productFlow(prefix: String, nav: NavHostController, 
         ProductQrScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
     }
     composable("$prefix/event/{id}", idArg) { entry ->
-        val id = entry.arguments?.getString("id").orEmpty()
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        NewEventScreen(id, onBack = { nav.popBackStack() }, onDone = { queued ->
+        // Um id, ou vários separados por vírgula quando a etapa vale para uma seleção.
+        val ids = entry.arguments?.getString("id").orEmpty().split(",")
+        NewEventScreen(ids, onBack = { nav.popBackStack() }, onDone = { queued ->
             nav.popBackStack()
-            if (queued) scope.launch { snackbar.showSnackbar("Não foi possível enviar agora: o evento será enviado quando a conexão ou o servidor voltar.") }
+            if (queued) notify(if (ids.size > 1) "Etapa guardada em ${ids.size} itens. O envio segue sozinho." else "Guardado no aparelho. Será enviado assim que possível.")
         })
     }
 }

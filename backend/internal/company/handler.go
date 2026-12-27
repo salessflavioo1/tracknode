@@ -38,14 +38,16 @@ func (h *Handler) Register(mux *http.ServeMux, read, admin, platform httpx.Middl
 }
 
 type companyJSON struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Active          bool   `json:"active"`
-	CollectionLabel string `json:"collectionLabel"`
-	ItemLabel       string `json:"itemLabel"`
-	Steps           []Step `json:"steps"`
-	CreatedAt       string `json:"createdAt"`
-	UpdatedAt       string `json:"updatedAt"`
+	ID                    string `json:"id"`
+	Name                  string `json:"name"`
+	Active                bool   `json:"active"`
+	CollectionLabel       string `json:"collectionLabel"`
+	ItemLabel             string `json:"itemLabel"`
+	CollectionLabelPlural string `json:"collectionLabelPlural"`
+	ItemLabelPlural       string `json:"itemLabelPlural"`
+	Steps                 []Step `json:"steps"`
+	CreatedAt             string `json:"createdAt"`
+	UpdatedAt             string `json:"updatedAt"`
 }
 
 func toJSON(c Company) companyJSON {
@@ -53,7 +55,7 @@ func toJSON(c Company) companyJSON {
 	if steps == nil {
 		steps = []Step{}
 	}
-	return companyJSON{ID: c.ID, Name: c.Name, Active: c.Active, CollectionLabel: c.CollectionLabel, ItemLabel: c.ItemLabel, Steps: steps,
+	return companyJSON{ID: c.ID, Name: c.Name, Active: c.Active, CollectionLabel: c.CollectionLabel, ItemLabel: c.ItemLabel, CollectionLabelPlural: c.CollectionLabelPlural, ItemLabelPlural: c.ItemLabelPlural, Steps: steps,
 		CreatedAt: httpx.FormatTime(c.CreatedAt), UpdatedAt: httpx.FormatTime(c.UpdatedAt)}
 }
 
@@ -91,15 +93,19 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) updateSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		CollectionLabel *string `json:"collectionLabel"`
-		ItemLabel       *string `json:"itemLabel"`
-		Steps           *[]Step `json:"steps"`
+		CollectionLabel       *string `json:"collectionLabel"`
+		ItemLabel             *string `json:"itemLabel"`
+		CollectionLabelPlural *string `json:"collectionLabelPlural"`
+		ItemLabelPlural       *string `json:"itemLabelPlural"`
+		Steps                 *[]Step `json:"steps"`
 	}
 	if err := httpx.Decode(w, r, &in, maxBody); err != nil {
 		httpx.BadRequest(w, err)
 		return
 	}
-	c, err := h.svc.UpdateSettings(r.Context(), h.companyOf(r.Context()), Settings{CollectionLabel: in.CollectionLabel, ItemLabel: in.ItemLabel, Steps: in.Steps})
+	c, err := h.svc.UpdateSettings(r.Context(), h.companyOf(r.Context()), Settings{
+		CollectionLabel: in.CollectionLabel, ItemLabel: in.ItemLabel, CollectionLabelPlural: in.CollectionLabelPlural, ItemLabelPlural: in.ItemLabelPlural, Steps: in.Steps,
+	})
 	respond(w, http.StatusOK, c, err)
 }
 

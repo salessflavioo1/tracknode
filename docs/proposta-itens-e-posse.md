@@ -102,7 +102,7 @@ Empresa ── Coleção ── Modelo ── Item (tem o QR) ── Eventos ─
 | Fase | Entrega | Pronta quando |
 |---|---|---|
 | 1. Base | Empresas, isolamento, coleção, modelo, item numerado, prova v3 e ordem das etapas (API) | Duas empresas não se enxergam; QRs e provas antigas seguem iguais |
-| 2. Operação | Painel web, geração em lote, folhas de impressão, app da equipe ajustado | Uma coleção de 50 peças é criada, impressa e movimentada em hml |
+| 2. Operação (na hml desde 2026-12-27, em validação) | Painel web, geração em lote, folhas de impressão, app da equipe ajustado | Uma coleção de 50 peças é criada, impressa e movimentada em hml |
 | 3. Consulta | App sem login; página pública com coleção, número e foto do modelo | Qualquer pessoa escaneia e vê a peça, com e sem app |
 | 4. Posse | Conta de cliente, código secreto, "Meus itens", transferência, perdido ou roubado | Uma peça é assumida e transferida entre duas contas em hml |
 

@@ -6,9 +6,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.tracknode.app.ui.common.SectionLabel
+import com.tracknode.app.ui.common.AppIcons
+import com.tracknode.app.ui.currentCompany
+import com.tracknode.app.ui.EventTarget
+import com.tracknode.app.domain.Company
+import com.tracknode.app.domain.numberText
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,7 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -40,10 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tracknode.app.core.LocationReader
-import com.tracknode.app.domain.EVENT_STATUS_LABEL
-import com.tracknode.app.domain.EVENT_STATUS_OPTIONS
-import com.tracknode.app.domain.STAGE_LABEL
-import com.tracknode.app.domain.labelOf
 import com.tracknode.app.ui.EventDone
 import com.tracknode.app.ui.NewEventViewModel
 import com.tracknode.app.ui.common.ScreenHeader
@@ -52,10 +58,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun NewEventScreen(productId: String, onBack: () -> Unit, onDone: (queued: Boolean) -> Unit) {
-    val vm = containerViewModel { NewEventViewModel(it, productId) }
+fun NewEventScreen(productIds: List<String>, onBack: () -> Unit, onDone: (queued: Boolean) -> Unit) {
+    val vm = containerViewModel { NewEventViewModel(it, productIds) }
     val s by vm.state.collectAsStateWithLifecycle()
     val done by vm.done.collectAsStateWithLifecycle()
+    val target by vm.target.collectAsStateWithLifecycle()
+    val company = currentCompany()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -76,40 +84,43 @@ fun NewEventScreen(productId: String, onBack: () -> Unit, onDone: (queued: Boole
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Registrar evento", onBack)
+        ScreenHeader("Registrar etapa", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EVENT_STATUS_OPTIONS.groupBy { it.stage }.forEach { (stage, options) ->
-                SectionLabel(STAGE_LABEL.labelOf(stage), Modifier.padding(top = 8.dp))
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    options.forEach { o ->
-                        FilterChip(
-                            selected = s.status == o.status, shape = RoundedCornerShape(10.dp), colors = appChipColors(), border = appChipBorder(s.status == o.status), onClick = { vm.edit { it.copy(status = o.status) } }, label = { Text(EVENT_STATUS_LABEL.labelOf(o.status)) },
-                            // O ✓ marca a seleção por forma, não só por cor (como no protótipo).
-                            leadingIcon = if (s.status == o.status) { { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Check, contentDescription = "Selecionado") } } else null,
-                        )
-                    }
+            targetText(target, company)?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                company.offeredStages.forEach { status ->
+                    val selected = s.status == status
+                    FilterChip(
+                        selected = selected, shape = RoundedCornerShape(10.dp), colors = appChipColors(), border = appChipBorder(selected),
+                        onClick = { vm.edit { it.copy(status = status) } }, label = { Text(company.stageLabel(status)) },
+                        // O ✓ marca a seleção por forma, não só por cor.
+                        leadingIcon = if (selected) { { Icon(Icons.Filled.Check, contentDescription = "Selecionado") } } else null,
+                    )
                 }
             }
+            if (s.status == "CANCELLED") Text("Cancelar é definitivo: o item não recebe mais nenhuma etapa e o número não volta.", color = MaterialTheme.colorScheme.error)
             OutlinedTextField(s.location, { v -> vm.edit { it.copy(location = v) } }, label = { Text("Local") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = s.attachLocation,
-                    onCheckedChange = { want ->
-                        when {
-                            !want -> vm.edit { it.copy(attachLocation = false, locationDenied = false) }
-                            hasLocationPermission() -> vm.edit { it.copy(attachLocation = true, locationDenied = false) }
-                            else -> permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                        }
-                    },
-                )
-                Text("Anexar minha localização")
+            TextButton(
+                onClick = {
+                    when {
+                        s.attachLocation -> vm.edit { it.copy(attachLocation = false, locationDenied = false) }
+                        hasLocationPermission() -> vm.edit { it.copy(attachLocation = true, locationDenied = false) }
+                        else -> permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = Modifier.semantics { stateDescription = if (s.attachLocation) "Ligado" else "Desligado" },
+            ) {
+                Icon(if (s.attachLocation) Icons.Filled.Check else AppIcons.Pin, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (s.attachLocation) "Minha localização vai junto" else "Anexar minha localização")
             }
             if (s.locationDenied) Text("Sem permissão de localização: o evento será registrado sem ela.", color = MaterialTheme.colorScheme.error)
-            OutlinedTextField(s.description, { v -> vm.edit { it.copy(description = v) } }, label = { Text("Descrição") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(s.description, { v -> vm.edit { it.copy(description = v) } }, label = { Text("Descrição (opcional)") }, modifier = Modifier.fillMaxWidth())
             s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 enabled = s.canSubmit && !s.locating,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 onClick = {
                     scope.launch {
                         // O GPS pode demorar ou falhar: o evento NUNCA espera por ele além do tempo-limite.
@@ -122,14 +133,25 @@ fun NewEventScreen(productId: String, onBack: () -> Unit, onDone: (queued: Boole
                         vm.submit(coords)
                     }
                 },
-            ) { Text(if (s.locating) "Obtendo localização…" else if (s.saving) "Registrando…" else "Registrar") }
+            ) { Text(if (s.locating) "Obtendo localização…" else if (s.saving) "Registrando…" else registerLabel(target, s.status?.let(company::stageLabel)), textAlign = TextAlign.Center) }
             Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 Text(
-                    "Sem conexão? O evento entra na fila e é enviado quando a rede voltar. A prova na blockchain é registrada depois, sem travar o seu trabalho.",
+                    "Sem internet, fica guardado no aparelho e vai sozinho depois.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
+}
+
+/** "Jaqueta X, 22 de 50. Agora: A caminho." Nulo enquanto o item não carregou. */
+internal fun targetText(target: EventTarget, company: Company): String? = when (target) {
+    is EventTarget.Many -> "A mesma etapa para ${target.count} itens."
+    is EventTarget.One -> target.product?.let { p -> "${listOfNotNull(p.name, p.numberText()).joinToString(", ")}. Agora: ${company.stageOf(p)}." }
+}
+
+internal fun registerLabel(target: EventTarget, stage: String?): String {
+    val action = if (target is EventTarget.Many) "Registrar em ${target.count} itens" else "Registrar"
+    return if (stage == null) action else "$action: $stage"
 }

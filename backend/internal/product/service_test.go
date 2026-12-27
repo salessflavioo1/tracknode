@@ -65,6 +65,9 @@ func (r *fakeRepo) List(_ context.Context, companyID string, f Filter, pg Page) 
 	}
 	return out, nil
 }
+func (r *fakeRepo) CountByStatus(context.Context, string, Filter) (map[Status]int, error) {
+	return map[Status]int{}, nil
+}
 func (r *fakeRepo) UpdateStatus(_ context.Context, companyID, id string, s Status, at time.Time) error {
 	p, ok := r.byID[id]
 	if !ok || p.CompanyID != companyID {
@@ -141,5 +144,17 @@ func TestStatusValid(t *testing.T) {
 	}
 	if Status("").Valid() || Status("created").Valid() {
 		t.Fatal("status vazio ou em minúsculas não é válido")
+	}
+}
+
+func TestFiltroInvalido(t *testing.T) {
+	s := NewService(&fakeRepo{})
+	for name, f := range map[string]Filter{"status desconhecido": {Status: "VOANDO"}, "busca longa": {Text: strings.Repeat("a", 201)}} {
+		if _, _, err := s.List(context.Background(), emp, f, Page{}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s na lista: %v", name, err)
+		}
+		if _, err := s.Summary(context.Background(), emp, f); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s na contagem: %v", name, err)
+		}
 	}
 }

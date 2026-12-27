@@ -81,6 +81,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/auth/login", h.loginGuard(http.HandlerFunc(h.login)))
 	mux.Handle("POST /api/v1/auth/refresh", h.refreshGuard(http.HandlerFunc(h.refresh)))
 	mux.Handle("POST /api/v1/auth/logout", h.refreshGuard(http.HandlerFunc(h.logout)))
+	h.registerPanel(mux)
 	mux.Handle("GET /api/v1/auth/me", g.Authenticated(http.HandlerFunc(h.me)))
 
 	mux.Handle("GET /api/v1/users", g.Admin(http.HandlerFunc(h.listUsers)))
@@ -116,13 +117,20 @@ func toSessionJSON(s Session) sessionJSON {
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+	if sess, ok := h.authenticate(w, r); ok {
+		httpx.JSON(w, http.StatusOK, toSessionJSON(sess))
+	}
+}
+
+// authenticate confere e-mail e senha do corpo, com o limite de falhas. Com false, já respondeu.
+func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request) (Session, bool) {
 	var in struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
 	if err := httpx.Decode(w, r, &in, maxBody); err != nil {
 		httpx.BadRequest(w, err)
-		return
+		return Session{}, false
 	}
 	key := ""
 	if h.failures != nil {
@@ -131,7 +139,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		key = "login:" + h.failureKey(r) + "|" + hex.EncodeToString(sum[:])
 		if blocked, retry := h.failures.Blocked(key); blocked {
 			httpx.TooManyRequests(w, retry)
-			return
+			return Session{}, false
 		}
 	}
 	sess, err := h.svc.Login(r.Context(), in.Email, in.Password)
@@ -140,13 +148,13 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 			h.failures.Allow(key)
 		}
 		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", ErrInvalidCredentials.Error())
-		return
+		return Session{}, false
 	}
 	if err != nil {
 		httpx.InternalError(w)
-		return
+		return Session{}, false
 	}
-	httpx.JSON(w, http.StatusOK, toSessionJSON(sess))
+	return sess, true
 }
 
 func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {

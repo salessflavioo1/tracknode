@@ -22,17 +22,44 @@ type Repository interface {
 	ListBySerial(ctx context.Context, companyID, modelID string, first, last int) ([]Product, error)
 	// List devolve uma página, os mais recentes primeiro.
 	List(ctx context.Context, companyID string, f Filter, p Page) ([]Product, error)
+	// CountByStatus conta os produtos do filtro por status.
+	CountByStatus(ctx context.Context, companyID string, f Filter) (map[Status]int, error)
 	// UpdateStatus devolve ErrNotFound se o produto não existe na empresa.
 	UpdateStatus(ctx context.Context, companyID, id string, s Status, at time.Time) error
 }
 
+// Timeline é a porta para o módulo de eventos: o registro mais recente de cada produto (os sem evento ficam fora).
+type Timeline interface {
+	LastByProducts(ctx context.Context, ids []string) (map[string]LastEvent, error)
+}
+
 type Service struct {
-	repo Repository
-	now  func() time.Time
+	repo     Repository
+	timeline Timeline
+	now      func() time.Time
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo, now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }}
+}
+
+// WithTimeline liga a linha do tempo depois da construção, porque o módulo de eventos depende deste.
+func (s *Service) WithTimeline(t Timeline) { s.timeline = t }
+
+// LastEvents devolve o registro mais recente de cada produto da lista.
+func (s *Service) LastEvents(ctx context.Context, ps []Product) (map[string]LastEvent, error) {
+	if s.timeline == nil || len(ps) == 0 {
+		return map[string]LastEvent{}, nil
+	}
+	ids := make([]string, len(ps))
+	for i, p := range ps {
+		ids[i] = p.ID
+	}
+	last, err := s.timeline.LastByProducts(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("buscar últimos registros: %w", err)
+	}
+	return last, nil
 }
 
 func (s *Service) Create(ctx context.Context, in CreateInput) (Product, error) {
@@ -130,7 +157,10 @@ func (s *Service) List(ctx context.Context, companyID string, f Filter, p Page) 
 	p.Limit = min(p.Limit, MaxPageLimit)
 	want := p.Limit
 	p.Limit++ // um a mais diz se há próxima página
-	f.Lot, f.ModelID = strings.TrimSpace(f.Lot), strings.ToLower(strings.TrimSpace(f.ModelID))
+	f, err := normalize(f)
+	if err != nil {
+		return nil, nil, err
+	}
 	ps, err := s.repo.List(ctx, companyID, f, p)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listar produtos: %w", err)
@@ -142,6 +172,31 @@ func (s *Service) List(ctx context.Context, companyID string, f Filter, p Page) 
 		next = &Cursor{At: last.CreatedAt, ID: last.ID}
 	}
 	return ps, next, nil
+}
+
+func normalize(f Filter) (Filter, error) {
+	f.Lot, f.ModelID = strings.TrimSpace(f.Lot), strings.ToLower(strings.TrimSpace(f.ModelID))
+	f.Collection, f.Text = strings.TrimSpace(f.Collection), strings.TrimSpace(f.Text)
+	if f.Status != "" && !f.Status.Valid() {
+		return Filter{}, fmt.Errorf("%w: status %q desconhecido", ErrInvalid, f.Status)
+	}
+	if len(f.Text) > 200 {
+		return Filter{}, fmt.Errorf("%w: busca longa demais (máx. 200)", ErrInvalid)
+	}
+	return f, nil
+}
+
+// Summary conta os produtos do filtro por status.
+func (s *Service) Summary(ctx context.Context, companyID string, f Filter) (map[Status]int, error) {
+	f, err := normalize(f)
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.repo.CountByStatus(ctx, companyID, f)
+	if err != nil {
+		return nil, fmt.Errorf("contar produtos: %w", err)
+	}
+	return n, nil
 }
 
 // ApplyStatus move o produto para o novo status. É a porta que o módulo event usa, ligada em cmd/api.

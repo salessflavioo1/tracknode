@@ -29,6 +29,7 @@ func (r *MySQLRepository) Insert(ctx context.Context, c Company) error {
 	}
 	err = r.q(ctx).InsertCompany(ctx, dbmysql.InsertCompanyParams{
 		ID: c.ID, Name: c.Name, Active: c.Active, CollectionLabel: c.CollectionLabel, ItemLabel: c.ItemLabel, Steps: steps,
+		CollectionLabelPlural: c.CollectionLabelPlural, ItemLabelPlural: c.ItemLabelPlural,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	})
 	if db.IsUniqueViolation(err) {
@@ -46,7 +47,8 @@ func (r *MySQLRepository) Update(ctx context.Context, c Company) error {
 		return err
 	}
 	n, err := r.q(ctx).UpdateCompany(ctx, dbmysql.UpdateCompanyParams{
-		Name: c.Name, Active: c.Active, CollectionLabel: c.CollectionLabel, ItemLabel: c.ItemLabel, Steps: steps, UpdatedAt: c.UpdatedAt, ID: c.ID,
+		Name: c.Name, Active: c.Active, CollectionLabel: c.CollectionLabel, ItemLabel: c.ItemLabel, Steps: steps,
+		CollectionLabelPlural: c.CollectionLabelPlural, ItemLabelPlural: c.ItemLabelPlural, UpdatedAt: c.UpdatedAt, ID: c.ID,
 	})
 	if db.IsUniqueViolation(err) {
 		return ErrNameConflict
@@ -92,6 +94,7 @@ func fromMySQL(row dbmysql.Company, err error) (Company, error) {
 		return Company{}, fmt.Errorf("ler empresa: %w", err)
 	}
 	c := Company{ID: row.ID, Name: row.Name, Active: row.Active, CollectionLabel: row.CollectionLabel, ItemLabel: row.ItemLabel,
+		CollectionLabelPlural: row.CollectionLabelPlural, ItemLabelPlural: row.ItemLabelPlural,
 		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
 	if err := json.Unmarshal([]byte(row.Steps), &c.Steps); err != nil {
 		return Company{}, fmt.Errorf("ler etapas da empresa %s: %w", row.ID, err)

@@ -1,10 +1,13 @@
 package com.tracknode.app.data.api
 
 import com.tracknode.app.domain.BlockchainStatus
+import com.tracknode.app.domain.Attribute
+import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.EventCheck
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.Role
 import com.tracknode.app.domain.Seal
+import com.tracknode.app.domain.Step
 import com.tracknode.app.domain.TimelineEvent
 import com.tracknode.app.domain.User
 import com.tracknode.app.domain.VerificationReport
@@ -17,7 +20,14 @@ fun String.toSeal(): Seal = Seal.entries.firstOrNull { it.name == this } ?: Seal
 
 fun UserDto.toDomain() = User(id, email, role.toRole(), active)
 
-fun ProductDto.toDomain() = Product(id, name, sku, origin, lotCode, description, currentStatus)
+fun ProductDto.toDomain() = Product(
+    id, name, sku, origin, lotCode, description, currentStatus,
+    collection, serialNumber, editionSize, attributes.map { Attribute(it.name, it.value) }, lastEvent?.status,
+)
+
+fun CompanyDto.toDomain() = Company(
+    itemLabel.ifBlank { Company.DEFAULT.itemLabel }, itemLabelPlural?.ifBlank { null } ?: Company.DEFAULT.itemLabelPlural, steps.map { Step(it.status, it.label) },
+)
 
 fun EventDto.toDomain() = TimelineEvent(
     id, productId, status, stage, location, description, timestamp, latitude, longitude, accuracyMeters,

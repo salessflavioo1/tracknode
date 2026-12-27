@@ -20,14 +20,16 @@ type Collection struct {
 }
 
 type Company struct {
-	ID              string
-	Name            string
-	Active          bool
-	CollectionLabel string
-	ItemLabel       string
-	Steps           string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID                    string
+	Name                  string
+	Active                bool
+	CollectionLabel       string
+	ItemLabel             string
+	Steps                 string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	CollectionLabelPlural string
+	ItemLabelPlural       string
 }
 
 type Event struct {
@@ -54,6 +56,12 @@ type ItemBatch struct {
 	Quantity    int32
 	Attributes  string
 	CreatedAt   time.Time
+}
+
+type ItemCode struct {
+	ProductID string
+	CodeHash  string
+	IssuedAt  time.Time
 }
 
 type Product struct {

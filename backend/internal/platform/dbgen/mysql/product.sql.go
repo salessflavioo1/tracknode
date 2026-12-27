@@ -11,6 +11,66 @@ import (
 	"time"
 )
 
+const countProductsByStatus = `-- name: CountProductsByStatus :many
+SELECT current_status, COUNT(*) AS total FROM products
+WHERE company_id = ?
+  AND (? IS NULL OR model_id = ?)
+  AND (? IS NULL OR collection_name = ?)
+  AND (? IS NULL OR lot_code = ?)
+  AND (? = '' OR current_status = ?)
+  AND (LOWER(sku) LIKE ? OR LOWER(name) COLLATE utf8mb4_bin LIKE ?)
+GROUP BY current_status
+`
+
+type CountProductsByStatusParams struct {
+	CompanyID      string
+	ModelID        sql.NullString
+	CollectionName sql.NullString
+	Lot            sql.NullString
+	Status         string
+	Pattern        string
+}
+
+type CountProductsByStatusRow struct {
+	CurrentStatus string
+	Total         int64
+}
+
+func (q *Queries) CountProductsByStatus(ctx context.Context, arg CountProductsByStatusParams) ([]CountProductsByStatusRow, error) {
+	rows, err := q.db.QueryContext(ctx, countProductsByStatus,
+		arg.CompanyID,
+		arg.ModelID,
+		arg.ModelID,
+		arg.CollectionName,
+		arg.CollectionName,
+		arg.Lot,
+		arg.Lot,
+		arg.Status,
+		arg.Status,
+		arg.Pattern,
+		arg.Pattern,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountProductsByStatusRow
+	for rows.Next() {
+		var i CountProductsByStatusRow
+		if err := rows.Scan(&i.CurrentStatus, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCompanyProduct = `-- name: GetCompanyProduct :one
 SELECT id, name, origin, description, current_status, created_at, updated_at, sku, lot_code, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE company_id = ? AND id = ?
 `
@@ -502,6 +562,88 @@ func (q *Queries) ListProductsBySerial(ctx context.Context, arg ListProductsBySe
 		arg.ModelID,
 		arg.FirstSerial,
 		arg.LastSerial,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Origin,
+			&i.Description,
+			&i.CurrentStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Sku,
+			&i.LotCode,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchProducts = `-- name: SearchProducts :many
+SELECT id, name, origin, description, current_status, created_at, updated_at, sku, lot_code, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products
+WHERE company_id = ?
+  AND (? IS NULL OR model_id = ?)
+  AND (? IS NULL OR collection_name = ?)
+  AND (? IS NULL OR lot_code = ?)
+  AND (? = '' OR current_status = ?)
+  AND (LOWER(sku) LIKE ? OR LOWER(name) COLLATE utf8mb4_bin LIKE ?)
+  AND (created_at < ? OR (created_at = ? AND id < ?))
+ORDER BY created_at DESC, id DESC LIMIT ?
+`
+
+type SearchProductsParams struct {
+	CompanyID      string
+	ModelID        sql.NullString
+	CollectionName sql.NullString
+	Lot            sql.NullString
+	Status         string
+	Pattern        string
+	AfterAt        time.Time
+	AfterID        string
+	Limit          int32
+}
+
+// products.name usa a ordenação do servidor, que ignora acentos: o COLLATE dá o mesmo resultado do PostgreSQL.
+// Busca do painel: filtro nulo (ou status vazio) não filtra. A primeira página usa um cursor no futuro.
+func (q *Queries) SearchProducts(ctx context.Context, arg SearchProductsParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, searchProducts,
+		arg.CompanyID,
+		arg.ModelID,
+		arg.ModelID,
+		arg.CollectionName,
+		arg.CollectionName,
+		arg.Lot,
+		arg.Lot,
+		arg.Status,
+		arg.Status,
+		arg.Pattern,
+		arg.Pattern,
+		arg.AfterAt,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Limit,
 	)
 	if err != nil {
 		return nil, err

@@ -21,6 +21,8 @@ type Repository interface {
 	ListByProduct(ctx context.Context, productID string) ([]Event, error)
 	// ListByProductPage devolve uma página, do mais recente para o mais antigo.
 	ListByProductPage(ctx context.Context, productID string, p Page) ([]Event, error)
+	// LatestByProducts devolve o evento mais recente de cada produto (os sem evento ficam fora).
+	LatestByProducts(ctx context.Context, productIDs []string) ([]Event, error)
 	// LatestByProductForUpdate devolve o evento mais recente do produto com leitura travada (o último confirmado)
 	// ou ErrNotFound. Só faz sentido dentro de WithinTx.
 	LatestByProductForUpdate(ctx context.Context, productID string) (Event, error)
@@ -309,4 +311,55 @@ func abs(n int64) int64 {
 		return -n
 	}
 	return n
+}
+
+// LatestByProducts devolve o evento mais recente de cada produto, com a prova. Quem chama já conferiu a empresa.
+func (s *Service) LatestByProducts(ctx context.Context, productIDs []string) (map[string]Event, error) {
+	es, err := s.repo.LatestByProducts(ctx, productIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listar últimos eventos: %w", err)
+	}
+	ids := make([]string, len(es))
+	for i, e := range es {
+		ids[i] = e.ID
+	}
+	proofs, err := s.proofs.Lookup(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("buscar provas dos últimos eventos: %w", err)
+	}
+	out := make(map[string]Event, len(es))
+	for _, e := range es {
+		if p, ok := proofs[e.ID]; ok {
+			e.Proof = &p
+		}
+		out[e.ProductID] = e
+	}
+	return out, nil
+}
+
+// MaxBatch é quantos itens cabem num registro em lote. O cliente divide seleções maiores, e cada pedido fica curto.
+const MaxBatch = 100
+
+// CreateMany registra a mesma etapa em vários produtos. Cada um tem a própria transação: o recusado não desfaz os
+// outros, e o erro dele vem na mesma posição do resultado. Repetir o pedido com os mesmos clientEventId não duplica.
+func (s *Service) CreateMany(ctx context.Context, in []CreateInput) ([]BatchResult, error) {
+	if len(in) == 0 || len(in) > MaxBatch {
+		return nil, fmt.Errorf("%w: informe de 1 a %d itens", ErrInvalid, MaxBatch)
+	}
+	seen := make(map[string]bool, len(in))
+	for i := range in {
+		if _, err := validate(&in[i]); err != nil {
+			return nil, err // dado comum a todos ou UUID malformado: nada é gravado
+		}
+		if seen[in[i].ProductID] {
+			return nil, fmt.Errorf("%w: item repetido no pedido", ErrInvalid)
+		}
+		seen[in[i].ProductID] = true
+	}
+	out := make([]BatchResult, len(in))
+	for i, one := range in {
+		e, err := s.Create(ctx, one)
+		out[i] = BatchResult{ProductID: one.ProductID, Event: e, Err: err}
+	}
+	return out, nil
 }
