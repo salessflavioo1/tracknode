@@ -193,7 +193,7 @@ func (r *fakeRepo) FindByEventIDs(_ context.Context, ids []string) (map[string]P
 	return out, nil
 }
 
-func (r *fakeRepo) Count(context.Context) (int64, int64, error) {
+func (r *fakeRepo) Count(context.Context, string) (int64, int64, error) {
 	var total, onChain int64
 	for _, p := range r.proofs {
 		total++
@@ -343,7 +343,7 @@ func sampleEvent() EventData {
 		EventID: "e1", ProductID: "p1", Status: "MANUFACTURED",
 		Location: "Torrefação", Description: "Torra concluída",
 		OccurredAt: time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC),
-		Product:    ProductData{Name: "Café Especial", SKU: "CAF-001", Origin: "Cerrado Mineiro", LotCode: "L-2026-12"},
+		Product:    ProductData{Name: "Café Especial", SKU: "CAF-001", Origin: "Cerrado Mineiro", LotCode: "L-2026-12", CompanyID: "emp-1"},
 	}
 }
 

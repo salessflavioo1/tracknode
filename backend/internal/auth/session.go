@@ -97,9 +97,13 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 			}
 			return nil
 		}
-		if !u.Active {
+		enabled, err := s.enabled(ctx, u)
+		if err != nil {
+			return err
+		}
+		if !enabled {
 			if err := s.sessions.RevokeFamily(ctx, rt.FamilyID, now); err != nil {
-				return fmt.Errorf("revogar família de usuário inativo: %w", err)
+				return fmt.Errorf("revogar família de conta ou empresa inativa: %w", err)
 			}
 			return nil
 		}
@@ -139,14 +143,14 @@ func (s *Service) ParseAccess(token string) (Claims, error) {
 	if err != nil {
 		return Claims{}, ErrInvalidToken
 	}
-	if !c.Role.Valid() || c.UserID == "" {
+	if !c.consistent() || c.UserID == "" {
 		return Claims{}, ErrInvalidToken
 	}
 	return c, nil
 }
 
 func (s *Service) issue(ctx context.Context, u User, familyID string) (Session, error) {
-	access, accessExp, err := s.tokens.Issue(Claims{UserID: u.ID, Role: u.Role}, s.accessTTL)
+	access, accessExp, err := s.tokens.Issue(Claims{UserID: u.ID, CompanyID: u.CompanyID, Role: u.Role}, s.accessTTL)
 	if err != nil {
 		return Session{}, fmt.Errorf("emitir access token: %w", err)
 	}

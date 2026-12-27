@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// emp é a empresa dos produtos destes testes.
+const emp = "emp-1"
+
 type fakeRepo struct {
 	bySKU    map[string]Product
 	byID     map[string]Product
@@ -32,17 +35,27 @@ func (r *fakeRepo) FindByID(_ context.Context, id string) (Product, error) {
 	}
 	return Product{}, ErrNotFound
 }
-func (r *fakeRepo) FindBySKU(_ context.Context, sku string) (Product, error) {
-	if p, ok := r.bySKU[sku]; ok {
+func (r *fakeRepo) FindBySKU(_ context.Context, companyID, sku string) (Product, error) {
+	if p, ok := r.bySKU[sku]; ok && p.CompanyID == companyID {
 		return p, nil
 	}
 	return Product{}, ErrNotFound
 }
-func (r *fakeRepo) List(_ context.Context, lot string, pg Page) ([]Product, error) {
+func (r *fakeRepo) FindInCompany(ctx context.Context, companyID, id string) (Product, error) {
+	p, err := r.FindByID(ctx, id)
+	if err != nil || p.CompanyID != companyID {
+		return Product{}, ErrNotFound
+	}
+	return p, nil
+}
+func (r *fakeRepo) ListBySerial(context.Context, string, string, int, int) ([]Product, error) {
+	return nil, nil
+}
+func (r *fakeRepo) List(_ context.Context, companyID string, f Filter, pg Page) ([]Product, error) {
 	r.lastPage = pg
 	var out []Product
 	for _, p := range r.byID {
-		if lot == "" || p.LotCode == lot {
+		if p.CompanyID == companyID && (f.Lot == "" || p.LotCode == f.Lot) {
 			out = append(out, p)
 		}
 	}
@@ -52,9 +65,9 @@ func (r *fakeRepo) List(_ context.Context, lot string, pg Page) ([]Product, erro
 	}
 	return out, nil
 }
-func (r *fakeRepo) UpdateStatus(_ context.Context, id string, s Status, at time.Time) error {
+func (r *fakeRepo) UpdateStatus(_ context.Context, companyID, id string, s Status, at time.Time) error {
 	p, ok := r.byID[id]
-	if !ok {
+	if !ok || p.CompanyID != companyID {
 		return ErrNotFound
 	}
 	p.CurrentStatus, p.UpdatedAt = s, at
@@ -68,12 +81,12 @@ func TestCreate(t *testing.T) {
 		in      CreateInput
 		wantErr error
 	}{
-		{"ok, com espaços sobrando", CreateInput{Name: "  Café 250 g ", SKU: " 789 ", LotCode: " L1 "}, nil},
-		{"sem nome", CreateInput{SKU: "1"}, ErrInvalid},
-		{"sem SKU", CreateInput{Name: "x", SKU: "  "}, ErrInvalid},
-		{"nome longo demais", CreateInput{Name: strings.Repeat("a", 201), SKU: "1"}, ErrInvalid},
-		{"SKU longo demais", CreateInput{Name: "x", SKU: strings.Repeat("1", 65)}, ErrInvalid},
-		{"lote longo demais", CreateInput{Name: "x", SKU: "1", LotCode: strings.Repeat("L", 65)}, ErrInvalid},
+		{"ok, com espaços sobrando", CreateInput{CompanyID: emp, Name: "  Café 250 g ", SKU: " 789 ", LotCode: " L1 "}, nil},
+		{"sem nome", CreateInput{CompanyID: emp, SKU: "1"}, ErrInvalid},
+		{"sem SKU", CreateInput{CompanyID: emp, Name: "x", SKU: "  "}, ErrInvalid},
+		{"nome longo demais", CreateInput{CompanyID: emp, Name: strings.Repeat("a", 201), SKU: "1"}, ErrInvalid},
+		{"SKU longo demais", CreateInput{CompanyID: emp, Name: "x", SKU: strings.Repeat("1", 65)}, ErrInvalid},
+		{"lote longo demais", CreateInput{CompanyID: emp, Name: "x", SKU: "1", LotCode: strings.Repeat("L", 65)}, ErrInvalid},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,10 +106,10 @@ func TestCreate(t *testing.T) {
 func TestCreateSKUDuplicado(t *testing.T) {
 	s := NewService(newFakeRepo())
 	ctx := context.Background()
-	if _, err := s.Create(ctx, CreateInput{Name: "a", SKU: "1"}); err != nil {
+	if _, err := s.Create(ctx, CreateInput{CompanyID: emp, Name: "a", SKU: "1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(ctx, CreateInput{Name: "b", SKU: " 1 "}); !errors.Is(err, ErrSKUConflict) {
+	if _, err := s.Create(ctx, CreateInput{CompanyID: emp, Name: "b", SKU: " 1 "}); !errors.Is(err, ErrSKUConflict) {
 		t.Fatalf("erro = %v, quero ErrSKUConflict (SKU é comparado sem espaços)", err)
 	}
 }
@@ -104,18 +117,18 @@ func TestCreateSKUDuplicado(t *testing.T) {
 func TestApplyStatus(t *testing.T) {
 	s := NewService(newFakeRepo())
 	ctx := context.Background()
-	p, _ := s.Create(ctx, CreateInput{Name: "a", SKU: "1"})
+	p, _ := s.Create(ctx, CreateInput{CompanyID: emp, Name: "a", SKU: "1"})
 
-	if err := s.ApplyStatus(ctx, p.ID, StatusInTransit); err != nil {
+	if err := s.ApplyStatus(ctx, emp, p.ID, StatusInTransit); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Get(ctx, p.ID); got.CurrentStatus != StatusInTransit {
+	if got, _ := s.Get(ctx, emp, p.ID); got.CurrentStatus != StatusInTransit {
 		t.Fatalf("status = %s", got.CurrentStatus)
 	}
-	if err := s.ApplyStatus(ctx, p.ID, Status("VOANDO")); !errors.Is(err, ErrInvalid) {
+	if err := s.ApplyStatus(ctx, emp, p.ID, Status("VOANDO")); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("status inválido: %v", err)
 	}
-	if err := s.ApplyStatus(ctx, "nada", StatusDelivered); !errors.Is(err, ErrNotFound) {
+	if err := s.ApplyStatus(ctx, emp, "nada", StatusDelivered); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("produto inexistente: %v", err)
 	}
 }

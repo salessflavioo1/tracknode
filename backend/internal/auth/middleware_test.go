@@ -55,7 +55,7 @@ func TestMiddlewareAutenticacaoEPerfis(t *testing.T) {
 // N1: o perfil do token pode estar até 15 min atrasado; a guarda de admin vale pelo banco.
 func TestRequireActiveAdminConfereNoBanco(t *testing.T) {
 	f := newSessFixture(t)
-	adm, err := f.svc.CreateUser(context.Background(), "adm@b.example", goodPass, RoleAdmin)
+	adm, err := f.svc.CreateUser(context.Background(), emp, "adm@b.example", goodPass, RoleAdmin)
 	if err != nil {
 		t.Fatal(err)
 	}

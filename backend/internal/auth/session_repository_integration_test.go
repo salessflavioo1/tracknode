@@ -28,8 +28,8 @@ func TestSessionRepositoryContrato(t *testing.T) {
 		sess := newSessionRepo(e)
 		t0 := time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC)
 		for _, u := range []User{
-			{ID: "u1", Email: "a@b.example", PasswordHash: "h", Role: RoleOperator, Active: true, CreatedAt: t0, UpdatedAt: t0},
-			{ID: "u2", Email: "c@d.example", PasswordHash: "h", Role: RoleAdmin, Active: true, CreatedAt: t0, UpdatedAt: t0},
+			{CompanyID: empInicial, ID: "u1", Email: "a@b.example", PasswordHash: "h", Role: RoleOperator, Active: true, CreatedAt: t0, UpdatedAt: t0},
+			{CompanyID: empInicial, ID: "u2", Email: "c@d.example", PasswordHash: "h", Role: RoleAdmin, Active: true, CreatedAt: t0, UpdatedAt: t0},
 		} {
 			if err := users.Insert(ctx, u); err != nil {
 				t.Fatal(err)

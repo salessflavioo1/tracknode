@@ -20,7 +20,7 @@ func (r *PGRepository) q(ctx context.Context) *dbpg.Queries { return dbpg.New(r.
 
 func (r *PGRepository) Insert(ctx context.Context, u User) error {
 	err := r.q(ctx).InsertUser(ctx, dbpg.InsertUserParams{
-		ID: u.ID, Email: u.Email, PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active,
+		ID: u.ID, CompanyID: db.NullString(u.CompanyID), Email: u.Email, PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active,
 		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
 	})
 	if db.IsUniqueViolation(err) {
@@ -43,9 +43,9 @@ func (r *PGRepository) FindByIDForUpdate(ctx context.Context, id string) (User, 
 	return fromPG(row, err)
 }
 
-// LockActiveAdmins trava as linhas dos administradores ativos e devolve seus ids.
-func (r *PGRepository) LockActiveAdmins(ctx context.Context) ([]string, error) {
-	ids, err := r.q(ctx).LockActiveAdmins(ctx)
+// LockActiveAdmins trava as linhas dos administradores ativos da empresa e devolve seus ids.
+func (r *PGRepository) LockActiveAdmins(ctx context.Context, companyID string) ([]string, error) {
+	ids, err := r.q(ctx).LockActiveAdmins(ctx, db.NullString(companyID))
 	if err != nil {
 		return nil, fmt.Errorf("travar administradores ativos: %w", err)
 	}
@@ -57,8 +57,8 @@ func (r *PGRepository) FindByEmail(ctx context.Context, email string) (User, err
 	return fromPG(row, err)
 }
 
-func (r *PGRepository) List(ctx context.Context) ([]User, error) {
-	rows, err := r.q(ctx).ListUsers(ctx)
+func (r *PGRepository) List(ctx context.Context, companyID string) ([]User, error) {
+	rows, err := r.q(ctx).ListUsers(ctx, db.NullString(companyID))
 	if err != nil {
 		return nil, fmt.Errorf("listar usuários: %w", err)
 	}
@@ -94,7 +94,7 @@ func fromPG(row dbpg.User, err error) (User, error) {
 
 func toUserPG(row dbpg.User) User {
 	return User{
-		ID: row.ID, Email: row.Email, PasswordHash: row.PasswordHash, Role: Role(row.Role), Active: row.Active,
+		ID: row.ID, CompanyID: row.CompanyID.String, Email: row.Email, PasswordHash: row.PasswordHash, Role: Role(row.Role), Active: row.Active,
 		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
 	}
 }

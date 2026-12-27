@@ -4,15 +4,24 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 
 ## Composição (`backend/cmd/api`)
 
-- Única raiz de composição. Os adaptadores `eventProducts` e `eventProofs` ligam `event` a `product` e `proof`; `newApp` escolhe os repositories pelo dialeto de `DB_DRIVER`. `proofData` é a única função que monta o `proof.EventData` (evento + retrato do produto + hash anterior), usada para criar (`eventProofs.Record`) e para verificar (`verificationVerifier`).
-- Config só por variáveis de ambiente (`cmd/api/config.go`): `HTTP_ADDR`, `DB_DRIVER`, `DB_DSN`, `AUTO_MIGRATE`, `AUTH_JWT_SECRET`, `AUTH_ACCESS_TTL`, `AUTH_REFRESH_TTL`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` (semeia o 1º admin), `ETH_RPC_URL`, `ETH_CONTRACT_ADDRESS`, `ETH_PRIVATE_KEY`, `ETH_CHAIN_ID`, `ETH_LEGACY_CONTRACTS`, `PROOF_RETRY_INTERVAL`, `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS`, `RATE_LIMIT`, `HSTS_MAX_AGE`, `ANDROID_APP_PACKAGE`. Modelo em `backend/.env.example`.
+- Única raiz de composição. `newRepos` escolhe os repositories do dialeto. `companyOf` dá a empresa do pedido aos handlers, `catalogItems` liga `catalog` a `product` e `event`, e `authCompanies`/`companyAdmins` ligam `auth` e `company`. Os adaptadores `eventProducts` e `eventProofs` ligam `event` a `product` e `proof`; `newApp` escolhe os repositories pelo dialeto de `DB_DRIVER`. `proofData` é a única função que monta o `proof.EventData` (evento + retrato do produto + hash anterior), usada para criar (`eventProofs.Record`) e para verificar (`verificationVerifier`).
+- Config só por variáveis de ambiente (`cmd/api/config.go`): `HTTP_ADDR`, `DB_DRIVER`, `DB_DSN`, `AUTO_MIGRATE`, `AUTH_JWT_SECRET`, `AUTH_ACCESS_TTL`, `AUTH_REFRESH_TTL`, `ADMIN_EMAIL`/`ADMIN_PASSWORD` (semeia o 1º admin da empresa inicial), `PLATFORM_EMAIL`/`PLATFORM_PASSWORD` (cria a conta da plataforma; opcional), `ETH_RPC_URL`, `ETH_CONTRACT_ADDRESS`, `ETH_PRIVATE_KEY`, `ETH_CHAIN_ID`, `ETH_LEGACY_CONTRACTS`, `PROOF_RETRY_INTERVAL`, `TRUSTED_PROXIES`, `CORS_ALLOWED_ORIGINS`, `RATE_LIMIT`, `HSTS_MAX_AGE`, `ANDROID_APP_PACKAGE`. Modelo em `backend/.env.example`.
 - Blockchain é opcional como um todo; ligada, exige contrato, chave e chain id. `ETH_CHAIN_ID` é obrigatório quando `ETH_RPC_URL` existe (sem padrão de mainnet) e é conferido contra o RPC na partida (`checkChainID`, 5 s; RPC inalcançável não impede a partida).
 - Ordem dos middlewares em `main.go`, de fora para dentro: Recovery → SecurityHeaders → LimitBodyMiddleware (1 MiB) → `routes()` (CORS sobre o mux, depois auth e limite de taxa por rota).
 - Expõe a API completa (auth, products, events, lookup, verificação pública, `blockchain/status`, `assetlinks.json`) e o reenvio periódico de provas. Contrato em `docs/api.md`.
 
 ## Módulos de domínio (`backend/internal/`)
 
+### `company`
+- Empresas (decisão empresas-isoladas). `Create` grava a empresa e o primeiro ADMIN na mesma transação (porta `Admins`). `UpdateSettings` é do ADMIN da empresa: nomes de exibição do agrupador e do item, e etapas oferecidas nas telas (`Steps`, só apresentação). `UpdateByPlatform` renomeia, desativa e reativa.
+- `InitialID` é a empresa criada pela migration 0007, dona de tudo o que existia antes.
+
+### `catalog`
+- Coleções, modelos e geração de itens numerados (decisão itens-numerados). `Generate` trava a coleção, depois o modelo, confere o `clientBatchId` (tabela `item_batches`), numera a partir de `generated_count` e chama a porta `Items`, que grava cada item com o evento Criado e a prova, tudo na mesma transação.
+- `ErrLocked`: com itens gerados, o modelo e o nome da coleção não mudam, porque a prova v3 os cobre.
+
 ### `auth`
+- **Empresa:** `User.CompanyID` nunca muda e vai no token; `Claims.consistent` exige empresa na equipe e nenhuma na plataforma. Gestão de usuários, trava de administradores e "último ADMIN" são por empresa. `enabled` (conta e empresa ativas) vale no login, no refresh e nas guardas que releem o banco. Guardas: `Read` (equipe, pelo token), `Write`, `Admin` e `Platform`.
 - Perfis `ADMIN`/`OPERATOR`/`AUDITOR` (`AUDITOR` só lê). Porta `PasswordHasher` (bcrypt custo 12, máx. 72 bytes); senha mínima de 12 caracteres.
 - `Authenticate` devolve sempre `ErrInvalidCredentials` (inexistente, errada ou inativo) e gasta um `Verify` com hash de referência quando o e-mail não existe.
 - Sessão conforme decisão sessao-jwt-e-refresh; autorização por perfil nas rotas em `cmd/api/routes.go`. Leitura confia no perfil do token (até 15 min de atraso); gravação e gestão de usuários não (decisão perfil-conferido-no-banco): as guardas `RequireActiveWrite` (`Guards().Write`, produtos e eventos) e `RequireActiveAdmin` (`Guards().Admin`, `/users`) releem o usuário no banco a cada pedido, e `UpdateUser` e `CreateUserAs` exigem, dentro da transação, que quem pede esteja entre os ADMINs ativos travados (`ErrForbidden` → 403). `CreateUser`, sem ator, é só para o bootstrap.
@@ -20,20 +29,20 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Limite de senhas erradas no handler (`WithLoginFailureLimiter`): por par (origem, e-mail), só a falha consome ficha; a origem vem de `cmd/api` (IP, IPv6 agrupado por /64).
 
 ### `product`
-- Produtos e lotes. `Service.ApplyStatus` é a ponta que `event` usa via adaptador. SKU único (`ErrSKUConflict`). Campos opcionais usam string vazia, gravada como NULL.
-- Não há rota de edição do cadastro: nome, SKU, origem, lote e descrição entram na prova v2 dos eventos (decisão prova-v2-encadeada). `GET /products` é paginado por cursor (decisão paginacao-por-cursor).
+- Itens: produtos avulsos e itens numerados (`Numbered`, cópia do modelo feita na geração). `Get` filtra pela empresa; `GetPublic`, sem filtro, é só da verificação pública. `Service.ApplyStatus` é a ponta que `event` usa via adaptador. SKU único por empresa (`ErrSKUConflict`). Campos opcionais usam string vazia, gravada como NULL.
+- Não há rota de edição do cadastro: nome, SKU, origem, lote e descrição entram na prova dos eventos (decisões prova-v2-encadeada e prova-v3-itens). `GET /products` é paginado por cursor (decisão paginacao-por-cursor).
 
 ### `event`
 - `Create` grava evento, muda o status do produto e grava a prova local **na mesma transação**; idempotente por `clientEventId` (inclusive na corrida: duplicate no insert devolve o vencedor). A chave é global, mas só é idempotente no mesmo produto: se o evento existente é de outro produto, `ErrClientEventConflict` (HTTP 409 `client_event_conflict`), sem gravar nada, nas duas pontas (conferência prévia e corrida).
-- Portas declaradas no service: `Repository`, `TxRunner`, `Products` (`ApplyStatus`, que devolve o `ProductSnapshot` usado na prova), `Proofs` (`Record`, `Lookup`). Nunca importa `product` nem `proof`.
+- Portas declaradas no service: `Repository`, `TxRunner`, `Products` (`CheckOwned`, que barra produto de outra empresa antes de tudo, e `ApplyStatus`, que devolve o `ProductSnapshot` usado na prova), `Proofs` (`Record`, `Lookup`). Nunca importa `product` nem `proof`.
 - Corrente de provas (decisão prova-v2-encadeada): dentro da transação, `Create` trava o último evento do produto (`LatestByProductForUpdate`), busca o hash da prova dele e o passa como `PrevHash` (sem prova legível, recusa com `ErrBrokenChain` em vez de recomeçar a corrente); o `OccurredAt` novo é sempre posterior ao do anterior (+1 µs se o relógio voltou).
 - `GET` da lista é paginado por cursor (`ListByProductPage`, decisão paginacao-por-cursor); a verificação pública usa `ListByProduct`, com a lista inteira.
-- A tabela de transições status → (etapa, status do produto) fica em `model.go` e espelha o protótipo (10 status). Coordenadas em graus×1e5 (`int64`), precisão em cm.
+- A tabela de transições status → (etapa, status do produto) fica em `model.go` e parte da do protótipo, com `SOLD` a mais (11 status). `closed`, no mesmo arquivo, diz o que cabe depois de Entregue, Vendido e Cancelado (`ErrOutOfOrder`, decisão ordem-das-etapas). Coordenadas em graus×1e5 (`int64`), precisão em cm.
 - `OccurredAt` é o instante do servidor em µs e entra na prova; `RecordedAt` é o do aparelho.
 - UUIDs são normalizados para a forma canônica minúscula (decisão repositories-mysql-derivados).
 
 ### `proof`
-- Prova SHA-256 e registro on-chain. `Canonical(version, EventData)` gera JSON compacto de ordem fixa (timestamps UTC em micros, coordenadas em graus×1e5). A v1 cobre só o evento; a v2 (atual, decisão prova-v2-encadeada) cobre também nome, SKU, origem, lote e descrição do produto e o hash da prova anterior do mesmo produto. Cada prova grava `canonical_version` e é verificada na própria versão; versão desconhecida, entrada inválida ou hash gravado ilegível (`Proof.HashUnreadable`, que o repository marca em vez de falhar) vira `TAMPERED`; a prova ilegível fica fora do `Lookup` e o `RetryPending` só a adia. Mudar a canonização exige nova versão **e ADR**; os vetores fixos em `canonical_test.go` não se editam para "fazer passar".
+- Prova SHA-256 e registro on-chain. `Canonical(version, EventData)` gera JSON compacto de ordem fixa (timestamps UTC em micros, coordenadas em graus×1e5). A v1 cobre só o evento; a v2 (decisão prova-v2-encadeada) cobre também nome, SKU, origem, lote e descrição do produto e o hash da prova anterior do mesmo produto; a v3 (atual, decisão prova-v3-itens) acrescenta a empresa e os dados do item numerado. Cada prova grava `canonical_version` e é verificada na própria versão; versão desconhecida, entrada inválida ou hash gravado ilegível (`Proof.HashUnreadable`, que o repository marca em vez de falhar) vira `TAMPERED`; a prova ilegível fica fora do `Lookup` e o `RetryPending` só a adia. Mudar a canonização exige nova versão **e ADR**; os vetores fixos em `canonical_test.go` não se editam para "fazer passar".
 - Fim da corrente (decisão sucessora-no-proofregistry): a prova guarda `PrevHash` (`proofs.prev_hash`); o reenvio confere o elo na linha do tempo (porta `Timeline`, `WithTimeline`, ligada a `event.Service.PrevProofHash`) e registra com `registerLinked`, que anota a prova como sucessora da anterior; `CheckSuccessor` lê a anotação (`successorOf`). Com o contrato antigo (sem o seletor de `successorOf` no bytecode), registra com `register` e não há o que dizer (`ErrLinksUnsupported`): apagar só o último evento continua não detectado até o deploy do contrato novo.
 - `Service.Record` grava só a prova local e nunca chama a blockchain.
 - Porta `ChainRegistry` (`Register(ctx, h, prev)`, `SuccessorsOf`, `Exists(ctx, contract, h)`, `Inspect`, `Contract`), implementada por `EthRegistry` em `chain_eth.go`, único arquivo que importa go-ethereum.
@@ -42,7 +51,7 @@ Mapa do que o código faz e das regras que não aparecem só lendo um arquivo. A
 - Cada prova grava `on_chain_contract`; contratos anteriores ficam em `ETH_LEGACY_CONTRACTS` (só leitura, mesma rede). Contrato desconhecido → `ErrUnknownContract` → `SealPending`, nunca Adulterado. Sem re-registro automático (decisão redes-ethereum-por-ambiente).
 - `findRegistration` usa o `registeredAt` do contrato e busca binária pelo bloco com esse timestamp, filtrando logs só nesse intervalo.
 - `Repository.FindByEventIDs` busca em lote (`IN` em lotes de 500, constante `lookupChunk` em `repository_common.go`). SQL escrito à mão no `repository_pg.go` e derivado para MySQL (decisão repositories-mysql-derivados).
-- `GET /api/v1/blockchain/status`: `enabled`, `reachable`, `contractVerified`, `currentBlock`, `totalProofs`, `registeredProofs`, `pendingProofs`, `registrationFailures` (falhas de registro desde que o processo subiu) e `chainId` (`NewHandler(svc, chainID)` recebe de `cmd/api` o `ETH_CHAIN_ID`; 0 sai como `null`).
+- `GET /api/v1/blockchain/status` (contagens só da empresa de quem pede, menos `registrationFailures`, que é do processo inteiro): `enabled`, `reachable`, `contractVerified`, `currentBlock`, `totalProofs`, `registeredProofs`, `pendingProofs`, `registrationFailures` (falhas de registro desde que o processo subiu) e `chainId` (`NewHandler(svc, chainID)` recebe de `cmd/api` o `ETH_CHAIN_ID`; 0 sai como `null`).
 - Testes: fakes no service e EVM simulado do go-ethereum para o adaptador (inclui o caso sem minerador automático).
 
 ### `verification`

@@ -49,7 +49,7 @@ type EventData struct {
 	OccurredAt  time.Time
 	LatitudeE5  *int64
 	LongitudeE5 *int64
-	// Product e PrevHash só entram na canonização v2 (decisão prova-v2-encadeada).
+	// Product e PrevHash entram a partir da canonização v2 (decisão prova-v2-encadeada).
 	Product ProductData
 	// PrevHash é o hash hexadecimal da prova do evento imediatamente anterior do mesmo produto, vazio no primeiro.
 	// Na criação, é o do último evento gravado; na verificação, o do evento que de fato vem antes na linha do
@@ -64,6 +64,13 @@ type ProductData struct {
 	Origin      string
 	LotCode     string
 	Description string
+	// Daqui para baixo, só na v3 (decisão prova-v3-itens). Produto avulso: vazio e zero, menos CompanyID.
+	CompanyID   string
+	Collection  string
+	ModelCode   string
+	Serial      int
+	EditionSize int
+	Attributes  string // o JSON gravado, como texto: qualquer mudança nele muda o hash
 }
 
 // Proof é a prova gravada no banco. OnChainTxHash vazio significa prova pendente.
@@ -77,7 +84,7 @@ type Proof struct {
 	// PrevHash é o hash da prova anterior do mesmo produto (zero no primeiro evento, nas provas v1 e nas anteriores
 	// à migration 0006). O registro on-chain o usa para marcar a anterior como tendo sucessora (decisão sucessora-no-proofregistry).
 	PrevHash Hash
-	// CanonicalVersion é a versão da canonização com que Hash foi calculado (CanonicalV1 ou CanonicalV2).
+	// CanonicalVersion é a versão da canonização com que Hash foi calculado (CanonicalV1 a CanonicalV3).
 	CanonicalVersion int
 	CreatedAt        time.Time
 	OnChainTxHash    string

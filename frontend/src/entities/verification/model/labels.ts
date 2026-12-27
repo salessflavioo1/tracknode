@@ -18,6 +18,7 @@ export const EVENT_STATUS_LABEL: Readonly<Record<string, string>> = {
   STORED: 'Armazenado',
   OUT_FOR_DELIVERY: 'Saiu para entrega',
   DELIVERED: 'Entregue',
+  SOLD: 'Vendido',
   RETURNED: 'Devolvido',
   CANCELLED: 'Cancelado',
 }
@@ -28,6 +29,7 @@ export const PRODUCT_STATUS_LABEL: Readonly<Record<string, string>> = {
   IN_TRANSIT: 'Em trânsito',
   IN_WAREHOUSE: 'Em armazém',
   DELIVERED: 'Entregue',
+  SOLD: 'Vendido',
   RETURNED: 'Devolvido',
   CANCELLED: 'Cancelado',
 }

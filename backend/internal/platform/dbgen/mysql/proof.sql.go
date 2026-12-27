@@ -12,7 +12,9 @@ import (
 )
 
 const countProofs = `-- name: CountProofs :one
-SELECT COUNT(*) AS total, COUNT(on_chain_tx_hash) AS on_chain FROM proofs
+SELECT COUNT(*) AS total, COUNT(pr.on_chain_tx_hash) AS on_chain
+FROM proofs pr JOIN events e ON e.id = pr.event_id JOIN products p ON p.id = e.product_id
+WHERE p.company_id = ?
 `
 
 type CountProofsRow struct {
@@ -20,8 +22,9 @@ type CountProofsRow struct {
 	OnChain int64
 }
 
-func (q *Queries) CountProofs(ctx context.Context) (CountProofsRow, error) {
-	row := q.db.QueryRowContext(ctx, countProofs)
+// Só as provas dos itens da empresa.
+func (q *Queries) CountProofs(ctx context.Context, companyID string) (CountProofsRow, error) {
+	row := q.db.QueryRowContext(ctx, countProofs, companyID)
 	var i CountProofsRow
 	err := row.Scan(&i.Total, &i.OnChain)
 	return i, err

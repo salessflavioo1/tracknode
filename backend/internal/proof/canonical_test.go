@@ -105,7 +105,7 @@ func TestCanonicalV2CobreProdutoEElo(t *testing.T) {
 }
 
 func TestCanonicalIgnoraFusoDoInstante(t *testing.T) {
-	for _, v := range []int{CanonicalV1, CanonicalV2} {
+	for _, v := range []int{CanonicalV1, CanonicalV2, CanonicalV3} {
 		a := sampleEvent()
 		b := sampleEvent()
 		b.OccurredAt = a.OccurredAt.In(time.FixedZone("BRT", -3*3600))
@@ -131,7 +131,9 @@ func TestCanonicalRejeitaEntradaInvalida(t *testing.T) {
 		"v2 sem nome":         {CanonicalV2, func(e *EventData) { e.Product.Name = "" }},
 		"v2 sem sku":          {CanonicalV2, func(e *EventData) { e.Product.SKU = " " }},
 		"v2 elo malformado":   {CanonicalV2, func(e *EventData) { e.PrevHash = "xyz" }},
-		"versão desconhecida": {3, func(*EventData) {}},
+		"v3 sem empresa":      {CanonicalV3, func(e *EventData) { e.Product.CompanyID = "" }},
+		"v3 elo malformado":   {CanonicalV3, func(e *EventData) { e.PrevHash = "xyz" }},
+		"versão desconhecida": {99, func(*EventData) {}},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -152,5 +154,63 @@ func TestParseHashRoundTrip(t *testing.T) {
 	}
 	if _, err := ParseHash("abc"); err == nil {
 		t.Fatal("hash curto deveria falhar")
+	}
+}
+
+// Vetor fixo da v3 (decisão prova-v3-itens): mesmas regras dos vetores anteriores.
+func TestCanonicalV3VetorFixo(t *testing.T) {
+	lat, lon := int64(-253070), int64(-4430680)
+	e := EventData{
+		EventID: "11111111-1111-4111-a111-111111111111", ProductID: "22222222-2222-4222-a222-222222222222",
+		Status: "STORED", Location: "Ateliê <1> & cia", OccurredAt: time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC),
+		LatitudeE5: &lat, LongitudeE5: &lon,
+		Product: ProductData{
+			Name: "Jaqueta X", SKU: "JAQX-0007", Origin: "São Paulo, SP", Description: "Sarja",
+			CompanyID: "33333333-3333-4333-a333-333333333333", Collection: "Inverno", ModelCode: "JAQX", Serial: 7, EditionSize: 50,
+			Attributes: `[{"name":"Tamanho","value":"M"}]`,
+		},
+		PrevHash: "BC225660374D0D4DC982788FF1D823B609C8B32C86A43DA5F333B29B26C2FE2B",
+	}
+	const wantJSON = `{"v":3,"eventId":"11111111-1111-4111-a111-111111111111","companyId":"33333333-3333-4333-a333-333333333333","productId":"22222222-2222-4222-a222-222222222222","productName":"Jaqueta X","productSku":"JAQX-0007","productOrigin":"São Paulo, SP","productLotCode":"","productDescription":"Sarja","productCollection":"Inverno","productModelCode":"JAQX","productSerial":7,"productEditionSize":50,"productAttributes":"[{\"name\":\"Tamanho\",\"value\":\"M\"}]","status":"STORED","location":"Ateliê <1> & cia","description":"","occurredAt":"2026-12-05T14:32:10.123456Z","latitudeE5":-253070,"longitudeE5":-4430680,"prevHash":"bc225660374d0d4dc982788ff1d823b609c8b32c86a43da5f333b29b26c2fe2b"}`
+	got, err := Canonical(CanonicalV3, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != wantJSON {
+		t.Fatalf("canônico mudou:\n got: %s\nwant: %s", got, wantJSON)
+	}
+	h, err := ComputeHash(CanonicalV3, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantHash = "385ee76c0f93596117e7ae2fedf3f6814f3c37ba4739ccce7b5bd42bb4f5711e" // conferido com sha256sum
+	if h.Hex() != wantHash {
+		t.Fatalf("hash = %s", h.Hex())
+	}
+}
+
+func TestCanonicalV3CobreEmpresaEItem(t *testing.T) {
+	base, err := ComputeHash(CanonicalV3, sampleEvent())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, mut := range map[string]func(p *ProductData){
+		"empresa":   func(p *ProductData) { p.CompanyID = "emp-2" },
+		"nome":      func(p *ProductData) { p.Name = "x" },
+		"código":    func(p *ProductData) { p.SKU = "x" },
+		"origem":    func(p *ProductData) { p.Origin = "x" },
+		"lote":      func(p *ProductData) { p.LotCode = "x" },
+		"descrição": func(p *ProductData) { p.Description = "x" },
+		"coleção":   func(p *ProductData) { p.Collection = "x" },
+		"modelo":    func(p *ProductData) { p.ModelCode = "x" },
+		"número":    func(p *ProductData) { p.Serial = 9 },
+		"tiragem":   func(p *ProductData) { p.EditionSize = 9 },
+		"atributos": func(p *ProductData) { p.Attributes = "[]" },
+	} {
+		e := sampleEvent()
+		mut(&e.Product)
+		if h, _ := ComputeHash(CanonicalV3, e); h == base {
+			t.Errorf("mudar %s não mudou o hash", name)
+		}
 	}
 }

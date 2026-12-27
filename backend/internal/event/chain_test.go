@@ -95,20 +95,20 @@ func TestListByProductPage(t *testing.T) {
 		f.repo.byID[e.ID], f.repo.byClient[e.ClientEventID] = e, e
 	}
 
-	page1, next, err := f.svc.ListByProductPage(context.Background(), pid, Page{Limit: 2})
+	page1, next, err := f.svc.ListByProductPage(context.Background(), emp, pid, Page{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page1) != 2 || page1[0].ID != "e" || page1[1].ID != "d" || next == nil || next.ID != "d" {
 		t.Fatalf("1ª página = %v, cursor = %+v", ids(page1), next)
 	}
-	page2, next, _ := f.svc.ListByProductPage(context.Background(), pid, Page{Limit: 2, After: next})
-	page3, last, _ := f.svc.ListByProductPage(context.Background(), pid, Page{Limit: 2, After: next})
+	page2, next, _ := f.svc.ListByProductPage(context.Background(), emp, pid, Page{Limit: 2, After: next})
+	page3, last, _ := f.svc.ListByProductPage(context.Background(), emp, pid, Page{Limit: 2, After: next})
 	if ids(page2) != "cb" || ids(page3) != "a" || last != nil {
 		t.Fatalf("páginas = %s, %s; cursor final = %+v", ids(page2), ids(page3), last)
 	}
 
-	all, next, _ := f.svc.ListByProductPage(context.Background(), pid, Page{Limit: 10_000})
+	all, next, _ := f.svc.ListByProductPage(context.Background(), emp, pid, Page{Limit: 10_000})
 	if len(all) != 5 || next != nil {
 		t.Fatalf("limite acima do teto: %d eventos, cursor %+v", len(all), next)
 	}

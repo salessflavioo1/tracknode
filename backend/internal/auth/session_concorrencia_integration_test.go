@@ -124,8 +124,8 @@ func novoServicoComPausas(t *testing.T, e dbtest.Env) (*Service, *sessoesComPaus
 	users := newSQLRepo(e)
 	t0 := time.Now().UTC().Truncate(time.Microsecond)
 	for _, u := range []User{
-		{ID: idAdmin, Email: "admin@exemplo.test", PasswordHash: "h:senha-do-admin-1", Role: RoleAdmin, Active: true, CreatedAt: t0, UpdatedAt: t0},
-		{ID: idOperador, Email: mailAlvo, PasswordHash: "h:" + senhaVelha, Role: RoleOperator, Active: true, CreatedAt: t0, UpdatedAt: t0},
+		{CompanyID: empInicial, ID: idAdmin, Email: "admin@exemplo.test", PasswordHash: "h:senha-do-admin-1", Role: RoleAdmin, Active: true, CreatedAt: t0, UpdatedAt: t0},
+		{CompanyID: empInicial, ID: idOperador, Email: mailAlvo, PasswordHash: "h:" + senhaVelha, Role: RoleOperator, Active: true, CreatedAt: t0, UpdatedAt: t0},
 	} {
 		if err := users.Insert(ctx, u); err != nil {
 			t.Fatal(err)
@@ -137,7 +137,7 @@ func novoServicoComPausas(t *testing.T, e dbtest.Env) (*Service, *sessoesComPaus
 	}
 	sess := &sessoesComPausa{SessionRepository: newSessionRepo(e)}
 	hasher := &senhaComPausa{PasswordHasher: hasherRapido{}}
-	svc, err := NewService(Deps{Users: users, Sessions: sess, Hasher: hasher, Tokens: tokens, Tx: e.M})
+	svc, err := NewService(Deps{Companies: fakeCompanies{}, Users: users, Sessions: sess, Hasher: hasher, Tokens: tokens, Tx: e.M})
 	if err != nil {
 		t.Fatal(err)
 	}

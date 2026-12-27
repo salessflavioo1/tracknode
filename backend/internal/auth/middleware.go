@@ -50,8 +50,27 @@ func (s *Service) RequireActiveAdmin() httpx.Middleware {
 	return s.requireCurrentRole(func(r Role) bool { return r == RoleAdmin })
 }
 
+// RequirePlatform deixa passar só a conta da plataforma, conferida no banco. Use depois de Authenticated.
+func (s *Service) RequirePlatform() httpx.Middleware {
+	return s.requireCurrentRole(func(r Role) bool { return r == RolePlatform })
+}
+
+// RequireCompany barra quem não é da equipe de uma empresa (a conta da plataforma). Vale pelo token, como toda
+// leitura. Use depois de Authenticated.
+func (s *Service) RequireCompany() httpx.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if c, ok := ClaimsFrom(r.Context()); !ok || c.CompanyID == "" {
+				httpx.Error(w, http.StatusForbidden, "forbidden", "Acesso negado")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // requireCurrentRole relê o usuário no banco, porque o perfil do token pode estar até 15 min atrasado.
-// Conta inativa ou inexistente dá 401; perfil não permitido, 403. As claims seguem com o perfil atual.
+// Conta inexistente, inativa ou de empresa inativa dá 401; perfil não permitido, 403. As claims seguem com o perfil atual.
 func (s *Service) requireCurrentRole(allowed func(Role) bool) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -61,19 +80,27 @@ func (s *Service) requireCurrentRole(allowed func(Role) bool) httpx.Middleware {
 				return
 			}
 			u, err := s.repo.FindByID(r.Context(), c.UserID)
-			if errors.Is(err, ErrNotFound) || err == nil && !u.Active {
+			if errors.Is(err, ErrNotFound) {
 				unauthorized(w)
 				return
 			}
+			enabled := false
+			if err == nil {
+				enabled, err = s.enabled(r.Context(), u)
+			}
 			if err != nil {
 				httpx.InternalError(w)
+				return
+			}
+			if !enabled {
+				unauthorized(w)
 				return
 			}
 			if !allowed(u.Role) {
 				httpx.Error(w, http.StatusForbidden, "forbidden", "Acesso negado")
 				return
 			}
-			c.Role = u.Role
+			c.Role, c.CompanyID = u.Role, u.CompanyID
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey{}, c)))
 		})
 	}

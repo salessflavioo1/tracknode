@@ -6,15 +6,15 @@ import (
 	"testing"
 )
 
-// decisão prova-v2-encadeada: provas novas nascem na v2; a verificação usa a versão gravada em cada prova.
+// decisão prova-v2-encadeada: provas novas nascem na versão atual (v3, decisão prova-v3-itens); a verificação usa a versão gravada em cada prova.
 func TestRecordGravaNaVersaoAtual(t *testing.T) {
 	repo := newFakeRepo()
 	p, err := NewService(repo, nil).Record(context.Background(), sampleEvent())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.CanonicalVersion != CanonicalV2 || repo.proofs["e1"].CanonicalVersion != CanonicalV2 {
-		t.Fatalf("versão gravada = %d, quero %d", p.CanonicalVersion, CanonicalV2)
+	if p.CanonicalVersion != CanonicalV3 || repo.proofs["e1"].CanonicalVersion != CanonicalV3 {
+		t.Fatalf("versão gravada = %d, quero %d", p.CanonicalVersion, CanonicalV3)
 	}
 }
 

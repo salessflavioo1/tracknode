@@ -3,6 +3,8 @@
 Base: `/api/v1`. JSON em UTF-8. Timestamps em UTC com microssegundos (`2026-12-05T14:32:10.123456Z`).
 Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`404 not_found`) e método errado (`405 method_not_allowed`, com `Allow`). Rotas autenticadas usam `Authorization: Bearer <accessToken>` (decisão sessao-jwt-e-refresh).
 
+**Empresa (decisão empresas-isoladas):** "qualquer perfil" é ADMIN, OPERATOR ou AUDITOR, sempre dentro da própria empresa. O que é de outra empresa responde como inexistente (404, ou fora da lista). A conta PLATFORM só acessa `/auth/me` e `/companies`; nas demais, 403.
+
 | Método e rota | Acesso | Resposta |
 |---|---|---|
 | `POST /auth/login` `{email,password}` | público | 200 sessão · 401 `invalid_credentials` |
@@ -10,15 +12,23 @@ Erros: `{"error":{"code":"...","message":"..."}}`, inclusive rota inexistente (`
 | `POST /auth/logout` `{refreshToken}` | público | 204 (idempotente) |
 | `GET /auth/me` | qualquer perfil | 200 usuário |
 | `GET /users` · `POST /users` · `PATCH /users/{id}` | ADMIN, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 200/201 · 409 `email_conflict` · 422 · 401 se a conta foi desativada · 403 `forbidden` se já não é ADMIN, mesmo com token emitido antes da mudança. O `PATCH` `{role?, active?, password?}` grava tudo ou nada; 422 ao desativar ou rebaixar a própria conta ou o último ADMIN ativo |
-| `GET /products?lot=&limit=&cursor=` · `GET /products/{id}` · `GET /lookup/sku/{sku}` | qualquer perfil | 200 · 404 · 400 `bad_request` (limit/cursor). A lista é paginada (ver "Paginação"), do mais recente para o mais antigo |
+| `GET /company` · `PATCH /company` `{collectionLabel?, itemLabel?, steps?}` | qualquer perfil · ADMIN | 200 a própria empresa · 422. O nome só a plataforma muda. `steps` é `[{status, label}]`, as etapas que as telas oferecem (vazio = todas); a API aceita qualquer status conhecido |
+| `GET /companies` · `POST /companies` `{name, adminEmail, adminPassword}` · `PATCH /companies/{id}` `{name?, active?}` | PLATFORM, **conferido no banco a cada pedido** | 200/201 · 409 `company_conflict` ou `email_conflict` · 422 · 404. Criar grava a empresa e o primeiro ADMIN dela, os dois ou nenhum |
+| `GET /collections` · `GET /collections/{id}` | qualquer perfil | 200 · 404 |
+| `POST /collections` `{name, description?}` · `PATCH /collections/{id}` `{name?, description?, archived?}` | ADMIN, OPERATOR, conferido no banco | 201/200 · 409 `collection_conflict` · 409 `locked` (mudar o nome com itens gerados) · 422 · 404 |
+| `GET /models?collection=` · `GET /models/{id}` | qualquer perfil | 200 · 404. `editionSize: null` = sem limite; `generatedCount` acima de zero = cadastro travado |
+| `POST /models` `{collectionId, name, code, origin?, description?, editionSize?, attributes?}` · `PATCH /models/{id}` | ADMIN, OPERATOR, conferido no banco | 201/200 · 409 `model_code_conflict` · 409 `collection_archived` · 409 `locked` (já há itens) · 422 · 404. `attributes` é `[{name, value}]`, até 20 por item |
+| `POST /models/{id}/items` `{quantity, clientBatchId, attributes?}` | ADMIN, OPERATOR, conferido no banco | 201 `{batchId, modelId, firstSerial, quantity, createdAt, items:[{id, sku, serialNumber}]}` · 409 `edition_exceeded` · 409 `collection_archived` · 409 `client_batch_conflict` · 409 `sku_conflict` · 422 · 404. De 1 a 500 itens, todos ou nenhum, cada um com o evento Criado. Repetir o `clientBatchId` com o mesmo pedido devolve os mesmos itens |
+| `GET /products?lot=&model=&limit=&cursor=` · `GET /products/{id}` · `GET /lookup/sku/{sku}` | qualquer perfil | 200 · 404 · 400 `bad_request` (limit/cursor). A lista é paginada (ver "Paginação"), do mais recente para o mais antigo |
 | `POST /products` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 201 · 409 `sku_conflict` · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava |
-| `GET /products/{id}/events?limit=&cursor=` | qualquer perfil | 200, mais recente primeiro, com `transactionHash` e `onChainTxHash` (`null` = pendente), paginado (ver "Paginação") · 400 `bad_request` (limit/cursor) |
-| `POST /products/{id}/events` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 201 · 404 · 409 `client_event_conflict` · 409 `proof_chain_broken` (o último evento do produto está sem prova legível no banco; nada é gravado, decisão prova-v2-encadeada) · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava. Idempotente por `clientEventId` (UUID): repetir no mesmo produto devolve o mesmo evento; o mesmo `clientEventId` já usado em outro produto devolve 409 e não grava nada |
-| `GET /blockchain/status` | qualquer perfil | 200 `{enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures, chainId}`. `chainId` é a rede das provas (`ETH_CHAIN_ID`; `null` com a blockchain desligada), para o app ligar cada `onChainTxHash` ao Etherscan. `reachable:false` e `currentBlock:null` com a rede fora do ar (continua 200: o banco responde). `registrationFailures` conta TENTATIVAS de registro que falharam (cada rodada do reenvio com a rede fora conta uma, então cresce com o tempo sem que sejam mais provas) desde que o processo subiu. A consulta à rede tem limite de 3 s |
+| `GET /products/{id}/events?limit=&cursor=` | qualquer perfil | 200, mais recente primeiro, com `transactionHash` e `onChainTxHash` (`null` = pendente), paginado (ver "Paginação") · 400 `bad_request` (limit/cursor) · 404 produto inexistente ou de outra empresa |
+| `POST /products/{id}/events` | ADMIN, OPERATOR, **conferido no banco a cada pedido** (decisão perfil-conferido-no-banco) | 201 · 404 · 409 `client_event_conflict` · 409 `event_out_of_order` (decisão ordem-das-etapas) · 409 `proof_chain_broken` (o último evento do produto está sem prova legível no banco; nada é gravado, decisão prova-v2-encadeada) · 422 · 401 se a conta foi desativada · 403 se o perfil já não grava. Idempotente por `clientEventId` (UUID): repetir no mesmo produto devolve o mesmo evento; o mesmo `clientEventId` já usado em outro produto devolve 409 e não grava nada |
+| `GET /blockchain/status` | qualquer perfil | 200 Contagens só das provas da própria empresa. `{enabled, reachable, contractVerified, currentBlock, totalProofs, registeredProofs, pendingProofs, registrationFailures, chainId}`. `chainId` é a rede das provas (`ETH_CHAIN_ID`; `null` com a blockchain desligada), para o app ligar cada `onChainTxHash` ao Etherscan. `reachable:false` e `currentBlock:null` com a rede fora do ar (continua 200: o banco responde). `registrationFailures` é do servidor inteiro, não da empresa: conta TENTATIVAS de registro que falharam (cada rodada do reenvio com a rede fora conta uma, então cresce com o tempo sem que sejam mais provas) desde que o processo subiu. A consulta à rede tem limite de 3 s |
 | `GET /.well-known/assetlinks.json` | **público** | 200 com o pacote e as impressões digitais do app (`ANDROID_CERT_SHA256`); 404 se não configurado. O proxy do domínio do QR precisa encaminhar este caminho à API, sem redirecionar |
 | `GET /public/verifications/{productId}` | **público**, sem dados de usuários | 200 relatório com `seal` (`INTACT`, `PENDING`, `TAMPERED`, `NONE`), o selo de cada evento e `chainId` (a rede das provas, de `ETH_CHAIN_ID`; `null` com a blockchain desligada), para a página levar cada `onChainTxHash` a um explorador da Ethereum · 404 |
 
-Sessão: `{accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, user:{id,email,role,active}}`.
+Sessão: `{accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, user:{id,email,role,active,companyId}}` (`companyId` é `null` na conta da plataforma).
+Produto: além do cadastro, `modelId`, `modelCode`, `collection`, `serialNumber`, `editionSize` (todos `null` no produto avulso) e `attributes` (lista).
 Evento (entrada): `{status, location?, description?, latitude?, longitude?, accuracyMeters?, clientEventId, recordedAt}` (`recordedAt` em RFC 3339).
 
 ## Paginação (decisão paginacao-por-cursor)
@@ -27,10 +37,11 @@ As listas de produtos e de eventos aceitam `?limit=` (1 a 500; padrão 100; acim
 
 ## Prova do evento (`transactionHash`)
 
-SHA-256 em hexadecimal da forma canônica do evento: JSON compacto, UTF-8, sem escape de HTML, campos na ordem abaixo, opcionais ausentes como `""` (coordenadas como `null`), `occurredAt` em UTC com 6 casas e coordenadas em graus×1e5 inteiros. Provas novas usam a versão 2 (decisão prova-v2-encadeada); provas antigas seguem verificadas na versão 1.
+SHA-256 em hexadecimal da forma canônica do evento: JSON compacto, UTF-8, sem escape de HTML, campos na ordem abaixo, opcionais ausentes como `""` (coordenadas como `null`), `occurredAt` em UTC com 6 casas e coordenadas em graus×1e5 inteiros. Provas novas usam a versão 3 (decisão prova-v3-itens); as antigas seguem verificadas na versão em que nasceram.
 
 - v1: `v, eventId, productId, status, location, description, occurredAt, latitudeE5, longitudeE5`.
 - v2: `v, eventId, productId, productName, productSku, productOrigin, productLotCode, productDescription, status, location, description, occurredAt, latitudeE5, longitudeE5, prevHash` (`prevHash` = `transactionHash` do evento anterior do mesmo produto, em minúsculas, ou `""` no primeiro).
+- v3: `v, eventId, companyId, productId, productName, productSku, productOrigin, productLotCode, productDescription, productCollection, productModelCode, productSerial, productEditionSize, productAttributes, status, location, description, occurredAt, latitudeE5, longitudeE5, prevHash`. No produto avulso, coleção, modelo e atributos são `""`, e número e tiragem são `0`. `productAttributes` é o JSON gravado, como texto.
 
 ## Limites de abuso
 

@@ -2,6 +2,7 @@ package product
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -13,14 +14,20 @@ const maxBody = 16 << 10
 // api é o que o handler consome do service (permite testar com fake).
 type api interface {
 	Create(ctx context.Context, in CreateInput) (Product, error)
-	Get(ctx context.Context, id string) (Product, error)
-	FindBySKU(ctx context.Context, sku string) (Product, error)
-	List(ctx context.Context, lot string, p Page) ([]Product, *Cursor, error)
+	Get(ctx context.Context, companyID, id string) (Product, error)
+	FindBySKU(ctx context.Context, companyID, sku string) (Product, error)
+	List(ctx context.Context, companyID string, f Filter, p Page) ([]Product, *Cursor, error)
 }
 
-type Handler struct{ svc api }
+type Handler struct {
+	svc       api
+	companyOf func(context.Context) string
+}
 
-func NewHandler(svc api) *Handler { return &Handler{svc: svc} }
+// NewHandler recebe companyOf, que dá a empresa de quem fez o pedido (vem de cmd/api).
+func NewHandler(svc api, companyOf func(context.Context) string) *Handler {
+	return &Handler{svc: svc, companyOf: companyOf}
+}
 
 // Register recebe as guardas de leitura e de escrita montadas em cmd/api.
 func (h *Handler) Register(mux *http.ServeMux, read, write httpx.Middleware) {
@@ -40,12 +47,36 @@ type productJSON struct {
 	CurrentStatus Status  `json:"currentStatus"`
 	CreatedAt     string  `json:"createdAt"`
 	UpdatedAt     string  `json:"updatedAt"`
+	// Só nos itens numerados; null no produto avulso.
+	ModelID      *string         `json:"modelId"`
+	ModelCode    *string         `json:"modelCode"`
+	Collection   *string         `json:"collection"`
+	SerialNumber *int            `json:"serialNumber"`
+	EditionSize  *int            `json:"editionSize"`
+	Attributes   json.RawMessage `json:"attributes"` // lista, vazia quando não há
+}
+
+func positive(n int) *int {
+	if n <= 0 {
+		return nil
+	}
+	return &n
+}
+
+// attributesJSON repassa a lista gravada; texto estragado no banco sai como lista vazia em vez de quebrar a resposta.
+func attributesJSON(raw string) json.RawMessage {
+	if raw == "" || !json.Valid([]byte(raw)) {
+		return json.RawMessage("[]")
+	}
+	return json.RawMessage(raw)
 }
 
 func toJSON(p Product) productJSON {
 	return productJSON{
 		ID: p.ID, Name: p.Name, SKU: p.SKU, Origin: httpx.Ptr(p.Origin), LotCode: httpx.Ptr(p.LotCode), Description: httpx.Ptr(p.Description),
 		CurrentStatus: p.CurrentStatus, CreatedAt: httpx.FormatTime(p.CreatedAt), UpdatedAt: httpx.FormatTime(p.UpdatedAt),
+		ModelID: httpx.Ptr(p.ModelID), ModelCode: httpx.Ptr(p.ModelCode), Collection: httpx.Ptr(p.Collection),
+		SerialNumber: positive(p.Serial), EditionSize: positive(p.EditionSize), Attributes: attributesJSON(p.Attributes),
 	}
 }
 
@@ -61,7 +92,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, err)
 		return
 	}
-	p, err := h.svc.Create(r.Context(), CreateInput{Name: in.Name, SKU: in.SKU, Origin: in.Origin, LotCode: in.LotCode, Description: in.Description})
+	p, err := h.svc.Create(r.Context(), CreateInput{CompanyID: h.companyOf(r.Context()), Name: in.Name, SKU: in.SKU, Origin: in.Origin, LotCode: in.LotCode, Description: in.Description})
 	switch {
 	case err == nil:
 		httpx.JSON(w, http.StatusCreated, toJSON(p))
@@ -84,7 +115,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if pq.HasAfter {
 		page.After = &Cursor{At: pq.AfterAt, ID: pq.AfterID}
 	}
-	ps, next, err := h.svc.List(r.Context(), r.URL.Query().Get("lot"), page)
+	q := r.URL.Query()
+	ps, next, err := h.svc.List(r.Context(), h.companyOf(r.Context()), Filter{Lot: q.Get("lot"), ModelID: q.Get("model")}, page)
 	if err != nil {
 		httpx.InternalError(w)
 		return
@@ -100,11 +132,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	h.respondOne(w, func() (Product, error) { return h.svc.Get(r.Context(), r.PathValue("id")) })
+	h.respondOne(w, func() (Product, error) { return h.svc.Get(r.Context(), h.companyOf(r.Context()), r.PathValue("id")) })
 }
 
 func (h *Handler) getBySKU(w http.ResponseWriter, r *http.Request) {
-	h.respondOne(w, func() (Product, error) { return h.svc.FindBySKU(r.Context(), r.PathValue("sku")) })
+	h.respondOne(w, func() (Product, error) {
+		return h.svc.FindBySKU(r.Context(), h.companyOf(r.Context()), r.PathValue("sku"))
+	})
 }
 
 func (h *Handler) respondOne(w http.ResponseWriter, find func() (Product, error)) {

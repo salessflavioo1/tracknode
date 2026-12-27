@@ -8,6 +8,16 @@ import (
 	"time"
 )
 
+// emp é a empresa das contas destes testes.
+const emp = "emp-1"
+
+// fakeCompanies: toda empresa está ativa, menos as listadas.
+type fakeCompanies struct{ inactive map[string]bool }
+
+func (c fakeCompanies) Active(_ context.Context, id string) (bool, error) {
+	return !c.inactive[id], nil
+}
+
 type fakeRepo struct{ byID map[string]User }
 
 func newFakeRepo() *fakeRepo { return &fakeRepo{byID: map[string]User{}} }
@@ -36,14 +46,22 @@ func (r *fakeRepo) FindByEmail(_ context.Context, email string) (User, error) {
 	}
 	return User{}, ErrNotFound
 }
-func (r *fakeRepo) List(context.Context) ([]User, error) { return nil, nil }
+func (r *fakeRepo) List(_ context.Context, companyID string) ([]User, error) {
+	var out []User
+	for _, u := range r.byID {
+		if u.CompanyID == companyID {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
 func (r *fakeRepo) FindByIDForUpdate(ctx context.Context, id string) (User, error) {
 	return r.FindByID(ctx, id)
 }
-func (r *fakeRepo) LockActiveAdmins(context.Context) ([]string, error) {
+func (r *fakeRepo) LockActiveAdmins(_ context.Context, companyID string) ([]string, error) {
 	var ids []string
 	for _, u := range r.byID {
-		if u.Role == RoleAdmin && u.Active {
+		if u.CompanyID == companyID && u.Role == RoleAdmin && u.Active {
 			ids = append(ids, u.ID)
 		}
 	}
@@ -54,7 +72,7 @@ func ptr[T any](v T) *T { return &v }
 
 // semeiaAdmin grava o ator "admin" como ADMIN ativo: o UpdateUser só aceita ator assim (N1).
 func (r *fakeRepo) semeiaAdmin() {
-	r.byID["admin"] = User{ID: "admin", Email: "root@b.example", Role: RoleAdmin, Active: true}
+	r.byID["admin"] = User{ID: "admin", CompanyID: emp, Email: "root@b.example", Role: RoleAdmin, Active: true}
 }
 func (r *fakeRepo) Update(_ context.Context, u User) error {
 	if _, ok := r.byID[u.ID]; !ok {
@@ -79,7 +97,7 @@ func (h *fakeHasher) Verify(hash, p string) error {
 func newSvc(t *testing.T) (*Service, *fakeRepo, *fakeHasher) {
 	t.Helper()
 	repo, h := newFakeRepo(), &fakeHasher{}
-	s, err := NewService(Deps{Users: repo, Sessions: newFakeSessions(), Hasher: h, Tokens: &fakeTokens{}, Tx: fakeTx{}})
+	s, err := NewService(Deps{Companies: fakeCompanies{}, Users: repo, Sessions: newFakeSessions(), Hasher: h, Tokens: &fakeTokens{}, Tx: fakeTx{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +124,7 @@ func TestCreateUserValidacoes(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, _ := newSvc(t)
-			u, err := s.CreateUser(context.Background(), tc.email, tc.pass, tc.role)
+			u, err := s.CreateUser(context.Background(), emp, tc.email, tc.pass, tc.role)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("erro = %v, quero %v", err, tc.wantErr)
 			}
@@ -120,10 +138,10 @@ func TestCreateUserValidacoes(t *testing.T) {
 func TestCreateUserEmailDuplicado(t *testing.T) {
 	s, _, _ := newSvc(t)
 	ctx := context.Background()
-	if _, err := s.CreateUser(ctx, "a@b.example", goodPass, RoleAdmin); err != nil {
+	if _, err := s.CreateUser(ctx, emp, "a@b.example", goodPass, RoleAdmin); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateUser(ctx, "A@B.example", goodPass, RoleAdmin); !errors.Is(err, ErrEmailConflict) {
+	if _, err := s.CreateUser(ctx, emp, "A@B.example", goodPass, RoleAdmin); !errors.Is(err, ErrEmailConflict) {
 		t.Fatalf("erro = %v, quero ErrEmailConflict", err)
 	}
 }
@@ -132,7 +150,7 @@ func TestAuthenticate(t *testing.T) {
 	ctx := context.Background()
 	s, repo, h := newSvc(t)
 	repo.semeiaAdmin()
-	u, _ := s.CreateUser(ctx, "op@b.example", goodPass, RoleOperator)
+	u, _ := s.CreateUser(ctx, emp, "op@b.example", goodPass, RoleOperator)
 
 	t.Run("credenciais certas", func(t *testing.T) {
 		got, err := s.Authenticate(ctx, " OP@b.example", goodPass)
@@ -166,8 +184,8 @@ func TestAuthenticate(t *testing.T) {
 func TestAtualizacoes(t *testing.T) {
 	ctx := context.Background()
 	s, repo, _ := newSvc(t)
-	u, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleOperator)
-	adm, _ := s.CreateUser(ctx, "adm@b.example", goodPass, RoleAdmin)
+	u, _ := s.CreateUser(ctx, emp, "a@b.example", goodPass, RoleOperator)
+	adm, _ := s.CreateUser(ctx, emp, "adm@b.example", goodPass, RoleAdmin)
 
 	actor := adm.ID
 	if got, err := s.UpdateUser(ctx, actor, u.ID, UserPatch{Role: ptr(RoleAuditor)}); err != nil || got.Role != RoleAuditor {
@@ -196,8 +214,8 @@ func TestAtualizacoes(t *testing.T) {
 func TestUpdateUserTudoOuNada(t *testing.T) {
 	ctx := context.Background()
 	s, repo, _ := newSvc(t)
-	u, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleOperator)
-	adm, _ := s.CreateUser(ctx, "adm@b.example", goodPass, RoleAdmin)
+	u, _ := s.CreateUser(ctx, emp, "a@b.example", goodPass, RoleOperator)
+	adm, _ := s.CreateUser(ctx, emp, "adm@b.example", goodPass, RoleAdmin)
 	// perfil válido + senha recusada: nada grava (antes, o perfil mudava e a resposta era erro)
 	if _, err := s.UpdateUser(ctx, adm.ID, u.ID, UserPatch{Role: ptr(RoleAuditor), Password: ptr("curta")}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("senha curta: %v", err)
@@ -215,8 +233,8 @@ func TestUpdateUserTudoOuNada(t *testing.T) {
 func TestUpdateUserProtegeOsAdministradores(t *testing.T) {
 	ctx := context.Background()
 	s, repo, _ := newSvc(t)
-	a, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleAdmin)
-	b, _ := s.CreateUser(ctx, "b@b.example", goodPass, RoleAdmin)
+	a, _ := s.CreateUser(ctx, emp, "a@b.example", goodPass, RoleAdmin)
+	b, _ := s.CreateUser(ctx, emp, "b@b.example", goodPass, RoleAdmin)
 
 	for name, p := range map[string]UserPatch{"desativar": {Active: ptr(false)}, "rebaixar": {Role: ptr(RoleOperator)}} {
 		if _, err := s.UpdateUser(ctx, a.ID, a.ID, p); !errors.Is(err, ErrInvalid) {
@@ -259,9 +277,9 @@ func TestUpdateUserExigeAdministradorAtivoNoBanco(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
 			s, repo, _ := newSvc(t)
-			a, _ := s.CreateUser(ctx, "a@b.example", goodPass, RoleAdmin)
-			x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
-			op, _ := s.CreateUser(ctx, "op@b.example", goodPass, RoleOperator)
+			a, _ := s.CreateUser(ctx, emp, "a@b.example", goodPass, RoleAdmin)
+			x, _ := s.CreateUser(ctx, emp, "x@b.example", goodPass, RoleAdmin)
+			op, _ := s.CreateUser(ctx, emp, "op@b.example", goodPass, RoleOperator)
 			u := repo.byID[x.ID]
 			c.estado(&u)
 			repo.byID[x.ID] = u
@@ -300,7 +318,7 @@ func TestCreateUserAsExigeAdministradorAtivoNoBanco(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
 			s, repo, _ := newSvc(t)
-			x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
+			x, _ := s.CreateUser(ctx, emp, "x@b.example", goodPass, RoleAdmin)
 			u := repo.byID[x.ID]
 			c.estado(&u)
 			repo.byID[x.ID] = u
@@ -322,7 +340,7 @@ func TestCreateUserAsExigeAdministradorAtivoNoBanco(t *testing.T) {
 	})
 	t.Run("validação vem antes da transação", func(t *testing.T) {
 		s, _, _ := newSvc(t)
-		x, _ := s.CreateUser(ctx, "x@b.example", goodPass, RoleAdmin)
+		x, _ := s.CreateUser(ctx, emp, "x@b.example", goodPass, RoleAdmin)
 		if _, err := s.CreateUserAs(ctx, x.ID, "novo@b.example", "curta", RoleOperator); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("senha curta: %v", err)
 		}

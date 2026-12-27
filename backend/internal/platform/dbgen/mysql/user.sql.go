@@ -7,11 +7,12 @@ package dbmysql
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, role, active, created_at, updated_at FROM users WHERE id = ?
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -25,12 +26,13 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompanyID,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, role, active, created_at, updated_at FROM users WHERE email = ?
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE email = ?
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -44,12 +46,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompanyID,
 	)
 	return i, err
 }
 
 const getUserForUpdate = `-- name: GetUserForUpdate :one
-SELECT id, email, password_hash, role, active, created_at, updated_at FROM users WHERE id = ? FOR UPDATE
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE id = ? FOR UPDATE
 `
 
 func (q *Queries) GetUserForUpdate(ctx context.Context, id string) (User, error) {
@@ -63,16 +66,18 @@ func (q *Queries) GetUserForUpdate(ctx context.Context, id string) (User, error)
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompanyID,
 	)
 	return i, err
 }
 
 const insertUser = `-- name: InsertUser :exec
-INSERT INTO users (id, email, password_hash, role, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO users (id, company_id, email, password_hash, role, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertUserParams struct {
 	ID           string
+	CompanyID    sql.NullString
 	Email        string
 	PasswordHash string
 	Role         string
@@ -84,6 +89,7 @@ type InsertUserParams struct {
 func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 	_, err := q.db.ExecContext(ctx, insertUser,
 		arg.ID,
+		arg.CompanyID,
 		arg.Email,
 		arg.PasswordHash,
 		arg.Role,
@@ -95,11 +101,11 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, password_hash, role, active, created_at, updated_at FROM users ORDER BY email
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE company_id = ? ORDER BY email
 `
 
-func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := q.db.QueryContext(ctx, listUsers)
+func (q *Queries) ListUsers(ctx context.Context, companyID sql.NullString) ([]User, error) {
+	rows, err := q.db.QueryContext(ctx, listUsers, companyID)
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +121,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CompanyID,
 		); err != nil {
 			return nil, err
 		}
@@ -130,11 +137,11 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 }
 
 const lockActiveAdmins = `-- name: LockActiveAdmins :many
-SELECT id FROM users WHERE role = 'ADMIN' AND active = TRUE ORDER BY id FOR UPDATE
+SELECT id FROM users WHERE company_id = ? AND role = 'ADMIN' AND active = TRUE ORDER BY id FOR UPDATE
 `
 
-func (q *Queries) LockActiveAdmins(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, lockActiveAdmins)
+func (q *Queries) LockActiveAdmins(ctx context.Context, companyID sql.NullString) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, lockActiveAdmins, companyID)
 	if err != nil {
 		return nil, err
 	}

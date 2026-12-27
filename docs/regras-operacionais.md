@@ -23,8 +23,10 @@ O que vale na operação e não está no `AGENTS.md` (regras), no `docs/runbook.
 - `AUTO_MIGRATE=false` existe para operar migrations por fora; hoje nenhum ambiente o usa.
 - Toda transação da API roda em READ COMMITTED (`platform/db.Manager.WithinTx`, decisão prova-v2-encadeada). Num MySQL/MariaDB próprio, o binlog não pode estar em `STATEMENT` (escrever em READ COMMITTED dá erro 1665); `ROW` (padrão do MySQL 8.x) ou `MIXED` (padrão da MariaDB) funcionam. Origem: revisão de arquitetura da prova v2, 2026-12-20.
 
+- **Empresas e itens numerados (0007 a 0009, decisões empresas-isoladas e itens-numerados):** faça backup manual antes. A 0007 leva o que existe para a empresa inicial, e a 0009 troca a unicidade global do SKU pela unicidade por empresa. Rollback só do código continua funcionando enquanto existir só a empresa inicial: o código anterior grava nela, mas não separa empresas. **Com uma segunda empresa, não volte o código para antes da 0007:** ele mostraria os dados de todas para todas.
+
 ## 3. Blockchain e contrato
 
 - Um contrato novo é um deploy novo, em outro endereço: provas antigas continuam no contrato antigo, que passa para `ETH_LEGACY_CONTRACTS` (só leitura, mesma rede). Não há re-registro automático.
 - O contrato com registro encadeado (`registerLinked`/`successorOf`, decisão sucessora-no-proofregistry) ainda precisa ser publicado em cada rede pelo responsável (`docs/runbook.md`, seção 4). A API detecta pelo bytecode qual contrato está configurado e funciona com os dois; com o antigo, apagar o último evento de um produto não é detectado.
-- A carteira que envia provas **é** o `owner`; cada ambiente tem carteira dedicada, só com saldo de gas (decisão redes-ethereum-por-ambiente: Sepolia em hml, mainnet em prod). Chave privada, RPC e endereço do contrato vêm de variáveis do Coolify, nunca do repositório. A decisão redes-ethereum-por-ambiente ainda está **proposto**, aguardando o responsável confirmar carteiras e o saldo mínimo de gás.
+- A carteira que envia provas **é** o `owner`; cada ambiente tem carteira dedicada, só com saldo de gas (decisão redes-ethereum-por-ambiente: Sepolia em hml, mainnet em prod). Chave privada, RPC e endereço do contrato vêm de variáveis do Coolify, nunca do repositório. Falta definir o saldo mínimo de gas que dispara alerta em prod.

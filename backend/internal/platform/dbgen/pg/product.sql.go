@@ -11,10 +11,44 @@ import (
 	"time"
 )
 
-const getProduct = `-- name: GetProduct :one
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products WHERE id = $1
+const getCompanyProduct = `-- name: GetCompanyProduct :one
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE company_id = $1 AND id = $2
 `
 
+type GetCompanyProductParams struct {
+	CompanyID string
+	ID        string
+}
+
+func (q *Queries) GetCompanyProduct(ctx context.Context, arg GetCompanyProductParams) (Product, error) {
+	row := q.db.QueryRowContext(ctx, getCompanyProduct, arg.CompanyID, arg.ID)
+	var i Product
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Sku,
+		&i.Origin,
+		&i.LotCode,
+		&i.Description,
+		&i.CurrentStatus,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompanyID,
+		&i.ModelID,
+		&i.CollectionName,
+		&i.ModelCode,
+		&i.SerialNumber,
+		&i.EditionSize,
+		&i.Attributes,
+	)
+	return i, err
+}
+
+const getProduct = `-- name: GetProduct :one
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE id = $1
+`
+
+// Sem filtro de empresa: só a verificação pública e o cadastro lido na transação do evento usam.
 func (q *Queries) GetProduct(ctx context.Context, id string) (Product, error) {
 	row := q.db.QueryRowContext(ctx, getProduct, id)
 	var i Product
@@ -28,16 +62,28 @@ func (q *Queries) GetProduct(ctx context.Context, id string) (Product, error) {
 		&i.CurrentStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompanyID,
+		&i.ModelID,
+		&i.CollectionName,
+		&i.ModelCode,
+		&i.SerialNumber,
+		&i.EditionSize,
+		&i.Attributes,
 	)
 	return i, err
 }
 
 const getProductBySKU = `-- name: GetProductBySKU :one
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products WHERE sku = $1
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE company_id = $1 AND sku = $2
 `
 
-func (q *Queries) GetProductBySKU(ctx context.Context, sku string) (Product, error) {
-	row := q.db.QueryRowContext(ctx, getProductBySKU, sku)
+type GetProductBySKUParams struct {
+	CompanyID string
+	Sku       string
+}
+
+func (q *Queries) GetProductBySKU(ctx context.Context, arg GetProductBySKUParams) (Product, error) {
+	row := q.db.QueryRowContext(ctx, getProductBySKU, arg.CompanyID, arg.Sku)
 	var i Product
 	err := row.Scan(
 		&i.ID,
@@ -49,29 +95,44 @@ func (q *Queries) GetProductBySKU(ctx context.Context, sku string) (Product, err
 		&i.CurrentStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompanyID,
+		&i.ModelID,
+		&i.CollectionName,
+		&i.ModelCode,
+		&i.SerialNumber,
+		&i.EditionSize,
+		&i.Attributes,
 	)
 	return i, err
 }
 
 const insertProduct = `-- name: InsertProduct :exec
-INSERT INTO products (id, name, sku, origin, lot_code, description, current_status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO products (id, company_id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, model_id, collection_name, model_code, serial_number, edition_size, attributes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertProductParams struct {
-	ID            string
-	Name          string
-	Sku           string
-	Origin        sql.NullString
-	LotCode       sql.NullString
-	Description   sql.NullString
-	CurrentStatus string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID             string
+	CompanyID      string
+	Name           string
+	Sku            string
+	Origin         sql.NullString
+	LotCode        sql.NullString
+	Description    sql.NullString
+	CurrentStatus  string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ModelID        sql.NullString
+	CollectionName sql.NullString
+	ModelCode      sql.NullString
+	SerialNumber   int32
+	EditionSize    int32
+	Attributes     sql.NullString
 }
 
 func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) error {
 	_, err := q.db.ExecContext(ctx, insertProduct,
 		arg.ID,
+		arg.CompanyID,
 		arg.Name,
 		arg.Sku,
 		arg.Origin,
@@ -80,17 +141,28 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) er
 		arg.CurrentStatus,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.ModelID,
+		arg.CollectionName,
+		arg.ModelCode,
+		arg.SerialNumber,
+		arg.EditionSize,
+		arg.Attributes,
 	)
 	return err
 }
 
 const listProducts = `-- name: ListProducts :many
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products ORDER BY created_at DESC, id DESC LIMIT $1
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE company_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2
 `
 
-// Paginação por cursor (created_at, id), mais recentes primeiro.
-func (q *Queries) ListProducts(ctx context.Context, limit int32) ([]Product, error) {
-	rows, err := q.db.QueryContext(ctx, listProducts, limit)
+type ListProductsParams struct {
+	CompanyID string
+	Limit     int32
+}
+
+// Paginação por cursor (created_at, id), mais recentes primeiro. Toda lista é de uma empresa.
+func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, listProducts, arg.CompanyID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +180,13 @@ func (q *Queries) ListProducts(ctx context.Context, limit int32) ([]Product, err
 			&i.CurrentStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
 		); err != nil {
 			return nil, err
 		}
@@ -123,19 +202,25 @@ func (q *Queries) ListProducts(ctx context.Context, limit int32) ([]Product, err
 }
 
 const listProductsAfter = `-- name: ListProductsAfter :many
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products
-WHERE created_at < $1 OR (created_at = $1 AND id < $2)
-ORDER BY created_at DESC, id DESC LIMIT $3
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products
+WHERE company_id = $1 AND (created_at < $2 OR (created_at = $2 AND id < $3))
+ORDER BY created_at DESC, id DESC LIMIT $4
 `
 
 type ListProductsAfterParams struct {
-	AfterAt time.Time
-	AfterID string
-	Limit   int32
+	CompanyID string
+	AfterAt   time.Time
+	AfterID   string
+	Limit     int32
 }
 
 func (q *Queries) ListProductsAfter(ctx context.Context, arg ListProductsAfterParams) ([]Product, error) {
-	rows, err := q.db.QueryContext(ctx, listProductsAfter, arg.AfterAt, arg.AfterID, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, listProductsAfter,
+		arg.CompanyID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +238,13 @@ func (q *Queries) ListProductsAfter(ctx context.Context, arg ListProductsAfterPa
 			&i.CurrentStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
 		); err != nil {
 			return nil, err
 		}
@@ -168,16 +260,17 @@ func (q *Queries) ListProductsAfter(ctx context.Context, arg ListProductsAfterPa
 }
 
 const listProductsByLot = `-- name: ListProductsByLot :many
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products WHERE lot_code = $1 ORDER BY created_at DESC, id DESC LIMIT $2
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE company_id = $1 AND lot_code = $2 ORDER BY created_at DESC, id DESC LIMIT $3
 `
 
 type ListProductsByLotParams struct {
-	Lot   sql.NullString
-	Limit int32
+	CompanyID string
+	Lot       sql.NullString
+	Limit     int32
 }
 
 func (q *Queries) ListProductsByLot(ctx context.Context, arg ListProductsByLotParams) ([]Product, error) {
-	rows, err := q.db.QueryContext(ctx, listProductsByLot, arg.Lot, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, listProductsByLot, arg.CompanyID, arg.Lot, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -195,6 +288,13 @@ func (q *Queries) ListProductsByLot(ctx context.Context, arg ListProductsByLotPa
 			&i.CurrentStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
 		); err != nil {
 			return nil, err
 		}
@@ -210,20 +310,22 @@ func (q *Queries) ListProductsByLot(ctx context.Context, arg ListProductsByLotPa
 }
 
 const listProductsByLotAfter = `-- name: ListProductsByLotAfter :many
-SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at FROM products
-WHERE lot_code = $1 AND (created_at < $2 OR (created_at = $2 AND id < $3))
-ORDER BY created_at DESC, id DESC LIMIT $4
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products
+WHERE company_id = $1 AND lot_code = $2 AND (created_at < $3 OR (created_at = $3 AND id < $4))
+ORDER BY created_at DESC, id DESC LIMIT $5
 `
 
 type ListProductsByLotAfterParams struct {
-	Lot     sql.NullString
-	AfterAt time.Time
-	AfterID string
-	Limit   int32
+	CompanyID string
+	Lot       sql.NullString
+	AfterAt   time.Time
+	AfterID   string
+	Limit     int32
 }
 
 func (q *Queries) ListProductsByLotAfter(ctx context.Context, arg ListProductsByLotAfterParams) ([]Product, error) {
 	rows, err := q.db.QueryContext(ctx, listProductsByLotAfter,
+		arg.CompanyID,
 		arg.Lot,
 		arg.AfterAt,
 		arg.AfterID,
@@ -246,6 +348,182 @@ func (q *Queries) ListProductsByLotAfter(ctx context.Context, arg ListProductsBy
 			&i.CurrentStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProductsByModel = `-- name: ListProductsByModel :many
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE company_id = $1 AND model_id = $2 ORDER BY created_at DESC, id DESC LIMIT $3
+`
+
+type ListProductsByModelParams struct {
+	CompanyID string
+	ModelID   sql.NullString
+	Limit     int32
+}
+
+func (q *Queries) ListProductsByModel(ctx context.Context, arg ListProductsByModelParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, listProductsByModel, arg.CompanyID, arg.ModelID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Sku,
+			&i.Origin,
+			&i.LotCode,
+			&i.Description,
+			&i.CurrentStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProductsByModelAfter = `-- name: ListProductsByModelAfter :many
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products
+WHERE company_id = $1 AND model_id = $2 AND (created_at < $3 OR (created_at = $3 AND id < $4))
+ORDER BY created_at DESC, id DESC LIMIT $5
+`
+
+type ListProductsByModelAfterParams struct {
+	CompanyID string
+	ModelID   sql.NullString
+	AfterAt   time.Time
+	AfterID   string
+	Limit     int32
+}
+
+func (q *Queries) ListProductsByModelAfter(ctx context.Context, arg ListProductsByModelAfterParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, listProductsByModelAfter,
+		arg.CompanyID,
+		arg.ModelID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Sku,
+			&i.Origin,
+			&i.LotCode,
+			&i.Description,
+			&i.CurrentStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProductsBySerial = `-- name: ListProductsBySerial :many
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products
+WHERE company_id = $1 AND model_id = $2 AND serial_number >= $3 AND serial_number <= $4
+ORDER BY serial_number
+`
+
+type ListProductsBySerialParams struct {
+	CompanyID   string
+	ModelID     sql.NullString
+	FirstSerial int32
+	LastSerial  int32
+}
+
+// Itens de um lote de geração, na ordem dos números.
+func (q *Queries) ListProductsBySerial(ctx context.Context, arg ListProductsBySerialParams) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, listProductsBySerial,
+		arg.CompanyID,
+		arg.ModelID,
+		arg.FirstSerial,
+		arg.LastSerial,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Sku,
+			&i.Origin,
+			&i.LotCode,
+			&i.Description,
+			&i.CurrentStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.ModelID,
+			&i.CollectionName,
+			&i.ModelCode,
+			&i.SerialNumber,
+			&i.EditionSize,
+			&i.Attributes,
 		); err != nil {
 			return nil, err
 		}
@@ -261,17 +539,23 @@ func (q *Queries) ListProductsByLotAfter(ctx context.Context, arg ListProductsBy
 }
 
 const updateProductStatus = `-- name: UpdateProductStatus :execrows
-UPDATE products SET current_status = $1, updated_at = $2 WHERE id = $3
+UPDATE products SET current_status = $1, updated_at = $2 WHERE company_id = $3 AND id = $4
 `
 
 type UpdateProductStatusParams struct {
 	CurrentStatus string
 	UpdatedAt     time.Time
+	CompanyID     string
 	ID            string
 }
 
 func (q *Queries) UpdateProductStatus(ctx context.Context, arg UpdateProductStatusParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateProductStatus, arg.CurrentStatus, arg.UpdatedAt, arg.ID)
+	result, err := q.db.ExecContext(ctx, updateProductStatus,
+		arg.CurrentStatus,
+		arg.UpdatedAt,
+		arg.CompanyID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

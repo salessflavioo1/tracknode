@@ -22,8 +22,12 @@ const (
 	RoleAdmin    Role = "ADMIN"
 	RoleOperator Role = "OPERATOR"
 	RoleAuditor  Role = "AUDITOR"
+	// RolePlatform cria e desativa empresas. Não pertence a nenhuma e não vê os dados delas (decisão empresas-isoladas).
+	RolePlatform Role = "PLATFORM"
 )
 
+// Valid diz se é um perfil de equipe, o único tipo que a API deixa atribuir. RolePlatform fica de fora de propósito:
+// senão o administrador de uma empresa promoveria alguém a dono da plataforma.
 func (r Role) Valid() bool { return r == RoleAdmin || r == RoleOperator || r == RoleAuditor }
 
 // CanWrite: o auditor só lê (cadastra produto e registra evento são ações de ADMIN e OPERATOR).
@@ -37,6 +41,7 @@ const (
 
 type User struct {
 	ID           string
+	CompanyID    string // nunca muda; vazio só na conta da plataforma
 	Email        string
 	PasswordHash string
 	Role         Role
@@ -47,8 +52,18 @@ type User struct {
 
 // Claims é o que o access token carrega.
 type Claims struct {
-	UserID string
-	Role   Role
+	UserID    string
+	CompanyID string
+	Role      Role
+}
+
+// consistent: equipe sempre tem empresa, e a plataforma nunca. Um token emitido antes de haver empresas não passa, e
+// o cliente renova a sessão.
+func (c Claims) consistent() bool {
+	if c.Role == RolePlatform {
+		return c.CompanyID == ""
+	}
+	return c.Role.Valid() && c.CompanyID != ""
 }
 
 // RefreshToken é o registro do refresh token. O valor em si nunca é gravado, só o SHA-256 dele.

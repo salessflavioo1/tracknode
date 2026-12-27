@@ -17,13 +17,16 @@ func newSQLRepo(e dbtest.Env) Repository {
 	return NewMySQLRepository(e.M)
 }
 
+// empInicial é a empresa criada pela migration 0007.
+const empInicial = "00000000-0000-4000-8000-000000000001"
+
 func TestRepositoryContrato(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
 		repo := newSQLRepo(e)
 		t0 := time.Date(2026, 12, 5, 14, 32, 10, 123456000, time.UTC)
 		mk := func(id, email string, role Role) User {
-			return User{ID: id, Email: email, PasswordHash: "$2a$12$hash", Role: role, Active: true, CreatedAt: t0, UpdatedAt: t0}
+			return User{ID: id, CompanyID: empInicial, Email: email, PasswordHash: "$2a$12$hash", Role: role, Active: true, CreatedAt: t0, UpdatedAt: t0}
 		}
 		admin := mk("11111111-1111-4111-a111-111111111111", "admin@tracknode.example", RoleAdmin)
 		op := mk("22222222-2222-4222-a222-222222222222", "operador@tracknode.example", RoleOperator)
@@ -46,7 +49,7 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 		})
 		t.Run("lista ordenada por e-mail", func(t *testing.T) {
-			us, err := repo.List(ctx)
+			us, err := repo.List(ctx, empInicial)
 			if err != nil || len(us) != 2 || us[0].Email != admin.Email || us[1].Email != op.Email {
 				t.Fatalf("us=%v err=%v", us, err)
 			}

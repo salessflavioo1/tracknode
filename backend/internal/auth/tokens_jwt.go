@@ -28,7 +28,8 @@ func NewJWTAccessTokens(secret []byte) (*JWTAccessTokens, error) {
 }
 
 type accessClaims struct {
-	Role string `json:"role"`
+	Role    string `json:"role"`
+	Company string `json:"company,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -36,7 +37,7 @@ func (j *JWTAccessTokens) Issue(c Claims, ttl time.Duration) (string, time.Time,
 	now := j.now()
 	exp := now.Add(ttl)
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims{
-		Role: string(c.Role),
+		Role: string(c.Role), Company: c.CompanyID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer: jwtIssuer, Subject: c.UserID, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(exp),
 		},
@@ -55,5 +56,5 @@ func (j *JWTAccessTokens) Parse(token string) (Claims, error) {
 	if err != nil {
 		return Claims{}, errors.Join(ErrInvalidToken, err)
 	}
-	return Claims{UserID: ac.Subject, Role: Role(ac.Role)}, nil
+	return Claims{UserID: ac.Subject, CompanyID: ac.Company, Role: Role(ac.Role)}, nil
 }

@@ -18,6 +18,7 @@ val EVENT_STATUS_LABEL: Map<String, String> = mapOf(
     "STORED" to "Armazenado",
     "OUT_FOR_DELIVERY" to "Saiu para entrega",
     "DELIVERED" to "Entregue",
+    "SOLD" to "Vendido",
     "RETURNED" to "Devolvido",
     "CANCELLED" to "Cancelado",
 )
@@ -28,6 +29,7 @@ val PRODUCT_STATUS_LABEL: Map<String, String> = mapOf(
     "IN_TRANSIT" to "Em trânsito",
     "IN_WAREHOUSE" to "Em armazém",
     "DELIVERED" to "Entregue",
+    "SOLD" to "Vendido",
     "RETURNED" to "Devolvido",
     "CANCELLED" to "Cancelado",
 )

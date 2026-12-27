@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/salessflavioo1/tracknode/backend/internal/auth"
+	"github.com/salessflavioo1/tracknode/backend/internal/company"
 	"github.com/salessflavioo1/tracknode/backend/internal/event"
-	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/dbtest"
 	"github.com/salessflavioo1/tracknode/backend/internal/product"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
@@ -90,7 +90,7 @@ func newTestApp(t *testing.T, e dbtest.Env, chain proof.ChainRegistry) *app {
 
 func newEventInput(productID, clientID string, status event.Status) event.CreateInput {
 	lat, lon := int64(-253070), int64(-4430680)
-	return event.CreateInput{ProductID: productID, Status: status, Location: "CD São Luís", Description: "Conferido <ok> & liberado",
+	return event.CreateInput{CompanyID: company.InitialID, ProductID: productID, Status: status, Location: "CD São Luís", Description: "Conferido <ok> & liberado",
 		LatitudeE5: &lat, LongitudeE5: &lon, ClientEventID: clientID, RecordedAt: time.Now().UTC()}
 }
 
@@ -105,7 +105,7 @@ func TestFluxoCriarVerificarAdulterar(t *testing.T) {
 		chain := &memChain{set: map[proof.Hash]bool{}}
 		a := newTestApp(t, e, chain)
 
-		p, err := a.products.Create(ctx, product.CreateInput{Name: "Café 250 g", SKU: "789", LotCode: "L1"})
+		p, err := a.products.Create(ctx, product.CreateInput{CompanyID: company.InitialID, Name: "Café 250 g", SKU: "789", LotCode: "L1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +115,7 @@ func TestFluxoCriarVerificarAdulterar(t *testing.T) {
 		}
 
 		t.Run("o evento move o produto e grava a prova pendente", func(t *testing.T) {
-			got, _ := a.products.Get(ctx, p.ID)
+			got, _ := a.products.Get(ctx, company.InitialID, p.ID)
 			if got.CurrentStatus != product.StatusInTransit {
 				t.Fatalf("status do produto = %s", got.CurrentStatus)
 			}
@@ -187,7 +187,7 @@ func TestFluxoProvaCobreProdutoEDetectaEventoApagado(t *testing.T) {
 		a := newTestApp(t, e, chain)
 		a.verify.WithCacheTTL(0)
 
-		p, err := a.products.Create(ctx, product.CreateInput{Name: "Café 250 g", SKU: "789", Origin: "Cerrado Mineiro", LotCode: "L1"})
+		p, err := a.products.Create(ctx, product.CreateInput{CompanyID: company.InitialID, Name: "Café 250 g", SKU: "789", Origin: "Cerrado Mineiro", LotCode: "L1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +255,7 @@ func TestFluxoUltimoEventoApagadoViraAdulterado(t *testing.T) {
 				ctx := context.Background()
 				a := newTestApp(t, e, &memChain{set: map[proof.Hash]bool{}, noLinks: tc.noLinks})
 				a.verify.WithCacheTTL(0)
-				p, err := a.products.Create(ctx, product.CreateInput{Name: "Café 250 g", SKU: "791", LotCode: "L3"})
+				p, err := a.products.Create(ctx, product.CreateInput{CompanyID: company.InitialID, Name: "Café 250 g", SKU: "791", LotCode: "L3"})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -310,7 +310,7 @@ func TestFluxoEventosSimultaneosFormamCorrenteValida(t *testing.T) {
 		ctx := context.Background()
 		a := newTestApp(t, e, &memChain{set: map[proof.Hash]bool{}})
 		a.verify.WithCacheTTL(0)
-		p, err := a.products.Create(ctx, product.CreateInput{Name: "Café 250 g", SKU: "790", Origin: "Sul de Minas", LotCode: "L2"})
+		p, err := a.products.Create(ctx, product.CreateInput{CompanyID: company.InitialID, Name: "Café 250 g", SKU: "790", Origin: "Sul de Minas", LotCode: "L2"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -358,11 +358,11 @@ func TestFluxoRebaixamentosSimultaneosNuncaDeixamSemAdmin(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
 		a := newTestApp(t, e, &memChain{set: map[proof.Hash]bool{}})
-		x, err := a.users.CreateUser(ctx, "x@tracknode.example", "senha-bem-longa-x1", auth.RoleAdmin)
+		x, err := a.users.CreateUser(ctx, company.InitialID, "x@tracknode.example", "senha-bem-longa-x1", auth.RoleAdmin)
 		if err != nil {
 			t.Fatal(err)
 		}
-		y, err := a.users.CreateUser(ctx, "y@tracknode.example", "senha-bem-longa-y1", auth.RoleAdmin)
+		y, err := a.users.CreateUser(ctx, company.InitialID, "y@tracknode.example", "senha-bem-longa-y1", auth.RoleAdmin)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -391,7 +391,7 @@ func TestFluxoRebaixamentosSimultaneosNuncaDeixamSemAdmin(t *testing.T) {
 		if ok != 1 {
 			t.Fatalf("passaram %d rebaixamentos, quero exatamente 1: %v", ok, errs)
 		}
-		us, err := a.users.List(ctx)
+		us, err := a.users.List(ctx, company.InitialID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -415,25 +415,16 @@ func (failingProofRepo) Save(context.Context, proof.Proof) error { return errors
 func TestCriarEventoEhAtomico(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
-		var users auth.Repository
-		var sessions auth.SessionRepository
-		var products product.Repository
-		var events event.Repository
-		var proofs proof.Repository
-		if e.Dialect == db.Postgres {
-			ar := auth.NewPGRepository(e.M)
-			users, sessions = ar, ar
-			products, events, proofs = product.NewPGRepository(e.M), event.NewPGRepository(e.M), proof.NewPGRepository(e.M)
-		} else {
-			ar := auth.NewMySQLRepository(e.M)
-			users, sessions = ar, ar
-			products, events, proofs = product.NewMySQLRepository(e.M), event.NewMySQLRepository(e.M), proof.NewMySQLRepository(e.M)
-		}
-		a, err := compose(e.M, users, sessions, products, events, failingProofRepo{proofs}, nil, testAuthOpts(t))
+		r, err := newRepos(e.Dialect, e.M)
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := a.products.Create(ctx, product.CreateInput{Name: "Mel", SKU: "M1"})
+		r.proofs = failingProofRepo{r.proofs}
+		a, err := compose(e.M, r, nil, testAuthOpts(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := a.products.Create(ctx, product.CreateInput{CompanyID: company.InitialID, Name: "Mel", SKU: "M1"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -442,7 +433,7 @@ func TestCriarEventoEhAtomico(t *testing.T) {
 			t.Fatal("a falha ao gravar a prova deveria falhar o Create")
 		}
 
-		got, _ := a.products.Get(ctx, p.ID)
+		got, _ := a.products.Get(ctx, company.InitialID, p.ID)
 		if got.CurrentStatus != product.StatusCreated {
 			t.Fatalf("o status do produto não foi desfeito: %s", got.CurrentStatus)
 		}
@@ -472,8 +463,8 @@ func TestTodosOsStatusDeEventoSaoAceitosPeloProduto(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
 		a := newTestApp(t, e, nil)
-		p, _ := a.products.Create(ctx, product.CreateInput{Name: "Queijo", SKU: "Q1"})
-		for i, s := range []event.Status{"CREATED", "MANUFACTURED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_HUB", "STORED", "DELIVERED", "RETURNED", "CANCELLED"} {
+		p, _ := a.products.Create(ctx, product.CreateInput{CompanyID: company.InitialID, Name: "Queijo", SKU: "Q1"})
+		for i, s := range []event.Status{"CREATED", "MANUFACTURED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_HUB", "STORED", "DELIVERED", "RETURNED", "SOLD", "CANCELLED"} {
 			cid := "c9000000-0000-4000-a000-0000000000" + string(rune('0'+i/10)) + string(rune('0'+i%10))
 			if _, err := a.events.Create(ctx, newEventInput(p.ID, cid, s)); err != nil {
 				t.Fatalf("status %s: %v", s, err)

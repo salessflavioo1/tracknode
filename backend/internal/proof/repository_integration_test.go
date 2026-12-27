@@ -116,14 +116,14 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 		})
 		t.Run("contagem de provas e de recibos on-chain", func(t *testing.T) {
-			total, onChain, err := repo.Count(ctx)
+			total, onChain, err := repo.Count(ctx, "00000000-0000-4000-8000-000000000001")
 			if err != nil || total != 3 || onChain != 1 { // só a ids[0] foi marcada acima
 				t.Fatalf("total=%d onChain=%d err=%v, quero 3 e 1", total, onChain, err)
 			}
 			if err := repo.MarkOnChain(ctx, ids[1], "0xfeed", "0xc0ffee", t0); err != nil {
 				t.Fatal(err)
 			}
-			if _, onChain, _ := repo.Count(ctx); onChain != 2 {
+			if _, onChain, _ := repo.Count(ctx, "00000000-0000-4000-8000-000000000001"); onChain != 2 {
 				t.Fatalf("depois de marcar mais uma: %d", onChain)
 			}
 		})

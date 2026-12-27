@@ -35,7 +35,9 @@ type TxRunner interface {
 // quando o produto não existe e deve rodar na transação do ctx. ApplyStatus trava a linha do produto até o fim
 // da transação (UPDATE), o que põe em fila as criações de evento do mesmo produto, e devolve o cadastro.
 type Products interface {
-	ApplyStatus(ctx context.Context, productID, productStatus string) (ProductSnapshot, error)
+	// CheckOwned devolve ErrProductNotFound se o produto não existe ou é de outra empresa.
+	CheckOwned(ctx context.Context, companyID, productID string) error
+	ApplyStatus(ctx context.Context, companyID, productID, productStatus string) (ProductSnapshot, error)
 }
 
 // Proofs é a porta para o módulo de prova. Record grava a prova local na transação do ctx
@@ -62,11 +64,16 @@ func NewService(repo Repository, tx TxRunner, products Products, proofs Proofs) 
 
 // Create registra o evento, move o produto de status e grava a prova local, tudo na mesma
 // transação. É idempotente por ClientEventID: repetir no mesmo produto devolve o evento já criado;
-// a mesma chave em outro produto devolve ErrClientEventConflict e não grava nada.
+// a mesma chave em outro produto devolve ErrClientEventConflict e não grava nada. Produto de outra empresa é
+// ErrProductNotFound antes de qualquer outra conferência, para a resposta não revelar que ele existe.
 func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 	tr, err := validate(&in)
 	if err != nil {
 		return Event{}, err
+	}
+
+	if err := s.products.CheckOwned(ctx, in.CompanyID, in.ProductID); err != nil {
+		return Event{}, fmt.Errorf("conferir produto: %w", err)
 	}
 
 	var created Event
@@ -83,7 +90,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 			return fmt.Errorf("conferir clientEventId: %w", err)
 		}
 
-		snap, err := s.products.ApplyStatus(ctx, in.ProductID, tr.ProductStatus)
+		snap, err := s.products.ApplyStatus(ctx, in.CompanyID, in.ProductID, tr.ProductStatus)
 		if err != nil {
 			return fmt.Errorf("atualizar produto: %w", err)
 		}
@@ -93,6 +100,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 		prev, err := s.repo.LatestByProductForUpdate(ctx, in.ProductID)
 		switch {
 		case err == nil:
+			if !allowedAfter(prev.Status, in.Status) {
+				return fmt.Errorf("%w: %s não pode vir depois de %s", ErrOutOfOrder, in.Status, prev.Status)
+			}
 			found, err := s.proofs.Lookup(ctx, []string{prev.ID})
 			if err != nil {
 				return fmt.Errorf("buscar prova do evento anterior: %w", err)
@@ -210,8 +220,11 @@ const (
 )
 
 // ListByProductPage devolve uma página da linha do tempo (mais recente primeiro) com a prova de cada evento, e o
-// cursor da próxima página (nil se esta foi a última).
-func (s *Service) ListByProductPage(ctx context.Context, productID string, p Page) ([]Event, *Cursor, error) {
+// cursor da próxima página (nil se esta foi a última). Produto inexistente ou de outra empresa: ErrProductNotFound.
+func (s *Service) ListByProductPage(ctx context.Context, companyID, productID string, p Page) ([]Event, *Cursor, error) {
+	if err := s.products.CheckOwned(ctx, companyID, productID); err != nil {
+		return nil, nil, fmt.Errorf("conferir produto: %w", err)
+	}
 	if p.Limit <= 0 {
 		p.Limit = DefaultPageLimit
 	}

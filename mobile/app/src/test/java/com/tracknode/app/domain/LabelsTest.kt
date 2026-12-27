@@ -17,9 +17,9 @@ class LabelsTest {
     }
 
     // Espelho de event.transitions e product.Status no back-end (docs/api.md).
-    private val backendEventStatus = listOf("CREATED", "MANUFACTURED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_HUB", "STORED", "DELIVERED", "RETURNED", "CANCELLED")
+    private val backendEventStatus = listOf("CREATED", "MANUFACTURED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_HUB", "STORED", "DELIVERED", "SOLD", "RETURNED", "CANCELLED")
     private val backendStages = listOf("ORIGIN", "TRANSPORT", "RECEIPT", "DELIVERY", "EXCEPTION")
-    private val backendProductStatus = listOf("CREATED", "IN_PRODUCTION", "IN_TRANSIT", "IN_WAREHOUSE", "DELIVERED", "RETURNED", "CANCELLED")
+    private val backendProductStatus = listOf("CREATED", "IN_PRODUCTION", "IN_TRANSIT", "IN_WAREHOUSE", "DELIVERED", "SOLD", "RETURNED", "CANCELLED")
 
     @Test
     fun `rotulos cobrem tudo o que o back-end emite`() {
@@ -30,7 +30,8 @@ class LabelsTest {
 
     @Test
     fun `opcoes de status seguem a cadeia e a etapa do back-end`() {
-        assertEquals(backendEventStatus, EVENT_STATUS_OPTIONS.map { it.status })
+        // "SOLD" já é exibido, mas só entra nas opções de registro com o desenho aprovado da fase 2 (docs/proposta-itens-e-posse.md).
+        assertEquals(backendEventStatus - "SOLD", EVENT_STATUS_OPTIONS.map { it.status })
         val stageOf = mapOf(
             "CREATED" to "ORIGIN", "MANUFACTURED" to "ORIGIN", "PICKED_UP" to "TRANSPORT", "IN_TRANSIT" to "TRANSPORT",
             "OUT_FOR_DELIVERY" to "TRANSPORT", "ARRIVED_AT_HUB" to "RECEIPT", "STORED" to "RECEIPT",

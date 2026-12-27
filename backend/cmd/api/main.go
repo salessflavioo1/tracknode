@@ -75,6 +75,15 @@ func run(log *slog.Logger) error {
 		log.Info("administrador inicial criado", "email", cfg.AdminEmail)
 	}
 
+	if created, err := a.bootstrapPlatform(ctx, cfg.PlatformEmail, cfg.PlatformPassword); errors.Is(err, auth.ErrEmailConflict) {
+		// Erro de configuração que não pode derrubar a página pública nem a operação das empresas.
+		log.Error("conta da plataforma não criada: PLATFORM_EMAIL já é de uma conta de empresa; use outro e-mail")
+	} else if err != nil {
+		return err
+	} else if created {
+		log.Info("conta da plataforma criada")
+	}
+
 	go a.retryProofs(ctx, log, cfg.RetryInterval)
 
 	var chainID int64 // a página pública leva ao explorador da rede das provas

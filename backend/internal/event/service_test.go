@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// emp é a empresa dos produtos destes testes.
+const emp = "emp-1"
+
 type fakeRepo struct {
 	byClient map[string]Event
 	byID     map[string]Event
@@ -95,12 +98,19 @@ type fakeProducts struct {
 
 var snapshot = ProductSnapshot{Name: "Café Especial", SKU: "CAF-001", Origin: "Cerrado Mineiro", LotCode: "L-2026-12"}
 
-func (p *fakeProducts) ApplyStatus(_ context.Context, id, status string) (ProductSnapshot, error) {
+func (p *fakeProducts) ApplyStatus(_ context.Context, _, id, status string) (ProductSnapshot, error) {
 	p.called = append(p.called, id+"="+status)
 	if p.err != nil {
 		return ProductSnapshot{}, p.err
 	}
 	return snapshot, nil
+}
+
+func (p *fakeProducts) CheckOwned(_ context.Context, companyID, _ string) error {
+	if companyID != emp {
+		return ErrProductNotFound
+	}
+	return nil
 }
 
 type fakeProofs struct {
@@ -142,7 +152,7 @@ const (
 )
 
 func input() CreateInput {
-	return CreateInput{ProductID: pid, Status: "ARRIVED_AT_HUB", Location: "  CD São Luís ", ClientEventID: cid,
+	return CreateInput{CompanyID: emp, ProductID: pid, Status: "ARRIVED_AT_HUB", Location: "  CD São Luís ", ClientEventID: cid,
 		RecordedAt: time.Date(2026, 12, 5, 11, 31, 0, 0, time.FixedZone("BRT", -3*3600))}
 }
 
@@ -151,7 +161,7 @@ func TestStatusDoEventoDefineEtapaEStatusDoProduto(t *testing.T) {
 		"CREATED": {"ORIGIN", "CREATED"}, "MANUFACTURED": {"ORIGIN", "IN_PRODUCTION"},
 		"PICKED_UP": {"TRANSPORT", "IN_TRANSIT"}, "IN_TRANSIT": {"TRANSPORT", "IN_TRANSIT"}, "OUT_FOR_DELIVERY": {"TRANSPORT", "IN_TRANSIT"},
 		"ARRIVED_AT_HUB": {"RECEIPT", "IN_TRANSIT"}, "STORED": {"RECEIPT", "IN_WAREHOUSE"},
-		"DELIVERED": {"DELIVERY", "DELIVERED"}, "RETURNED": {"EXCEPTION", "RETURNED"}, "CANCELLED": {"EXCEPTION", "CANCELLED"},
+		"DELIVERED": {"DELIVERY", "DELIVERED"}, "SOLD": {"DELIVERY", "SOLD"}, "RETURNED": {"EXCEPTION", "RETURNED"}, "CANCELLED": {"EXCEPTION", "CANCELLED"},
 	}
 	if len(transitions) != len(want) {
 		t.Fatalf("tabela tem %d status, esperados %d", len(transitions), len(want))
@@ -389,4 +399,63 @@ func (p proofRecorder) Lookup(_ context.Context, ids []string) (map[string]Proof
 		}
 	}
 	return out, nil
+}
+
+// decisão ordem-das-etapas
+func TestOrdemDasEtapas(t *testing.T) {
+	tests := []struct {
+		prev, next Status
+		ok         bool
+	}{
+		{"CREATED", "STORED", true},
+		{"STORED", "MANUFACTURED", true}, // o percurso real nem sempre é linear
+		{"DELIVERED", "RETURNED", true},
+		{"DELIVERED", "CANCELLED", true},
+		{"DELIVERED", "IN_TRANSIT", false},
+		{"DELIVERED", "DELIVERED", false},
+		{"DELIVERED", "SOLD", true}, // o lojista recebe e depois vende
+		{"SOLD", "RETURNED", true},
+		{"SOLD", "PICKED_UP", true}, // loja virtual: vende e depois envia
+		{"SOLD", "IN_TRANSIT", true},
+		{"SOLD", "ARRIVED_AT_HUB", true},
+		{"SOLD", "OUT_FOR_DELIVERY", true},
+		{"SOLD", "DELIVERED", true},
+		{"SOLD", "SOLD", false},
+		{"SOLD", "MANUFACTURED", false},
+		{"SOLD", "STORED", false},
+		{"RETURNED", "IN_TRANSIT", true},
+		{"RETURNED", "SOLD", true},
+		{"CANCELLED", "RETURNED", false},
+		{"CANCELLED", "CREATED", false},
+	}
+	for _, tc := range tests {
+		t.Run(string(tc.prev)+"→"+string(tc.next), func(t *testing.T) {
+			repo, proofs := newFakeRepo(), &fakeProofs{known: map[string]ProofInfo{"e0": {Hash: strings.Repeat("ab", 32)}}}
+			repo.byID["e0"] = Event{ID: "e0", ProductID: "p1", Status: tc.prev, OccurredAt: time.Now().Add(-time.Hour)}
+			svc := NewService(repo, &fakeTx{}, &fakeProducts{}, proofs)
+			_, err := svc.Create(context.Background(), CreateInput{CompanyID: emp, ProductID: "p1", Status: tc.next,
+				ClientEventID: "c1000000-0000-4000-a000-000000000001", RecordedAt: time.Now()})
+			if tc.ok && err != nil || !tc.ok && !errors.Is(err, ErrOutOfOrder) {
+				t.Fatalf("erro = %v, permitido = %v", err, tc.ok)
+			}
+			if !tc.ok && (repo.inserts != 0 || len(proofs.recorded) != 0) {
+				t.Fatal("etapa recusada não pode gravar nada")
+			}
+		})
+	}
+}
+
+func TestProdutoDeOutraEmpresaNaoExiste(t *testing.T) {
+	repo := newFakeRepo()
+	const cid = "c1000000-0000-4000-a000-000000000001"
+	repo.byClient[cid] = Event{ID: "e0", ProductID: "p1", ClientEventID: cid}
+	svc := NewService(repo, &fakeTx{}, &fakeProducts{}, &fakeProofs{})
+	// Nem repetindo o clientEventId certo a outra empresa recebe o evento.
+	_, err := svc.Create(context.Background(), CreateInput{CompanyID: "emp-2", ProductID: "p1", Status: "STORED", ClientEventID: cid, RecordedAt: time.Now()})
+	if !errors.Is(err, ErrProductNotFound) {
+		t.Fatalf("Create = %v", err)
+	}
+	if _, _, err := svc.ListByProductPage(context.Background(), "emp-2", "p1", Page{}); !errors.Is(err, ErrProductNotFound) {
+		t.Fatalf("lista = %v", err)
+	}
 }

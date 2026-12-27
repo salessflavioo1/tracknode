@@ -24,7 +24,7 @@ func newJWT(t *testing.T, now time.Time) *JWTAccessTokens {
 func TestJWTIdaEVolta(t *testing.T) {
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	j := newJWT(t, now)
-	tok, exp, err := j.Issue(Claims{UserID: "u1", Role: RoleOperator}, 15*time.Minute)
+	tok, exp, err := j.Issue(Claims{UserID: "u1", CompanyID: emp, Role: RoleOperator}, 15*time.Minute)
 	if err != nil || !exp.Equal(now.Add(15*time.Minute)) {
 		t.Fatalf("exp=%v err=%v", exp, err)
 	}

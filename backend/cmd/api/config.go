@@ -20,16 +20,19 @@ type Config struct {
 	AutoMigrate   bool
 	AdminEmail    string // semeia o primeiro ADMIN quando não há usuários
 	AdminPassword string
-	Chain         *ChainConfig // nil = integração com a blockchain desligada
-	RetryInterval time.Duration
-	JWTSecret     []byte
-	AccessTTL     time.Duration
-	RefreshTTL    time.Duration
-	RateLimit     bool
-	TrustedProxy  []netip.Prefix
-	CORSOrigins   []string
-	HSTSMaxAge    time.Duration // 0 = Strict-Transport-Security desligado (dev em HTTP)
-	AndroidLink   *AndroidLink  // nil = /.well-known/assetlinks.json responde 404
+	// conta que cadastra as empresas; opcional, criada na partida se o e-mail ainda não existe
+	PlatformEmail    string
+	PlatformPassword string
+	Chain            *ChainConfig // nil = integração com a blockchain desligada
+	RetryInterval    time.Duration
+	JWTSecret        []byte
+	AccessTTL        time.Duration
+	RefreshTTL       time.Duration
+	RateLimit        bool
+	TrustedProxy     []netip.Prefix
+	CORSOrigins      []string
+	HSTSMaxAge       time.Duration // 0 = Strict-Transport-Security desligado (dev em HTTP)
+	AndroidLink      *AndroidLink  // nil = /.well-known/assetlinks.json responde 404
 }
 
 type ChainConfig struct {
@@ -49,7 +52,8 @@ func loadConfig(getenv func(string) string) (Config, error) {
 		return d
 	}
 	cfg := Config{HTTPAddr: def("HTTP_ADDR", ":8080"), AutoMigrate: def("AUTO_MIGRATE", "true") == "true",
-		AdminEmail: getenv("ADMIN_EMAIL"), AdminPassword: getenv("ADMIN_PASSWORD")}
+		AdminEmail: getenv("ADMIN_EMAIL"), AdminPassword: getenv("ADMIN_PASSWORD"),
+		PlatformEmail: getenv("PLATFORM_EMAIL"), PlatformPassword: getenv("PLATFORM_PASSWORD")}
 
 	d, err := db.ParseDriver(getenv("DB_DRIVER"))
 	if err != nil {
@@ -84,6 +88,9 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	}
 	if cfg.AndroidLink, err = parseAndroidLink(getenv("ANDROID_APP_PACKAGE"), getenv("ANDROID_CERT_SHA256")); err != nil {
 		return Config{}, err
+	}
+	if (cfg.PlatformEmail == "") != (cfg.PlatformPassword == "") {
+		return Config{}, errors.New("PLATFORM_EMAIL e PLATFORM_PASSWORD devem ser definidos juntos")
 	}
 	if (cfg.AdminEmail == "") != (cfg.AdminPassword == "") {
 		return Config{}, errors.New("ADMIN_EMAIL e ADMIN_PASSWORD devem ser definidos juntos")

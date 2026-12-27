@@ -2,6 +2,7 @@ package event
 
 import (
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -17,6 +18,8 @@ var (
 	// ErrBrokenChain: o último evento do produto não tem prova legível (só acontece se alguém mexeu no banco).
 	// Create recusa, em vez de recomeçar a corrente de provas (decisão prova-v2-encadeada). HTTP 409 proof_chain_broken.
 	ErrBrokenChain = errors.New("corrente de provas do produto quebrada")
+	// ErrOutOfOrder: a etapa não pode vir depois da última registrada (decisão ordem-das-etapas).
+	ErrOutOfOrder = errors.New("etapa fora de ordem")
 )
 
 type Status string
@@ -46,8 +49,30 @@ var transitions = map[Status]transition{
 	"ARRIVED_AT_HUB":   {StageReceipt, "IN_TRANSIT"},
 	"STORED":           {StageReceipt, "IN_WAREHOUSE"},
 	"DELIVERED":        {StageDelivery, "DELIVERED"},
+	"SOLD":             {StageDelivery, "SOLD"},
 	"RETURNED":         {StageException, "RETURNED"},
 	"CANCELLED":        {StageException, "CANCELLED"},
+}
+
+// ValidStatus diz se s é um status de evento conhecido.
+func ValidStatus(s string) bool {
+	_, ok := transitions[Status(s)]
+	return ok
+}
+
+// closed são os status depois dos quais só cabem os listados. O que não está aqui é livre, porque o percurso real
+// nem sempre é linear (decisão ordem-das-etapas).
+var closed = map[Status][]Status{
+	"CANCELLED": {},
+	// Entregue a um lojista, que depois vende.
+	"DELIVERED": {"SOLD", "RETURNED", "CANCELLED"},
+	// Vendido pela internet, o item ainda viaja até o cliente.
+	"SOLD": {"PICKED_UP", "IN_TRANSIT", "ARRIVED_AT_HUB", "OUT_FOR_DELIVERY", "DELIVERED", "RETURNED", "CANCELLED"},
+}
+
+func allowedAfter(prev, next Status) bool {
+	only, restricted := closed[prev]
+	return !restricted || slices.Contains(only, next)
 }
 
 // Event usa string vazia para texto ausente e nil para coordenadas ausentes.
@@ -75,6 +100,7 @@ type ProofInfo struct {
 }
 
 type CreateInput struct {
+	CompanyID     string // de quem registra; o produto precisa ser dela
 	ProductID     string
 	Status        Status
 	Location      string
@@ -109,6 +135,13 @@ type ProductSnapshot struct {
 	Origin      string
 	LotCode     string
 	Description string
+	// CompanyID e os campos do item numerado entram na prova v3 (decisão prova-v3-itens). Zero value = produto avulso.
+	CompanyID   string
+	Collection  string
+	ModelCode   string
+	Serial      int
+	EditionSize int
+	Attributes  string
 }
 
 // Page pede uma página da linha do tempo: até Limit eventos, depois do cursor After (nil = do mais recente).

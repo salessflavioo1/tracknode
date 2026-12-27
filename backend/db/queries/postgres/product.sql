@@ -1,28 +1,46 @@
 -- name: InsertProduct :exec
-INSERT INTO products (id, name, sku, origin, lot_code, description, current_status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO products (id, company_id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, model_id, collection_name, model_code, serial_number, edition_size, attributes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16);
 
+-- Sem filtro de empresa: só a verificação pública e o cadastro lido na transação do evento usam.
 -- name: GetProduct :one
 SELECT * FROM products WHERE id = $1;
 
--- name: GetProductBySKU :one
-SELECT * FROM products WHERE sku = $1;
+-- name: GetCompanyProduct :one
+SELECT * FROM products WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
 
--- Paginação por cursor (created_at, id), mais recentes primeiro.
+-- name: GetProductBySKU :one
+SELECT * FROM products WHERE company_id = sqlc.arg(company_id) AND sku = sqlc.arg(sku);
+
+-- Itens de um lote de geração, na ordem dos números.
+-- name: ListProductsBySerial :many
+SELECT * FROM products
+WHERE company_id = sqlc.arg(company_id) AND model_id = sqlc.arg(model_id) AND serial_number >= sqlc.arg(first_serial) AND serial_number <= sqlc.arg(last_serial)
+ORDER BY serial_number;
+
+-- Paginação por cursor (created_at, id), mais recentes primeiro. Toda lista é de uma empresa.
 -- name: ListProducts :many
-SELECT * FROM products ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
+SELECT * FROM products WHERE company_id = sqlc.arg(company_id) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
 
 -- name: ListProductsAfter :many
 SELECT * FROM products
-WHERE created_at < sqlc.arg(after_at) OR (created_at = sqlc.arg(after_at) AND id < sqlc.arg(after_id))
+WHERE company_id = sqlc.arg(company_id) AND (created_at < sqlc.arg(after_at) OR (created_at = sqlc.arg(after_at) AND id < sqlc.arg(after_id)))
 ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
 
 -- name: ListProductsByLot :many
-SELECT * FROM products WHERE lot_code = sqlc.arg(lot) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
+SELECT * FROM products WHERE company_id = sqlc.arg(company_id) AND lot_code = sqlc.arg(lot) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
 
 -- name: ListProductsByLotAfter :many
 SELECT * FROM products
-WHERE lot_code = sqlc.arg(lot) AND (created_at < sqlc.arg(after_at) OR (created_at = sqlc.arg(after_at) AND id < sqlc.arg(after_id)))
+WHERE company_id = sqlc.arg(company_id) AND lot_code = sqlc.arg(lot) AND (created_at < sqlc.arg(after_at) OR (created_at = sqlc.arg(after_at) AND id < sqlc.arg(after_id)))
+ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
+
+-- name: ListProductsByModel :many
+SELECT * FROM products WHERE company_id = sqlc.arg(company_id) AND model_id = sqlc.arg(model_id) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
+
+-- name: ListProductsByModelAfter :many
+SELECT * FROM products
+WHERE company_id = sqlc.arg(company_id) AND model_id = sqlc.arg(model_id) AND (created_at < sqlc.arg(after_at) OR (created_at = sqlc.arg(after_at) AND id < sqlc.arg(after_id)))
 ORDER BY created_at DESC, id DESC LIMIT sqlc.arg('limit');
 
 -- name: UpdateProductStatus :execrows
-UPDATE products SET current_status = $1, updated_at = $2 WHERE id = $3;
+UPDATE products SET current_status = sqlc.arg(current_status), updated_at = sqlc.arg(updated_at) WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);

@@ -9,6 +9,27 @@ import (
 	"time"
 )
 
+type Collection struct {
+	ID          string
+	CompanyID   string
+	Name        string
+	Description sql.NullString
+	Archived    bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type Company struct {
+	ID              string
+	Name            string
+	Active          bool
+	CollectionLabel string
+	ItemLabel       string
+	Steps           string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type Event struct {
 	ID            string
 	ProductID     string
@@ -25,16 +46,48 @@ type Event struct {
 	CreatedAt     time.Time
 }
 
+type ItemBatch struct {
+	ID          string
+	CompanyID   string
+	ModelID     string
+	FirstSerial int32
+	Quantity    int32
+	Attributes  string
+	CreatedAt   time.Time
+}
+
 type Product struct {
-	ID            string
-	Name          string
-	Sku           string
-	Origin        sql.NullString
-	LotCode       sql.NullString
-	Description   sql.NullString
-	CurrentStatus string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID             string
+	Name           string
+	Sku            string
+	Origin         sql.NullString
+	LotCode        sql.NullString
+	Description    sql.NullString
+	CurrentStatus  string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	CompanyID      string
+	ModelID        sql.NullString
+	CollectionName sql.NullString
+	ModelCode      sql.NullString
+	SerialNumber   int32
+	EditionSize    int32
+	Attributes     sql.NullString
+}
+
+type ProductModel struct {
+	ID             string
+	CompanyID      string
+	CollectionID   string
+	Name           string
+	Code           string
+	Origin         sql.NullString
+	Description    sql.NullString
+	EditionSize    int32
+	Attributes     string
+	GeneratedCount int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type Proof struct {
@@ -69,4 +122,5 @@ type User struct {
 	Active       bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	CompanyID    sql.NullString
 }

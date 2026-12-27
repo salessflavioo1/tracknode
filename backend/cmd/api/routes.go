@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/salessflavioo1/tracknode/backend/internal/auth"
+	"github.com/salessflavioo1/tracknode/backend/internal/catalog"
+	"github.com/salessflavioo1/tracknode/backend/internal/company"
 	"github.com/salessflavioo1/tracknode/backend/internal/event"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
 	"github.com/salessflavioo1/tracknode/backend/internal/product"
@@ -32,7 +34,7 @@ const (
 	publicPerIP           = 60 // por minuto
 )
 
-// routes monta o roteador. Leitura exige login; escrita exige ADMIN ou OPERATOR;
+// routes monta o roteador. Leitura exige login na equipe de uma empresa; escrita exige ADMIN ou OPERATOR;
 // só a verificação pública e o login/refresh/logout dispensam token.
 func (a *app) routes(opts routeOpts) http.Handler {
 	mux := http.NewServeMux()
@@ -57,12 +59,14 @@ func (a *app) routes(opts routeOpts) http.Handler {
 	authHandler := auth.NewHandler(a.users, authOpts...)
 	authHandler.Register(mux)
 	guards := authHandler.Guards()
-	read := guards.Authenticated
+	read := guards.Read   // só a equipe, e só os dados da própria empresa (decisão empresas-isoladas)
 	write := guards.Write // perfil conferido no banco a cada gravação (decisão perfil-conferido-no-banco)
 
-	product.NewHandler(a.products).Register(mux, read, write)
-	event.NewHandler(a.events).Register(mux, read, write)
-	proof.NewHandler(a.proofs, opts.ChainID).Register(mux, read)
+	company.NewHandler(a.companies, companyOf).Register(mux, read, guards.Admin, guards.Platform)
+	catalog.NewHandler(a.catalog, companyOf).Register(mux, read, write)
+	product.NewHandler(a.products, companyOf).Register(mux, read, write)
+	event.NewHandler(a.events, companyOf).Register(mux, read, write)
+	proof.NewHandler(a.proofs, opts.ChainID, companyOf).Register(mux, read)
 	verification.NewHandler(a.verify, opts.ChainID).Register(mux, publicGuard)
 
 	// Recuperação de pânico e cabeçalhos de segurança são aplicados por fora, em main.go (httpserver).

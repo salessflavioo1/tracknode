@@ -28,7 +28,8 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 - **Isolamento entre módulos:** um módulo não importa pacote interno de outro. Integração via portas/DTOs do consumidor, ligadas em `cmd/api`, a única raiz de composição.
 - **Multi-SGBD:** driver e dialeto só em `repository` e `db/`; o banco ativo é escolhido na partida, em `cmd/api`. Edite só o `repository_pg.go`: o `_mysql.go` é derivado por `make sqlc` (decisão repositories-mysql-derivados). `platform/` é só infraestrutura técnica, sem regra de negócio.
 - **Serviços externos nunca bloqueiam nem mentem:** toda chamada externa tem prazo; falha externa não derruba a operação nem vira veredito falso (use "pendente/indisponível").
-- **Módulos:** `auth`, `product`, `event`, `proof` e `verification` (detalhe em `docs/arquitetura.md`).
+- **Empresas (decisão empresas-isoladas):** toda consulta da equipe filtra por `company_id`; o que é de outra empresa responde como inexistente. Só a verificação pública lê sem filtro.
+- **Módulos:** `auth`, `company`, `catalog`, `product`, `event`, `proof` e `verification` (detalhe em `docs/arquitetura.md`).
 - **Prova on-chain:** `proof` declara a porta `ChainRegistry`; o adaptador go-ethereum fica em `proof/chain_eth.go`, usa o binding de `platform/ethereum/proofregistry` e é injetado em `cmd/api`. Nenhum `service` importa go-ethereum. `event` define a porta de que precisa para a prova e nunca importa `proof`.
 - **Blockchain nunca bloqueia o evento:** evento e prova local são gravados na mesma transação; o registro on-chain é assíncrono, com reenvio. Falha de blockchain nunca volta como erro a quem criou o evento.
 - **Selo:** `Íntegro` só com prova local **e** on-chain conferidas; `Prova pendente` quando só a local confere; `Adulterado` quando os dados não batem com a prova ou com o on-chain.
@@ -57,7 +58,7 @@ Regras do projeto para qualquer agente ou pessoa. O que é só do Claude Code es
 - **Idempotência:** repetir o mesmo `clientEventId` não duplica o evento.
 - **Senhas:** mínimo de 12 caracteres, só com hash forte (bcrypt ou argon2id). Nunca logar senha, token ou chave.
 - **Configuração:** só por variáveis de ambiente. Nada que aponte para produção (URL, rede, chave, chain id) tem padrão; ausente, a aplicação falha na partida.
-- **Sessão (decisão sessao-jwt-e-refresh):** JWT HS256 de 15 min + refresh opaco de uso único, guardado só como SHA-256. Leitura exige login; escrita, `ADMIN`/`OPERATOR`; gestão de usuários, só `ADMIN`. Gravações e gestão de usuários conferem o perfil no banco (decisão perfil-conferido-no-banco). Contrato em `docs/api.md`.
+- **Sessão (decisão sessao-jwt-e-refresh):** JWT HS256 de 15 min + refresh opaco de uso único, guardado só como SHA-256. Leitura exige login; escrita, `ADMIN`/`OPERATOR`; gestão de usuários, só `ADMIN`; empresas, só `PLATFORM`. Gravações e gestão de usuários conferem o perfil no banco (decisão perfil-conferido-no-banco). Contrato em `docs/api.md`.
 
 ## Segurança e segredos
 

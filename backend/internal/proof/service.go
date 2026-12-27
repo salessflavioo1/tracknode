@@ -21,7 +21,8 @@ type Repository interface {
 	// DeferRetry soma uma tentativa e só deixa a prova voltar à fila em [next].
 	DeferRetry(ctx context.Context, eventID string, next time.Time) error
 	// Count devolve o total de provas e quantas já têm o recibo on-chain.
-	Count(ctx context.Context) (total, onChain int64, err error)
+	// Count conta só as provas dos itens da empresa.
+	Count(ctx context.Context, companyID string) (total, onChain int64, err error)
 }
 
 // ChainRegistry é a porta para o contrato ProofRegistry. O adaptador

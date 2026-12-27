@@ -22,7 +22,7 @@ func TestStatusSemBlockchainConfigurada(t *testing.T) {
 	svc := NewService(newFakeRepo(), nil)
 	recordN(t, svc, 3)
 
-	st, err := svc.Status(context.Background())
+	st, err := svc.Status(context.Background(), "emp-1")
 
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestStatusComBlockchainNoAr(t *testing.T) {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 
-	st, err := svc.Status(ctx)
+	st, err := svc.Status(ctx, "emp-1")
 
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestStatusComBlockchainForaDoArAindaDevolveOQueOBancoSabe(t *testing.T) {
 	recordN(t, svc, 2)
 	chain.down = true
 
-	st, err := svc.Status(context.Background())
+	st, err := svc.Status(context.Background(), "emp-1")
 
 	if err != nil {
 		t.Fatalf("rede fora do ar não é erro do status: %v", err)
@@ -78,7 +78,7 @@ func TestStatusComBlockchainForaDoArAindaDevolveOQueOBancoSabe(t *testing.T) {
 func TestStatusContratoAusenteNoEndereco(t *testing.T) {
 	chain := newFakeChain()
 	chain.noContract = true
-	st, err := NewService(newFakeRepo(), chain).Status(context.Background())
+	st, err := NewService(newFakeRepo(), chain).Status(context.Background(), "emp-1")
 	if err != nil || !st.Reachable || st.ContractVerified {
 		t.Fatalf("rede responde mas sem contrato: %+v err=%v", st, err)
 	}
@@ -92,7 +92,7 @@ func TestStatusNaoEsperaUmaRedeQueNaoResponde(t *testing.T) {
 	chain.hang = true
 
 	start := time.Now()
-	st, err := NewService(newFakeRepo(), chain).Status(context.Background())
+	st, err := NewService(newFakeRepo(), chain).Status(context.Background(), "emp-1")
 
 	if err != nil || st.Reachable {
 		t.Fatalf("st=%+v err=%v", st, err)
@@ -114,7 +114,7 @@ func TestFalhasDeRegistroSaoContadas(t *testing.T) {
 			t.Fatalf("erro = %v", err)
 		}
 	}
-	st, _ := svc.Status(ctx)
+	st, _ := svc.Status(ctx, "emp-1")
 	if st.RegistrationFailures != 3 {
 		t.Fatalf("falhas = %d, quero 3", st.RegistrationFailures)
 	}
@@ -122,7 +122,7 @@ func TestFalhasDeRegistroSaoContadas(t *testing.T) {
 	if n, err := svc.RetryPending(ctx, 10); err != nil || n != 2 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
-	if st, _ := svc.Status(ctx); st.RegistrationFailures != 3 || st.PendingProofs != 0 {
+	if st, _ := svc.Status(ctx, "emp-1"); st.RegistrationFailures != 3 || st.PendingProofs != 0 {
 		t.Fatalf("depois de recuperar: %+v", st)
 	}
 }

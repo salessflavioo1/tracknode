@@ -18,6 +18,8 @@ type Guards struct {
 	Authenticated httpx.Middleware
 	Write         httpx.Middleware // Authenticated + RequireActiveWrite (perfil conferido no banco)
 	Admin         httpx.Middleware // Authenticated + RequireActiveAdmin (perfil conferido no banco)
+	Read          httpx.Middleware // Authenticated + RequireCompany: leitura dos dados da própria empresa
+	Platform      httpx.Middleware // Authenticated + RequirePlatform (perfil conferido no banco)
 }
 
 // Handler traduz HTTP para o service. Não tem regra de negócio.
@@ -69,6 +71,8 @@ func (h *Handler) Guards() Guards {
 		Authenticated: authn,
 		Write:         func(next http.Handler) http.Handler { return authn(h.svc.RequireActiveWrite()(next)) },
 		Admin:         func(next http.Handler) http.Handler { return authn(h.svc.RequireActiveAdmin()(next)) },
+		Read:          func(next http.Handler) http.Handler { return authn(h.svc.RequireCompany()(next)) },
+		Platform:      func(next http.Handler) http.Handler { return authn(h.svc.RequirePlatform()(next)) },
 	}
 }
 
@@ -85,14 +89,15 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type userJSON struct {
-	ID     string `json:"id"`
-	Email  string `json:"email"`
-	Role   Role   `json:"role"`
-	Active bool   `json:"active"`
+	ID        string  `json:"id"`
+	Email     string  `json:"email"`
+	Role      Role    `json:"role"`
+	Active    bool    `json:"active"`
+	CompanyID *string `json:"companyId"` // null na conta da plataforma
 }
 
 func toUserJSON(u User) userJSON {
-	return userJSON{ID: u.ID, Email: u.Email, Role: u.Role, Active: u.Active}
+	return userJSON{ID: u.ID, Email: u.Email, Role: u.Role, Active: u.Active, CompanyID: httpx.Ptr(u.CompanyID)}
 }
 
 type sessionJSON struct {
@@ -194,7 +199,8 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
-	us, err := h.svc.List(r.Context())
+	me, _ := ClaimsFrom(r.Context())
+	us, err := h.svc.List(r.Context(), me.CompanyID)
 	if err != nil {
 		httpx.InternalError(w)
 		return

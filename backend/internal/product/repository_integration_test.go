@@ -17,8 +17,11 @@ func newRepo(e dbtest.Env) Repository {
 	return NewMySQLRepository(e.M)
 }
 
+// empInicial é a empresa criada pela migration 0007.
+const empInicial = "00000000-0000-4000-8000-000000000001"
+
 func sample(id, sku, lot string, at time.Time) Product {
-	return Product{ID: id, Name: "Café " + sku, SKU: sku, LotCode: lot, CurrentStatus: StatusCreated, CreatedAt: at, UpdatedAt: at}
+	return Product{ID: id, CompanyID: empInicial, Name: "Café " + sku, SKU: sku, LotCode: lot, CurrentStatus: StatusCreated, CreatedAt: at, UpdatedAt: at}
 }
 
 func TestRepositoryContrato(t *testing.T) {
@@ -52,7 +55,7 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 		})
 		t.Run("campos opcionais ausentes voltam vazios", func(t *testing.T) {
-			got, err := repo.FindBySKU(ctx, "SKU-3")
+			got, err := repo.FindBySKU(ctx, empInicial, "SKU-3")
 			if err != nil || got.LotCode != "" || got.Origin != "" || got.Description != "" {
 				t.Fatalf("got=%+v err=%v", got, err)
 			}
@@ -64,34 +67,34 @@ func TestRepositoryContrato(t *testing.T) {
 			}
 		})
 		t.Run("lista do mais recente para o mais antigo", func(t *testing.T) {
-			all, err := repo.List(ctx, "", Page{Limit: 10})
+			all, err := repo.List(ctx, empInicial, Filter{}, Page{Limit: 10})
 			if err != nil || len(all) != 3 || all[0].SKU != "SKU-3" || all[2].SKU != "SKU-1" {
 				t.Fatalf("all=%v err=%v", all, err)
 			}
 		})
 		t.Run("pagina por cursor", func(t *testing.T) {
-			first, err := repo.List(ctx, "", Page{Limit: 2})
+			first, err := repo.List(ctx, empInicial, Filter{}, Page{Limit: 2})
 			if err != nil || len(first) != 2 || first[0].SKU != "SKU-3" || first[1].SKU != "SKU-2" {
 				t.Fatalf("1ª página=%v err=%v", first, err)
 			}
-			rest, err := repo.List(ctx, "", Page{Limit: 2, After: &Cursor{At: first[1].CreatedAt, ID: first[1].ID}})
+			rest, err := repo.List(ctx, empInicial, Filter{}, Page{Limit: 2, After: &Cursor{At: first[1].CreatedAt, ID: first[1].ID}})
 			if err != nil || len(rest) != 1 || rest[0].SKU != "SKU-1" {
 				t.Fatalf("2ª página=%v err=%v", rest, err)
 			}
-			byLot, err := repo.List(ctx, "L2", Page{Limit: 1, After: &Cursor{At: first[1].CreatedAt, ID: first[1].ID}})
+			byLot, err := repo.List(ctx, empInicial, Filter{Lot: "L2"}, Page{Limit: 1, After: &Cursor{At: first[1].CreatedAt, ID: first[1].ID}})
 			if err != nil || len(byLot) != 0 {
 				t.Fatalf("lote depois do cursor=%v err=%v", byLot, err)
 			}
 		})
 		t.Run("filtra por lote", func(t *testing.T) {
-			l2, err := repo.List(ctx, "L2", Page{Limit: 10})
+			l2, err := repo.List(ctx, empInicial, Filter{Lot: "L2"}, Page{Limit: 10})
 			if err != nil || len(l2) != 1 || l2[0].SKU != "SKU-2" {
 				t.Fatalf("l2=%v err=%v", l2, err)
 			}
 		})
 		t.Run("atualiza status e erra em produto inexistente", func(t *testing.T) {
 			at := t0.Add(24 * time.Hour)
-			if err := repo.UpdateStatus(ctx, full.ID, StatusInTransit, at); err != nil {
+			if err := repo.UpdateStatus(ctx, empInicial, full.ID, StatusInTransit, at); err != nil {
 				t.Fatal(err)
 			}
 			got, _ := repo.FindByID(ctx, full.ID)
@@ -99,10 +102,10 @@ func TestRepositoryContrato(t *testing.T) {
 				t.Fatalf("got=%+v", got)
 			}
 			// mesmo valor de novo ainda conta como "encontrado" (ClientFoundRows no MySQL)
-			if err := repo.UpdateStatus(ctx, full.ID, StatusInTransit, at); err != nil {
+			if err := repo.UpdateStatus(ctx, empInicial, full.ID, StatusInTransit, at); err != nil {
 				t.Fatalf("repetir o mesmo status falhou: %v", err)
 			}
-			if err := repo.UpdateStatus(ctx, "inexistente", StatusInTransit, at); !errors.Is(err, ErrNotFound) {
+			if err := repo.UpdateStatus(ctx, empInicial, "inexistente", StatusInTransit, at); !errors.Is(err, ErrNotFound) {
 				t.Fatalf("erro = %v, quero ErrNotFound", err)
 			}
 		})
@@ -118,11 +121,11 @@ func TestRepositoryContrato(t *testing.T) {
 			if err := repo.Insert(ctx, lower); err != nil {
 				t.Fatalf("SKU que só difere na caixa não é duplicado: %v", err)
 			}
-			got, err := repo.FindBySKU(ctx, "sku-1")
+			got, err := repo.FindBySKU(ctx, empInicial, "sku-1")
 			if err != nil || got.ID != lower.ID {
 				t.Fatalf("busca por SKU exata: got=%+v err=%v", got, err)
 			}
-			if l2, err := repo.List(ctx, "l2", Page{Limit: 10}); err != nil || len(l2) != 1 || l2[0].ID != lower.ID {
+			if l2, err := repo.List(ctx, empInicial, Filter{Lot: "l2"}, Page{Limit: 10}); err != nil || len(l2) != 1 || l2[0].ID != lower.ID {
 				t.Fatalf("lote exato: l2=%v err=%v", l2, err)
 			}
 		})

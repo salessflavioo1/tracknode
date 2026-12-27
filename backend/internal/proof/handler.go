@@ -8,17 +8,19 @@ import (
 )
 
 type api interface {
-	Status(ctx context.Context) (Status, error)
+	Status(ctx context.Context, companyID string) (Status, error)
 }
 
 type Handler struct {
-	svc     api
-	chainID *int64
+	svc       api
+	chainID   *int64
+	companyOf func(context.Context) string
 }
 
 // NewHandler recebe a rede das provas (ETH_CHAIN_ID); 0, com a blockchain desligada, sai como null.
-func NewHandler(svc api, chainID int64) *Handler {
-	h := &Handler{svc: svc}
+// companyOf dá a empresa de quem fez o pedido: as contagens são só dela.
+func NewHandler(svc api, chainID int64, companyOf func(context.Context) string) *Handler {
+	h := &Handler{svc: svc, companyOf: companyOf}
 	if chainID != 0 {
 		h.chainID = &chainID
 	}
@@ -43,7 +45,7 @@ type statusJSON struct {
 }
 
 func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
-	st, err := h.svc.Status(r.Context())
+	st, err := h.svc.Status(r.Context(), h.companyOf(r.Context()))
 	if err != nil {
 		httpx.InternalError(w)
 		return

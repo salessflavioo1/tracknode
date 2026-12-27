@@ -13,12 +13,17 @@ import (
 type Repository interface {
 	// Insert devolve ErrSKUConflict quando o SKU já existe.
 	Insert(ctx context.Context, p Product) error
+	// FindByID não filtra por empresa: é da verificação pública. A equipe usa FindInCompany.
 	FindByID(ctx context.Context, id string) (Product, error)
-	FindBySKU(ctx context.Context, sku string) (Product, error)
-	// List devolve uma página, os mais recentes primeiro; lot vazio significa "todos os lotes".
-	List(ctx context.Context, lot string, p Page) ([]Product, error)
-	// UpdateStatus devolve ErrNotFound se o produto não existe.
-	UpdateStatus(ctx context.Context, id string, s Status, at time.Time) error
+	// FindInCompany devolve ErrNotFound também quando o produto é de outra empresa.
+	FindInCompany(ctx context.Context, companyID, id string) (Product, error)
+	FindBySKU(ctx context.Context, companyID, sku string) (Product, error)
+	// ListBySerial devolve os itens do modelo com número entre first e last, em ordem.
+	ListBySerial(ctx context.Context, companyID, modelID string, first, last int) ([]Product, error)
+	// List devolve uma página, os mais recentes primeiro.
+	List(ctx context.Context, companyID string, f Filter, p Page) ([]Product, error)
+	// UpdateStatus devolve ErrNotFound se o produto não existe na empresa.
+	UpdateStatus(ctx context.Context, companyID, id string, s Status, at time.Time) error
 }
 
 type Service struct {
@@ -33,6 +38,8 @@ func NewService(repo Repository) *Service {
 func (s *Service) Create(ctx context.Context, in CreateInput) (Product, error) {
 	name, sku := strings.TrimSpace(in.Name), strings.TrimSpace(in.SKU)
 	switch {
+	case in.CompanyID == "":
+		return Product{}, fmt.Errorf("%w: empresa é obrigatória", ErrInvalid)
 	case name == "" || sku == "":
 		return Product{}, fmt.Errorf("%w: nome e SKU são obrigatórios", ErrInvalid)
 	case len(name) > 200 || len(sku) > 64:
@@ -40,7 +47,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Product, error) {
 	}
 	now := s.now()
 	p := Product{
-		ID: uuid.NewString(), Name: name, SKU: sku,
+		ID: uuid.NewString(), CompanyID: in.CompanyID, Name: name, SKU: sku,
 		Origin: strings.TrimSpace(in.Origin), LotCode: strings.TrimSpace(in.LotCode), Description: strings.TrimSpace(in.Description),
 		CurrentStatus: StatusCreated, CreatedAt: now, UpdatedAt: now,
 	}
@@ -53,7 +60,47 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Product, error) {
 	return p, nil
 }
 
-func (s *Service) Get(ctx context.Context, id string) (Product, error) {
+// CreateItems grava itens numerados na ordem recebida. Roda na transação do chamador (a geração é tudo ou nada).
+// CreatedAt cresce 1 µs por item, então a listagem por data sai também na ordem dos números.
+func (s *Service) CreateItems(ctx context.Context, in []ItemInput) ([]Product, error) {
+	now := s.now()
+	out := make([]Product, len(in))
+	for i, it := range in {
+		if it.CompanyID == "" || it.ModelID == "" || it.Serial < 1 || it.Name == "" || it.SKU == "" {
+			return nil, fmt.Errorf("%w: item numerado incompleto", ErrInvalid)
+		}
+		at := now.Add(time.Duration(i) * time.Microsecond)
+		out[i] = Product{
+			ID: uuid.NewString(), CompanyID: it.CompanyID, Name: it.Name, SKU: it.SKU, Origin: it.Origin, Description: it.Description,
+			CurrentStatus: StatusCreated, CreatedAt: at, UpdatedAt: at, Numbered: it.Numbered,
+		}
+		if err := s.repo.Insert(ctx, out[i]); err != nil {
+			return nil, fmt.Errorf("gravar item %s: %w", it.SKU, err)
+		}
+	}
+	return out, nil
+}
+
+// ItemsBySerial devolve os itens de um modelo com número entre first e last.
+func (s *Service) ItemsBySerial(ctx context.Context, companyID, modelID string, first, last int) ([]Product, error) {
+	ps, err := s.repo.ListBySerial(ctx, companyID, modelID, first, last)
+	if err != nil {
+		return nil, fmt.Errorf("listar itens do modelo: %w", err)
+	}
+	return ps, nil
+}
+
+// Get devolve o produto da empresa; o de outra empresa é ErrNotFound, sem dizer que existe.
+func (s *Service) Get(ctx context.Context, companyID, id string) (Product, error) {
+	p, err := s.repo.FindInCompany(ctx, companyID, id)
+	if err != nil {
+		return Product{}, fmt.Errorf("buscar produto: %w", err)
+	}
+	return p, nil
+}
+
+// GetPublic devolve o produto de qualquer empresa. Só a verificação pública usa.
+func (s *Service) GetPublic(ctx context.Context, id string) (Product, error) {
 	p, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return Product{}, fmt.Errorf("buscar produto: %w", err)
@@ -61,8 +108,8 @@ func (s *Service) Get(ctx context.Context, id string) (Product, error) {
 	return p, nil
 }
 
-func (s *Service) FindBySKU(ctx context.Context, sku string) (Product, error) {
-	p, err := s.repo.FindBySKU(ctx, strings.TrimSpace(sku))
+func (s *Service) FindBySKU(ctx context.Context, companyID, sku string) (Product, error) {
+	p, err := s.repo.FindBySKU(ctx, companyID, strings.TrimSpace(sku))
 	if err != nil {
 		return Product{}, fmt.Errorf("buscar produto por SKU: %w", err)
 	}
@@ -76,14 +123,15 @@ const (
 )
 
 // List devolve uma página de produtos (mais recentes primeiro) e o cursor da próxima (nil se esta foi a última).
-func (s *Service) List(ctx context.Context, lot string, p Page) ([]Product, *Cursor, error) {
+func (s *Service) List(ctx context.Context, companyID string, f Filter, p Page) ([]Product, *Cursor, error) {
 	if p.Limit <= 0 {
 		p.Limit = DefaultPageLimit
 	}
 	p.Limit = min(p.Limit, MaxPageLimit)
 	want := p.Limit
 	p.Limit++ // um a mais diz se há próxima página
-	ps, err := s.repo.List(ctx, strings.TrimSpace(lot), p)
+	f.Lot, f.ModelID = strings.TrimSpace(f.Lot), strings.ToLower(strings.TrimSpace(f.ModelID))
+	ps, err := s.repo.List(ctx, companyID, f, p)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listar produtos: %w", err)
 	}
@@ -97,11 +145,11 @@ func (s *Service) List(ctx context.Context, lot string, p Page) ([]Product, *Cur
 }
 
 // ApplyStatus move o produto para o novo status. É a porta que o módulo event usa, ligada em cmd/api.
-func (s *Service) ApplyStatus(ctx context.Context, id string, status Status) error {
+func (s *Service) ApplyStatus(ctx context.Context, companyID, id string, status Status) error {
 	if !status.Valid() {
 		return fmt.Errorf("%w: status %q desconhecido", ErrInvalid, status)
 	}
-	if err := s.repo.UpdateStatus(ctx, id, status, s.now()); err != nil {
+	if err := s.repo.UpdateStatus(ctx, companyID, id, status, s.now()); err != nil {
 		return fmt.Errorf("atualizar status do produto: %w", err)
 	}
 	return nil

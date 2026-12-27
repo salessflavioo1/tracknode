@@ -1,0 +1,44 @@
+-- name: InsertCollection :exec
+INSERT INTO collections (id, company_id, name, description, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: InsertModel :exec
+INSERT INTO product_models (id, company_id, collection_id, name, code, origin, description, edition_size, attributes, generated_count, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: InsertBatch :exec
+INSERT INTO item_batches (id, company_id, model_id, first_serial, quantity, attributes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetCollection :one
+SELECT * FROM collections WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
+
+-- name: GetCollectionForUpdate :one
+SELECT * FROM collections WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id) FOR UPDATE;
+
+-- name: ListCollections :many
+SELECT * FROM collections WHERE company_id = ? ORDER BY created_at DESC, id DESC;
+
+-- name: UpdateCollection :execrows
+UPDATE collections SET name = sqlc.arg(name), description = sqlc.arg(description), archived = sqlc.arg(archived), updated_at = sqlc.arg(updated_at)
+WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
+
+-- Itens já gerados nos modelos da coleção: acima de zero, o nome dela está travado.
+-- name: CountCollectionGenerated :one
+SELECT COUNT(*) FROM product_models WHERE collection_id = ? AND generated_count > 0;
+
+-- name: GetModel :one
+SELECT * FROM product_models WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
+
+-- name: GetModelForUpdate :one
+SELECT * FROM product_models WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id) FOR UPDATE;
+
+-- name: ListModels :many
+SELECT * FROM product_models WHERE company_id = ? ORDER BY created_at DESC, id DESC;
+
+-- name: ListModelsByCollection :many
+SELECT * FROM product_models WHERE company_id = sqlc.arg(company_id) AND collection_id = sqlc.arg(collection_id) ORDER BY created_at DESC, id DESC;
+
+-- name: UpdateModel :execrows
+UPDATE product_models SET name = sqlc.arg(name), code = sqlc.arg(code), origin = sqlc.arg(origin), description = sqlc.arg(description), edition_size = sqlc.arg(edition_size), attributes = sqlc.arg(attributes), generated_count = sqlc.arg(generated_count), updated_at = sqlc.arg(updated_at)
+WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
+
+-- name: GetBatch :one
+SELECT * FROM item_batches WHERE id = ?;

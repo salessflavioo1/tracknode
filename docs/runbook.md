@@ -15,13 +15,15 @@ Segredos e endereços de infraestrutura nunca entram no repositório. Tudo abaix
 2. O trabalho é commitado e enviado direto na `hml` (`AGENTS.md`, "Fluxo de branches"), e cada push publica em hml. O Coolify não espera o CI: com o `CI ok` vermelho no push, a versão quebrada já está em hml, e a correção vai no push seguinte (ou rollback, seção 2). O hook `pre-push` (`mise run hooks`) recusa push direto na `main`, force push na `hml` e remoção das duas onde foi instalado.
 3. Abra o PR `hml` → `main` só quando o responsável pedir, com o `CI ok` verde. O merge publica em prod. O ruleset recomendado (GitHub, Settings → Rules) está em `docs/harness.md`.
 
-Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **diferente** entre hml e prod). Opcionais: `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só no primeiro boot), `ETH_*`, `ANDROID_CERT_SHA256`, `HSTS_MAX_AGE`, `TRUSTED_PROXIES`. Modelo: `backend/.env.example`.
+Variáveis obrigatórias por app: `DB_DSN`, `AUTH_JWT_SECRET` (≥ 32 bytes, **diferente** entre hml e prod). Opcionais: `ADMIN_EMAIL`/`ADMIN_PASSWORD` (só no primeiro boot), `PLATFORM_EMAIL`/`PLATFORM_PASSWORD` (conta que cadastra as empresas, com e-mail diferente do administrador; criada na partida se o e-mail não existe; para trocar a senha, mude `PLATFORM_PASSWORD` e reinicie, o que também encerra as sessões; depois do boot as duas podem sair das variáveis), `ETH_*`, `ANDROID_CERT_SHA256`, `HSTS_MAX_AGE`, `TRUSTED_PROXIES`. Modelo: `backend/.env.example`.
 
 ## 2. Rollback
 
 No Coolify, abra a app → *Rollback* e escolha a imagem anterior (ou use a ferramenta `rollback_application`). As migrations são só para frente: um rollback de código que dependa de coluna removida exige uma nova migration, não voltar o banco.
 
 Atenção, prova v2 (decisão prova-v2-encadeada, migration `0005`): uma imagem anterior a ela não conhece `proofs.canonical_version` e recalcula toda prova como v1, então a página pública mostra como **Adulterado** todo evento criado na v2. Os dados não mudam: voltar para a imagem atual devolve o selo certo. Só faça esse rollback se for indispensável e por pouco tempo.
+
+O mesmo vale para a prova v3 (decisão prova-v3-itens): uma imagem anterior a ela mostra como **Adulterado** os eventos criados na v3. E, com mais de uma empresa cadastrada, **não** volte para uma imagem anterior à migration `0007`: ela não separa empresas e mostraria os dados de todas para todas (`docs/regras-operacionais.md`, seção 2).
 
 ## 3. Backup e restauração
 

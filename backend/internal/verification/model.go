@@ -23,6 +23,9 @@ const (
 type ProductInfo struct {
 	ID, Name, SKU, Origin, LotCode, Description string
 	Status                                      string
+	// Dados do item numerado, cobertos pela prova v3 (decisão prova-v3-itens).
+	CompanyID, Collection, ModelCode, Attributes string
+	Serial, EditionSize                          int
 }
 
 // EventInfo traz do evento tudo o que entra na prova, mais os dados de exibição.

@@ -12,7 +12,9 @@ import (
 
 type fixedReport struct{}
 
-func (fixedReport) Verify(context.Context, string) (Report, error) { return Report{Seal: SealNone}, nil }
+func (fixedReport) Verify(context.Context, string) (Report, error) {
+	return Report{Seal: SealNone}, nil
+}
 
 // O chain id leva a página ao explorador da rede certa; sem blockchain, vai null e a página não mostra link.
 func TestRelatorioLevaChainID(t *testing.T) {

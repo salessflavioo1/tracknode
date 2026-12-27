@@ -3,9 +3,9 @@ import { event } from './fixtures'
 import { EVENT_STATUS_LABEL, EVENT_VERDICT, eventsCountLabel, eventTitle, labelOf, PRODUCT_STATUS_LABEL, SEAL_COPY, STAGE_LABEL } from './labels'
 
 // Espelho de event.transitions e product.Status no back-end: se um status novo surgir lá, este teste lembra de rotulá-lo aqui.
-const BACKEND_EVENT_STATUS = ['CREATED', 'MANUFACTURED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'ARRIVED_AT_HUB', 'STORED', 'DELIVERED', 'RETURNED', 'CANCELLED']
+const BACKEND_EVENT_STATUS = ['CREATED', 'MANUFACTURED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'ARRIVED_AT_HUB', 'STORED', 'DELIVERED', 'SOLD', 'RETURNED', 'CANCELLED']
 const BACKEND_STAGES = ['ORIGIN', 'TRANSPORT', 'RECEIPT', 'DELIVERY', 'EXCEPTION']
-const BACKEND_PRODUCT_STATUS = ['CREATED', 'IN_PRODUCTION', 'IN_TRANSIT', 'IN_WAREHOUSE', 'DELIVERED', 'RETURNED', 'CANCELLED']
+const BACKEND_PRODUCT_STATUS = ['CREATED', 'IN_PRODUCTION', 'IN_TRANSIT', 'IN_WAREHOUSE', 'DELIVERED', 'SOLD', 'RETURNED', 'CANCELLED']
 
 describe('rótulos cobrem tudo o que o back-end emite', () => {
   it.each([

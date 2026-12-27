@@ -17,5 +17,8 @@ WHERE event_id = $4 AND on_chain_tx_hash IS NULL;
 UPDATE proofs SET on_chain_attempts = on_chain_attempts + 1, on_chain_next_at = $1
 WHERE event_id = $2 AND on_chain_tx_hash IS NULL;
 
+-- Só as provas dos itens da empresa.
 -- name: CountProofs :one
-SELECT COUNT(*) AS total, COUNT(on_chain_tx_hash) AS on_chain FROM proofs;
+SELECT COUNT(*) AS total, COUNT(pr.on_chain_tx_hash) AS on_chain
+FROM proofs pr JOIN events e ON e.id = pr.event_id JOIN products p ON p.id = e.product_id
+WHERE p.company_id = $1;

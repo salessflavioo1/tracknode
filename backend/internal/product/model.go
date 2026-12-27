@@ -20,13 +20,14 @@ const (
 	StatusInTransit   Status = "IN_TRANSIT"
 	StatusInWarehouse Status = "IN_WAREHOUSE"
 	StatusDelivered   Status = "DELIVERED"
+	StatusSold        Status = "SOLD"
 	StatusReturned    Status = "RETURNED"
 	StatusCancelled   Status = "CANCELLED"
 )
 
 func (s Status) Valid() bool {
 	switch s {
-	case StatusCreated, StatusInProd, StatusInTransit, StatusInWarehouse, StatusDelivered, StatusReturned, StatusCancelled:
+	case StatusCreated, StatusInProd, StatusInTransit, StatusInWarehouse, StatusDelivered, StatusSold, StatusReturned, StatusCancelled:
 		return true
 	}
 	return false
@@ -35,14 +36,27 @@ func (s Status) Valid() bool {
 // Product usa string vazia para campos opcionais ausentes.
 type Product struct {
 	ID            string
+	CompanyID     string // dona do item; toda consulta da equipe filtra por ela (decisão empresas-isoladas)
 	Name          string
-	SKU           string
+	SKU           string // código do item, único na empresa
 	Origin        string
 	LotCode       string
 	Description   string
 	CurrentStatus Status
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Numbered
+}
+
+// Numbered são os dados do item gerado por um modelo (zero value = produto avulso). É uma cópia feita na geração:
+// entra na prova v3 e não muda mais (decisão itens-numerados).
+type Numbered struct {
+	ModelID     string
+	Collection  string
+	ModelCode   string
+	Serial      int    // número da peça, a partir de 1
+	EditionSize int    // tiragem; 0 = sem limite
+	Attributes  string // JSON [{"name","value"}] exatamente como gravado
 }
 
 // Page pede uma página da lista: até Limit produtos, depois do cursor After (nil = dos mais recentes).
@@ -58,9 +72,22 @@ type Cursor struct {
 }
 
 type CreateInput struct {
+	CompanyID   string
 	Name        string
 	SKU         string
 	Origin      string
 	LotCode     string
 	Description string
+}
+
+// Filter restringe a listagem; os vazios não filtram. Lote e modelo não se combinam: com os dois, vale o modelo.
+type Filter struct {
+	Lot     string
+	ModelID string
+}
+
+// ItemInput é um item numerado a gravar. Quem o monta (o catálogo) já validou os dados.
+type ItemInput struct {
+	CompanyID, Name, SKU, Origin, Description string
+	Numbered
 }

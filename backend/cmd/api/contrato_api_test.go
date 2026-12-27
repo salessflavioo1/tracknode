@@ -196,6 +196,7 @@ type ctWorld struct {
 	chain                  *memChain
 	env                    dbtest.Env
 	admin, oper, aud       string // access tokens
+	platform               string // access token da conta da plataforma
 	adminID                string
 	pid, pid2              string // produtos criados
 	lot                    string
@@ -224,6 +225,11 @@ func newCTWorld(t *testing.T, e dbtest.Env) *ctWorld {
 	w.oper = w.c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "operador@tracknode.example", "password": w.operPass}).Obj(t)["accessToken"].(string)
 	w.aud = w.c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "auditor@tracknode.example", "password": w.audPass}).Obj(t)["accessToken"].(string)
 
+	if ok, err := a.bootstrapPlatform(ctx, "plataforma@tracknode.example", "senha-da-plataforma-1"); !ok || err != nil {
+		t.Fatalf("plataforma: ok=%v err=%v", ok, err)
+	}
+	w.platform = w.c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "plataforma@tracknode.example", "password": "senha-da-plataforma-1"}).Obj(t)["accessToken"].(string)
+
 	w.pid = w.c.call("POST", "/api/v1/products", w.oper, map[string]any{"name": "Café especial 250 g", "sku": "7891000100011", "lotCode": w.lot, "origin": "Patrocínio, MG"}).Obj(t)["id"].(string)
 	w.pid2 = w.c.call("POST", "/api/v1/products", w.oper, map[string]any{"name": "Chá mate 100 g", "sku": "7891000100028", "lotCode": "L-CT-2"}).Obj(t)["id"].(string)
 	return w
@@ -243,10 +249,11 @@ func TestContratoAcessoPorPerfil(t *testing.T) {
 		w.c.semEnvelope["/.well-known/assetlinks.json"] = true // ver TestContratoRotaInexistenteUsaEnvelope
 
 		const (
-			public = "público"
-			any_   = "qualquer perfil"
-			write  = "ADMIN, OPERATOR"
-			admin  = "ADMIN"
+			public   = "público"
+			any_     = "qualquer perfil"
+			write    = "ADMIN, OPERATOR"
+			admin    = "ADMIN"
+			platform = "PLATFORM"
 		)
 		noProduct := "00000000-0000-4000-a000-000000000000"
 		cases := []struct {
@@ -268,10 +275,24 @@ func TestContratoAcessoPorPerfil(t *testing.T) {
 			{any_, "GET", "/api/v1/products/" + w.pid + "/events", nil},
 			{write, "POST", "/api/v1/products/" + noProduct + "/events", ctEvent(uuid.NewString(), "STORED")},
 			{any_, "GET", "/api/v1/blockchain/status", nil},
+			{any_, "GET", "/api/v1/company", nil},
+			{admin, "PATCH", "/api/v1/company", map[string]any{}},
+			{any_, "GET", "/api/v1/collections", nil},
+			{any_, "GET", "/api/v1/collections/" + noProduct, nil},
+			{write, "POST", "/api/v1/collections", map[string]any{}},
+			{write, "PATCH", "/api/v1/collections/" + noProduct, map[string]any{}},
+			{any_, "GET", "/api/v1/models", nil},
+			{any_, "GET", "/api/v1/models/" + noProduct, nil},
+			{write, "POST", "/api/v1/models", map[string]any{}},
+			{write, "PATCH", "/api/v1/models/" + noProduct, map[string]any{}},
+			{write, "POST", "/api/v1/models/" + noProduct + "/items", map[string]any{}},
+			{platform, "GET", "/api/v1/companies", nil},
+			{platform, "POST", "/api/v1/companies", map[string]any{}},
+			{platform, "PATCH", "/api/v1/companies/" + noProduct, map[string]any{}},
 			{public, "GET", "/.well-known/assetlinks.json", nil},
 			{public, "GET", "/api/v1/public/verifications/" + w.pid, nil},
 		}
-		roles := []struct{ name, tok string }{{"anônimo", ""}, {"AUDITOR", w.aud}, {"OPERATOR", w.oper}, {"ADMIN", w.admin}}
+		roles := []struct{ name, tok string }{{"anônimo", ""}, {"AUDITOR", w.aud}, {"OPERATOR", w.oper}, {"ADMIN", w.admin}, {"PLATFORM", w.platform}}
 
 		for _, cs := range cases {
 			for _, r := range roles {
@@ -281,11 +302,14 @@ func TestContratoAcessoPorPerfil(t *testing.T) {
 				case public:
 					wantAllowed = true
 				case any_:
-					wantAllowed = r.tok != ""
+					// a conta da plataforma não é de empresa nenhuma: só vê a si mesma
+					wantAllowed = r.tok != "" && (r.name != "PLATFORM" || cs.path == "/api/v1/auth/me")
 				case write:
 					wantAllowed = r.name == "OPERATOR" || r.name == "ADMIN"
 				case admin:
 					wantAllowed = r.name == "ADMIN"
+				case platform:
+					wantAllowed = r.name == "PLATFORM"
 				}
 				code := resp.ErrCode()
 				denied := resp.Status == 403 || (resp.Status == 401 && (code == "unauthorized" || code == "forbidden"))
@@ -417,7 +441,7 @@ func TestContratoFormaDasRespostas(t *testing.T) {
 			c.t = t
 			s := c.call("POST", "/api/v1/auth/login", "", map[string]any{"email": "admin@tracknode.example", "password": w.adm}).Obj(t)
 			wantKeys(t, "sessão", s, "accessToken", "accessExpiresAt", "refreshToken", "refreshExpiresAt", "user")
-			wantKeys(t, "sessão.user", s["user"].(map[string]any), "id", "email", "role", "active")
+			wantKeys(t, "sessão.user", s["user"].(map[string]any), "id", "email", "role", "active", "companyId")
 			u := s["user"].(map[string]any)
 			if u["role"] != "ADMIN" || u["active"] != true || u["email"] != "admin@tracknode.example" {
 				t.Errorf("user = %v", u)
@@ -446,15 +470,15 @@ func TestContratoFormaDasRespostas(t *testing.T) {
 		t.Run("usuários: nunca expõem senha ou hash", func(t *testing.T) {
 			c.t = t
 			me := c.call("GET", "/api/v1/auth/me", w.aud, nil).Obj(t)
-			wantKeys(t, "me", me, "id", "email", "role", "active")
+			wantKeys(t, "me", me, "id", "email", "role", "active", "companyId")
 			for _, u := range c.call("GET", "/api/v1/users", w.admin, nil).List(t) {
-				wantKeys(t, "item de /users", u.(map[string]any), "id", "email", "role", "active")
+				wantKeys(t, "item de /users", u.(map[string]any), "id", "email", "role", "active", "companyId")
 			}
 			created := c.call("POST", "/api/v1/users", w.admin, map[string]any{"email": "novo@tracknode.example", "password": "senha-senha-0004", "role": "AUDITOR"})
 			if created.Status != 201 {
 				t.Fatalf("POST /users = %d: %s", created.Status, created.Raw)
 			}
-			wantKeys(t, "POST /users", created.Obj(t), "id", "email", "role", "active")
+			wantKeys(t, "POST /users", created.Obj(t), "id", "email", "role", "active", "companyId")
 			id := created.Obj(t)["id"].(string)
 			patched := c.call("PATCH", "/api/v1/users/"+id, w.admin, map[string]any{"role": "OPERATOR", "active": false})
 			if patched.Status != 200 {
@@ -475,7 +499,8 @@ func TestContratoFormaDasRespostas(t *testing.T) {
 				t.Fatalf("status %d: %s", minimal.Status, minimal.Raw)
 			}
 			p := minimal.Obj(t)
-			wantKeys(t, "produto", p, "id", "name", "sku", "origin", "lotCode", "description", "currentStatus", "createdAt", "updatedAt")
+			wantKeys(t, "produto", p, "id", "name", "sku", "origin", "lotCode", "description", "currentStatus", "createdAt", "updatedAt",
+				"modelId", "modelCode", "collection", "serialNumber", "editionSize", "attributes")
 			if p["origin"] != nil || p["lotCode"] != nil || p["description"] != nil || p["currentStatus"] != "CREATED" {
 				t.Errorf("produto = %v", p)
 			}

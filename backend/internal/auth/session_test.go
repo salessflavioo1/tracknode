@@ -71,7 +71,7 @@ func (fakeTokens) Parse(tok string) (Claims, error) {
 	if len(p) != 3 || p[0] != "acc" {
 		return Claims{}, errors.New("ruim")
 	}
-	return Claims{UserID: p[1], Role: Role(p[2])}, nil
+	return Claims{UserID: p[1], CompanyID: emp, Role: Role(p[2])}, nil
 }
 
 type sessFixture struct {
@@ -85,7 +85,7 @@ type sessFixture struct {
 func newSessFixture(t *testing.T) *sessFixture {
 	t.Helper()
 	f := &sessFixture{repo: newFakeRepo(), sessions: newFakeSessions(), clock: time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)}
-	svc, err := NewService(Deps{Users: f.repo, Sessions: f.sessions, Hasher: &fakeHasher{}, Tokens: fakeTokens{}, Tx: fakeTx{},
+	svc, err := NewService(Deps{Companies: fakeCompanies{}, Users: f.repo, Sessions: f.sessions, Hasher: &fakeHasher{}, Tokens: fakeTokens{}, Tx: fakeTx{},
 		AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour})
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func newSessFixture(t *testing.T) *sessFixture {
 	svc.now = func() time.Time { return f.clock }
 	f.svc = svc
 	f.repo.semeiaAdmin()
-	f.user, err = svc.CreateUser(context.Background(), "op@b.example", goodPass, RoleOperator)
+	f.user, err = svc.CreateUser(context.Background(), emp, "op@b.example", goodPass, RoleOperator)
 	if err != nil {
 		t.Fatal(err)
 	}

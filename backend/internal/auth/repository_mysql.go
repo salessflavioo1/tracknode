@@ -24,7 +24,7 @@ func (r *MySQLRepository) q(ctx context.Context) *dbmysql.Queries {
 
 func (r *MySQLRepository) Insert(ctx context.Context, u User) error {
 	err := r.q(ctx).InsertUser(ctx, dbmysql.InsertUserParams{
-		ID: u.ID, Email: u.Email, PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active,
+		ID: u.ID, CompanyID: db.NullString(u.CompanyID), Email: u.Email, PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active,
 		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
 	})
 	if db.IsUniqueViolation(err) {
@@ -47,9 +47,9 @@ func (r *MySQLRepository) FindByIDForUpdate(ctx context.Context, id string) (Use
 	return fromMySQL(row, err)
 }
 
-// LockActiveAdmins trava as linhas dos administradores ativos e devolve seus ids.
-func (r *MySQLRepository) LockActiveAdmins(ctx context.Context) ([]string, error) {
-	ids, err := r.q(ctx).LockActiveAdmins(ctx)
+// LockActiveAdmins trava as linhas dos administradores ativos da empresa e devolve seus ids.
+func (r *MySQLRepository) LockActiveAdmins(ctx context.Context, companyID string) ([]string, error) {
+	ids, err := r.q(ctx).LockActiveAdmins(ctx, db.NullString(companyID))
 	if err != nil {
 		return nil, fmt.Errorf("travar administradores ativos: %w", err)
 	}
@@ -61,8 +61,8 @@ func (r *MySQLRepository) FindByEmail(ctx context.Context, email string) (User, 
 	return fromMySQL(row, err)
 }
 
-func (r *MySQLRepository) List(ctx context.Context) ([]User, error) {
-	rows, err := r.q(ctx).ListUsers(ctx)
+func (r *MySQLRepository) List(ctx context.Context, companyID string) ([]User, error) {
+	rows, err := r.q(ctx).ListUsers(ctx, db.NullString(companyID))
 	if err != nil {
 		return nil, fmt.Errorf("listar usuários: %w", err)
 	}
@@ -98,7 +98,7 @@ func fromMySQL(row dbmysql.User, err error) (User, error) {
 
 func toUserMySQL(row dbmysql.User) User {
 	return User{
-		ID: row.ID, Email: row.Email, PasswordHash: row.PasswordHash, Role: Role(row.Role), Active: row.Active,
+		ID: row.ID, CompanyID: row.CompanyID.String, Email: row.Email, PasswordHash: row.PasswordHash, Role: Role(row.Role), Active: row.Active,
 		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
 	}
 }

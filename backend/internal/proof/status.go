@@ -25,9 +25,9 @@ type Status struct {
 	RegistrationFailures int64
 }
 
-// Status junta o que o banco sabe (sempre disponível) com o que a rede diz agora (pode faltar).
-func (s *Service) Status(ctx context.Context) (Status, error) {
-	total, onChain, err := s.repo.Count(ctx)
+// Status junta o que o banco sabe das provas da empresa (sempre disponível) com o que a rede diz agora (pode faltar).
+func (s *Service) Status(ctx context.Context, companyID string) (Status, error) {
+	total, onChain, err := s.repo.Count(ctx, companyID)
 	if err != nil {
 		return Status{}, fmt.Errorf("contar provas: %w", err)
 	}

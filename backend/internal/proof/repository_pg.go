@@ -95,8 +95,8 @@ func (r *PGRepository) ListPendingOnChain(ctx context.Context, now time.Time, li
 	return out, nil
 }
 
-func (r *PGRepository) Count(ctx context.Context) (int64, int64, error) {
-	row, err := r.q(ctx).CountProofs(ctx)
+func (r *PGRepository) Count(ctx context.Context, companyID string) (int64, int64, error) {
+	row, err := r.q(ctx).CountProofs(ctx, companyID)
 	if err != nil {
 		return 0, 0, fmt.Errorf("contar provas: %w", err)
 	}

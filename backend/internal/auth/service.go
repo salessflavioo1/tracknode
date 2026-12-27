@@ -18,12 +18,12 @@ type Repository interface {
 	Insert(ctx context.Context, u User) error
 	FindByID(ctx context.Context, id string) (User, error)
 	FindByEmail(ctx context.Context, email string) (User, error)
-	List(ctx context.Context) ([]User, error)
+	List(ctx context.Context, companyID string) ([]User, error)
 	// Update grava senha, perfil e situação; devolve ErrNotFound se o usuário não existe.
 	Update(ctx context.Context, u User) error
 	// FindByIDForUpdate e LockActiveAdmins travam as linhas lidas até o fim da transação.
 	FindByIDForUpdate(ctx context.Context, id string) (User, error)
-	LockActiveAdmins(ctx context.Context) ([]string, error)
+	LockActiveAdmins(ctx context.Context, companyID string) ([]string, error)
 }
 
 // PasswordHasher esconde o algoritmo de hash (bcrypt hoje) do service.
@@ -56,8 +56,14 @@ type TxRunner interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+// Companies é a porta para o módulo de empresas: a equipe de uma empresa desativada não entra nem grava.
+type Companies interface {
+	Active(ctx context.Context, companyID string) (bool, error)
+}
+
 type Deps struct {
 	Users      Repository
+	Companies  Companies
 	Sessions   SessionRepository
 	Hasher     PasswordHasher
 	Tokens     AccessTokens
@@ -68,6 +74,7 @@ type Deps struct {
 
 type Service struct {
 	repo       Repository
+	companies  Companies
 	sessions   SessionRepository
 	hasher     PasswordHasher
 	tokens     AccessTokens
@@ -91,7 +98,7 @@ func NewService(d Deps) (*Service, error) {
 		d.RefreshTTL = 30 * 24 * time.Hour
 	}
 	return &Service{
-		repo: d.Users, sessions: d.Sessions, hasher: d.Hasher, tokens: d.Tokens, tx: d.Tx,
+		repo: d.Users, companies: d.Companies, sessions: d.Sessions, hasher: d.Hasher, tokens: d.Tokens, tx: d.Tx,
 		accessTTL: d.AccessTTL, refreshTTL: d.RefreshTTL, dummyHash: dummy,
 		now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
 	}, nil
@@ -99,8 +106,8 @@ func NewService(d Deps) (*Service, error) {
 
 // CreateUser cadastra sem conferir quem pede: serve à criação do primeiro ADMIN (bootstrap) e aos
 // testes. Pedido de um usuário passa por CreateUserAs.
-func (s *Service) CreateUser(ctx context.Context, email, password string, role Role) (User, error) {
-	u, err := s.newUser(email, password, role)
+func (s *Service) CreateUser(ctx context.Context, companyID, email, password string, role Role) (User, error) {
+	u, err := s.newUser(companyID, email, password, role)
 	if err != nil {
 		return User{}, err
 	}
@@ -110,16 +117,88 @@ func (s *Service) CreateUser(ctx context.Context, email, password string, role R
 	return u, nil
 }
 
-// CreateUserAs cadastra a pedido de actorID, que precisa ser, dentro da transação, um administrador
+// EnsurePlatformUser cria a conta da plataforma se o e-mail ainda não existe. Se existe com outra senha, grava a
+// nova e encerra as sessões: é assim que essa credencial se troca, porque nenhuma rota a edita. E-mail de uma conta de
+// equipe dá ErrEmailConflict, em vez de promovê-la.
+func (s *Service) EnsurePlatformUser(ctx context.Context, email, password string) (bool, error) {
+	u, err := s.newUser("", email, password, RolePlatform)
+	if err != nil {
+		return false, err
+	}
+	existing, err := s.repo.FindByEmail(ctx, u.Email)
+	if err == nil {
+		if existing.Role != RolePlatform {
+			return false, fmt.Errorf("%w: o e-mail da plataforma já é de uma conta de empresa", ErrEmailConflict)
+		}
+		if s.hasher.Verify(existing.PasswordHash, password) == nil {
+			return false, nil
+		}
+		return false, s.tx.WithinTx(ctx, func(ctx context.Context) error {
+			cur, err := s.repo.FindByIDForUpdate(ctx, existing.ID)
+			if err != nil {
+				return fmt.Errorf("travar conta da plataforma: %w", err)
+			}
+			cur.PasswordHash, cur.UpdatedAt = u.PasswordHash, s.now()
+			if err := s.repo.Update(ctx, cur); err != nil {
+				return fmt.Errorf("trocar senha da plataforma: %w", err)
+			}
+			if err := s.sessions.RevokeUserSessions(ctx, cur.ID, cur.UpdatedAt); err != nil {
+				return fmt.Errorf("revogar sessões da plataforma: %w", err)
+			}
+			return nil
+		})
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return false, fmt.Errorf("buscar conta da plataforma: %w", err)
+	}
+	if err := s.repo.Insert(ctx, u); err != nil {
+		return false, fmt.Errorf("cadastrar conta da plataforma: %w", err)
+	}
+	return true, nil
+}
+
+// enabled diz se a conta pode ter sessão e gravar agora: ela e a empresa dela precisam estar ativas.
+func (s *Service) enabled(ctx context.Context, u User) (bool, error) {
+	if !u.Active || !(Claims{CompanyID: u.CompanyID, Role: u.Role}).consistent() {
+		return false, nil
+	}
+	if u.Role == RolePlatform {
+		return true, nil
+	}
+	ok, err := s.companies.Active(ctx, u.CompanyID)
+	if err != nil {
+		return false, fmt.Errorf("conferir empresa da conta: %w", err)
+	}
+	return ok, nil
+}
+
+// companyOf devolve a empresa de quem pede. Ela nunca muda, então não precisa de trava; a situação e o perfil de
+// quem pede são conferidos por LockActiveAdmins, na transação.
+func (s *Service) companyOf(ctx context.Context, actorID string) (string, error) {
+	actor, err := s.repo.FindByID(ctx, actorID)
+	if errors.Is(err, ErrNotFound) || err == nil && actor.CompanyID == "" {
+		return "", ErrForbidden
+	}
+	if err != nil {
+		return "", fmt.Errorf("buscar quem pede: %w", err)
+	}
+	return actor.CompanyID, nil
+}
+
+// CreateUserAs cadastra na empresa de actorID, que precisa ser, dentro da transação, um administrador
 // ativo; senão, ErrForbidden. Os administradores ativos ficam travados até a gravação, então um
 // rebaixamento de quem pede não passa no meio (decisão perfil-conferido-no-banco).
 func (s *Service) CreateUserAs(ctx context.Context, actorID, email, password string, role Role) (User, error) {
-	u, err := s.newUser(email, password, role) // fora da transação: o bcrypt é lento
+	companyID, err := s.companyOf(ctx, actorID)
+	if err != nil {
+		return User{}, err
+	}
+	u, err := s.newUser(companyID, email, password, role) // fora da transação: o bcrypt é lento
 	if err != nil {
 		return User{}, err
 	}
 	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		admins, err := s.repo.LockActiveAdmins(ctx)
+		admins, err := s.repo.LockActiveAdmins(ctx, companyID)
 		if err != nil {
 			return fmt.Errorf("travar administradores: %w", err)
 		}
@@ -138,7 +217,7 @@ func (s *Service) CreateUserAs(ctx context.Context, actorID, email, password str
 }
 
 // newUser valida os dados e prepara o usuário ativo, com o hash da senha.
-func (s *Service) newUser(email, password string, role Role) (User, error) {
+func (s *Service) newUser(companyID, email, password string, role Role) (User, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return User{}, err
@@ -146,19 +225,19 @@ func (s *Service) newUser(email, password string, role Role) (User, error) {
 	if err := validatePassword(password); err != nil {
 		return User{}, err
 	}
-	if !role.Valid() {
-		return User{}, fmt.Errorf("%w: perfil %q desconhecido", ErrInvalid, role)
+	if !(Claims{CompanyID: companyID, Role: role}).consistent() {
+		return User{}, fmt.Errorf("%w: perfil %q desconhecido ou sem empresa", ErrInvalid, role)
 	}
 	hash, err := s.hasher.Hash(password)
 	if err != nil {
 		return User{}, fmt.Errorf("gerar hash da senha: %w", err)
 	}
 	now := s.now()
-	return User{ID: uuid.NewString(), Email: email, PasswordHash: hash, Role: role, Active: true, CreatedAt: now, UpdatedAt: now}, nil
+	return User{ID: uuid.NewString(), CompanyID: companyID, Email: email, PasswordHash: hash, Role: role, Active: true, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 // Authenticate confere e-mail e senha. Qualquer falha (e-mail inexistente, senha errada,
-// usuário inativo) devolve o mesmo ErrInvalidCredentials, sem dizer qual foi.
+// usuário ou empresa inativos) devolve o mesmo ErrInvalidCredentials, sem dizer qual foi.
 func (s *Service) Authenticate(ctx context.Context, email, password string) (User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	u, err := s.repo.FindByEmail(ctx, email)
@@ -169,7 +248,14 @@ func (s *Service) Authenticate(ctx context.Context, email, password string) (Use
 	if err != nil {
 		return User{}, fmt.Errorf("buscar usuário: %w", err)
 	}
-	if err := s.hasher.Verify(u.PasswordHash, password); err != nil || !u.Active {
+	if err := s.hasher.Verify(u.PasswordHash, password); err != nil {
+		return User{}, ErrInvalidCredentials
+	}
+	ok, err := s.enabled(ctx, u)
+	if err != nil {
+		return User{}, err
+	}
+	if !ok {
 		return User{}, ErrInvalidCredentials
 	}
 	return u, nil
@@ -183,8 +269,9 @@ func (s *Service) Get(ctx context.Context, id string) (User, error) {
 	return u, nil
 }
 
-func (s *Service) List(ctx context.Context) ([]User, error) {
-	us, err := s.repo.List(ctx)
+// List devolve as contas da empresa.
+func (s *Service) List(ctx context.Context, companyID string) ([]User, error) {
+	us, err := s.repo.List(ctx, companyID)
 	if err != nil {
 		return nil, fmt.Errorf("listar usuários: %w", err)
 	}
@@ -202,8 +289,9 @@ type UserPatch struct {
 //   - quem edita (actorID) precisa ser, dentro da transação, um administrador ativo; senão,
 //     ErrForbidden. O perfil do token pode estar até 15 min atrasado, e um ADMIN recém-desativado
 //     ou rebaixado não pode reativar nem promover a si mesmo;
+//   - só contas da mesma empresa; a de outra é ErrNotFound, sem dizer que existe;
 //   - quem edita não desativa nem rebaixa a própria conta;
-//   - o sistema nunca fica sem administrador ativo. Os administradores ativos são travados antes
+//   - a empresa nunca fica sem administrador ativo. Os administradores ativos são travados antes
 //     do usuário, sempre nessa ordem, então dois rebaixamentos simultâneos não passam juntos, e
 //     ninguém rebaixa quem edita enquanto a edição corre;
 //   - desativar ou trocar a senha encerra todas as sessões do usuário.
@@ -218,6 +306,10 @@ func (s *Service) UpdateUser(ctx context.Context, actorID, id string, p UserPatc
 	if actorID == id && demotes {
 		return User{}, fmt.Errorf("%w: você não pode desativar nem rebaixar a própria conta", ErrInvalid)
 	}
+	companyID, err := s.companyOf(ctx, actorID)
+	if err != nil {
+		return User{}, err
+	}
 	hash := ""
 	if p.Password != nil {
 		if err := validatePassword(*p.Password); err != nil {
@@ -231,13 +323,20 @@ func (s *Service) UpdateUser(ctx context.Context, actorID, id string, p UserPatc
 	}
 
 	var out User
-	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		admins, err := s.repo.LockActiveAdmins(ctx)
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		admins, err := s.repo.LockActiveAdmins(ctx, companyID)
 		if err != nil {
 			return fmt.Errorf("travar administradores: %w", err)
 		}
 		if !slices.Contains(admins, actorID) {
 			return ErrForbidden
+		}
+		// A empresa nunca muda: conferir antes de travar evita que dois administradores de empresas diferentes
+		// travem as contas um do outro (deadlock).
+		if target, err := s.repo.FindByID(ctx, id); err != nil {
+			return fmt.Errorf("buscar usuário: %w", err)
+		} else if target.CompanyID != companyID {
+			return fmt.Errorf("buscar usuário: %w", ErrNotFound)
 		}
 		u, err := s.repo.FindByIDForUpdate(ctx, id)
 		if err != nil {

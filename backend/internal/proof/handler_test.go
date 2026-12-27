@@ -14,13 +14,13 @@ type fakeAPI struct {
 	err error
 }
 
-func (f fakeAPI) Status(context.Context) (Status, error) { return f.st, f.err }
+func (f fakeAPI) Status(context.Context, string) (Status, error) { return f.st, f.err }
 
 func get(api fakeAPI) *httptest.ResponseRecorder { return getOnChain(api, 11155111) }
 
 func getOnChain(api fakeAPI, chainID int64) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
-	NewHandler(api, chainID).Register(mux, func(next http.Handler) http.Handler { return next })
+	NewHandler(api, chainID, func(context.Context) string { return "emp-1" }).Register(mux, func(next http.Handler) http.Handler { return next })
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/blockchain/status", nil))
 	return w

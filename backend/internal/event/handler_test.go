@@ -25,7 +25,7 @@ func (f *fakeAPI) Create(_ context.Context, in CreateInput) (Event, error) {
 	f.got = in
 	return f.ev, f.err
 }
-func (f *fakeAPI) ListByProductPage(_ context.Context, _ string, p Page) ([]Event, *Cursor, error) {
+func (f *fakeAPI) ListByProductPage(_ context.Context, _, _ string, p Page) ([]Event, *Cursor, error) {
 	f.page = p
 	return []Event{f.ev}, f.next, f.err
 }
@@ -33,7 +33,7 @@ func (f *fakeAPI) ListByProductPage(_ context.Context, _ string, p Page) ([]Even
 func serve(api *fakeAPI) http.Handler {
 	mux := http.NewServeMux()
 	pass := func(next http.Handler) http.Handler { return next }
-	NewHandler(api).Register(mux, pass, pass)
+	NewHandler(api, func(context.Context) string { return emp }).Register(mux, pass, pass)
 	return mux
 }
 
