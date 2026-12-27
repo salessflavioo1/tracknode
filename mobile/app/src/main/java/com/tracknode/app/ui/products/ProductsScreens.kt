@@ -36,6 +36,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +54,7 @@ import com.tracknode.app.domain.PRODUCT_STATUS_LABEL
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.Seal
 import com.tracknode.app.domain.labelOf
+import com.tracknode.app.domain.txExplorerUrl
 import com.tracknode.app.domain.skuAndLot
 import com.tracknode.app.ui.DetailState
 import com.tracknode.app.ui.ListState
@@ -154,11 +158,17 @@ fun ProductDetailScreen(productId: String, onBack: () -> Unit, onNewEvent: () ->
     val state by vm.state.collectAsStateWithLifecycle()
     val verify by vm.verify.collectAsStateWithLifecycle()
     val canWrite by vm.canWrite.collectAsStateWithLifecycle()
+    val chainId by vm.chainId.collectAsStateWithLifecycle()
 
-    // Volta da tela "Registrar evento": recarrega para mostrar o evento novo ou o pendente.
+    // Volta da tela "Registrar evento": recarrega para mostrar o evento novo ou o pendente. Volta do Etherscan: recarrega
+    // em silêncio, para não apagar o selo que a pessoa acabou de conferir.
+    var openedTx by remember { mutableStateOf(false) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && state is DetailState.Loaded) vm.load() }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && state is DetailState.Loaded) {
+            vm.load(quiet = openedTx)
+            openedTx = false
+        } }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
@@ -177,14 +187,14 @@ fun ProductDetailScreen(productId: String, onBack: () -> Unit, onNewEvent: () ->
         when (val s = state) {
             DetailState.Loading -> LoadingBox()
             is DetailState.Failed -> ErrorWithRetry(s.message, vm::load)
-            is DetailState.Loaded -> DetailContent(s.detail, verify, canWrite, onNewEvent, vm::verifyIntegrity)
+            is DetailState.Loaded -> DetailContent(s.detail, verify, canWrite, chainId, onNewEvent, vm::verifyIntegrity, onTxOpened = { openedTx = true })
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailContent(d: ProductDetail, verify: VerifyState, canWrite: Boolean, onNewEvent: () -> Unit, onVerify: () -> Unit) {
+private fun DetailContent(d: ProductDetail, verify: VerifyState, canWrite: Boolean, chainId: Long?, onNewEvent: () -> Unit, onVerify: () -> Unit, onTxOpened: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val checks = (verify as? VerifyState.Done)?.report?.events?.associateBy { it.eventId }.orEmpty()
     val total = d.pending.size + d.events.size
@@ -224,7 +234,7 @@ private fun DetailContent(d: ProductDetail, verify: VerifyState, canWrite: Boole
                 total == 0 -> Text("Nenhum evento registrado.", color = scheme.onSurfaceVariant)
             }
             d.pending.forEachIndexed { i, e -> PendingEventCard(e, last = d.events.isEmpty() && i == d.pending.lastIndex) }
-            d.events.forEachIndexed { i, e -> EventCard(e, checks[e.id], last = i == d.events.lastIndex) }
+            d.events.forEachIndexed { i, e -> EventCard(e, checks[e.id], txExplorerUrl(chainId, e.onChainTxHash), onTxOpened, last = i == d.events.lastIndex) }
         }
     }
 }

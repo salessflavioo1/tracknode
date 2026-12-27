@@ -15,8 +15,8 @@ android {
         applicationId = "com.tracknode.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Domínio dos QR codes impressos (App Link). Troque por ambiente com -PappLinkHost=...
         val qrHost = providers.gradleProperty("appLinkHost").getOrElse("hml.tracknode.example")
@@ -77,6 +77,18 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
             "Build release exige -Ptracknode.apiBaseUrl.release=https://... (sem valor padrão)"
         }
         require(releaseAppLinkHost.getOrElse("").isNotBlank()) { "Build release exige -PappLinkHost=dominio-do-qr" }
+    }
+}
+
+// Os testes rodam no debug, sem R8, e não veem o que ele remove. Aqui o release falha se o ML Kit perder um construtor
+// que só é chamado por reflexão (o app fecharia ao abrir a aba Escanear; ver proguard-rules.pro).
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
+    val seeds = layout.buildDirectory.file("outputs/mapping/release/seeds.txt")
+    doLast {
+        val kept = seeds.get().asFile.readLines()
+        val registrars = kept.filter { it.startsWith("com.google.mlkit.") && it.endsWith("Registrar") }
+        val broken = registrars.filter { name -> "$name: ${name.substringAfterLast('.')}()" !in kept }
+        check(registrars.isNotEmpty() && broken.isEmpty()) { "O R8 removeu o construtor de classes do ML Kit: $broken" }
     }
 }
 

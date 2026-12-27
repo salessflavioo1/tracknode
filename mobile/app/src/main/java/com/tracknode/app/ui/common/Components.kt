@@ -1,6 +1,10 @@
 package com.tracknode.app.ui.common
 
 import com.tracknode.app.R
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.res.painterResource
@@ -193,7 +197,7 @@ private fun TimelineRow(marker: Color, hollow: Boolean, last: Boolean, content: 
 }
 
 @Composable
-fun EventCard(event: TimelineEvent, check: EventCheck?, last: Boolean = false) {
+fun EventCard(event: TimelineEvent, check: EventCheck?, txUrl: String?, onTxOpened: () -> Unit, last: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     // Antes de conferir: cinza (registrado, mas não verificado) ou âmbar (sem registro). Verde só depois do veredito:
     // um evento adulterado nunca pode parecer aprovado.
@@ -224,12 +228,32 @@ fun EventCard(event: TimelineEvent, check: EventCheck?, last: Boolean = false) {
                 val pending = event.onChainTxHash == null
                 if (pending) Icon(AppIcons.Clock, null, tint = scheme.tertiary, modifier = Modifier.size(14.dp))
                 else if (verdict == Seal.INTACT) Icon(AppIcons.CircleCheck, null, tint = SealColors.Intact, modifier = Modifier.size(14.dp))
-                Text(
-                    "On-chain  ${event.onChainTxHash?.let { shortHash(it) } ?: "pendente"}", style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace, color = if (pending) scheme.tertiary else scheme.onSurface,
-                )
+                if (txUrl != null && event.onChainTxHash != null) {
+                    Text("On-chain", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                    TxLink(shortHash(event.onChainTxHash), txUrl, onTxOpened)
+                } else {
+                    Text(
+                        "On-chain  ${event.onChainTxHash?.let { shortHash(it) } ?: "pendente"}", style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace, color = if (pending) scheme.tertiary else scheme.onSurface,
+                    )
+                }
             }
         }
+    }
+}
+
+/** Transação que abre no Etherscan, no navegador: a prova conferida fora do nosso servidor. */
+@Composable
+private fun TxLink(label: String, url: String, onOpened: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        // runCatching: aparelho sem navegador não pode derrubar o app.
+        Modifier.clickable(onClickLabel = "Ver a transação no Etherscan", role = Role.Button) { runCatching { uriHandler.openUri(url) }.onSuccess { onOpened() } }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = color, textDecoration = TextDecoration.Underline)
+        Icon(AppIcons.ArrowUpRight, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
     }
 }
 

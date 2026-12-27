@@ -17,6 +17,7 @@ import androidx.print.PrintHelper
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.QrMatrix
 import com.tracknode.app.domain.qrMatrix
+import com.tracknode.app.domain.shareText
 import com.tracknode.app.domain.skuAndLot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -85,6 +86,8 @@ class ProductLabels(private val context: Context) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.etiquetas", file)
         val send = Intent(Intent.ACTION_SEND).setType("image/png")
             .putExtra(Intent.EXTRA_STREAM, uri)
+            // Vira a legenda da imagem: quem recebe no próprio celular não tem como escanear o QR, mas toca no link.
+            .putExtra(Intent.EXTRA_TEXT, product.shareText(url))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(null, uri) // leva a permissão de leitura e a miniatura à folha de compartilhamento
         return try {

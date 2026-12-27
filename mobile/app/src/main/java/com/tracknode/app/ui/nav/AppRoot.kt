@@ -3,7 +3,10 @@ package com.tracknode.app.ui.nav
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -130,7 +133,9 @@ private fun MainShell(session: StoredSession) {
         },
     ) { padding ->
         // Só a parte de baixo (barra de abas): o topo é tratado por cada tela, senão o recuo da barra de status contaria duas vezes.
-        NavHost(nav, startDestination = "tab_home", modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
+        // Com o teclado aberto, o conteúdo termina acima dele (a barra de abas, já descontada, fica atrás do teclado).
+        val bottom = PaddingValues(bottom = padding.calculateBottomPadding())
+        NavHost(nav, startDestination = "tab_home", modifier = Modifier.padding(bottom).consumeWindowInsets(bottom).imePadding()) {
             navigation(route = "tab_home", startDestination = "home") {
                 composable("home") { HomeScreen(session.user.email, session.user.role.label) }
             }

@@ -12,6 +12,7 @@ import com.tracknode.app.data.db.ProductEntity
 import com.tracknode.app.domain.PendingEvent
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.TimelineEvent
+import com.tracknode.app.domain.matchesLot
 
 data class ProductList(val items: List<Product>, val offline: Boolean)
 
@@ -31,18 +32,20 @@ class ProductRepository(
     private val events: EventDao,
     private val outbox: OutboxDao,
 ) {
+    /** Baixa sempre a lista inteira e filtra no aparelho: aceita parte do lote e dá o mesmo resultado com e sem rede. */
     suspend fun list(lot: String?): ApiResult<ProductList> {
         val filter = lot?.trim()?.ifEmpty { null }
-        return when (val res = api.listProducts(filter)) {
+        fun List<Product>.ofLot() = if (filter == null) this else filter { it.matchesLot(filter) }
+        return when (val res = api.listProducts()) {
             is ApiResult.Ok -> {
                 products.upsert(res.value.mapIndexed { i, p -> p.toEntity(sortKey = i.toLong()) })
-                ApiResult.Ok(ProductList(res.value, offline = false))
+                ApiResult.Ok(ProductList(res.value.ofLot(), offline = false))
             }
             is ApiResult.Failure ->
                 if (res.error == ApiError.Network) {
-                    val cached = (if (filter == null) products.all() else products.byLot(filter)).map { it.toDomain() }
+                    val cached = products.all().map { it.toDomain() }
                     // Sem nada guardado e sem rede: erro de verdade, não uma lista vazia que pareça "sem produtos".
-                    if (cached.isEmpty() && products.all().isEmpty()) res else ApiResult.Ok(ProductList(cached, offline = true))
+                    if (cached.isEmpty()) res else ApiResult.Ok(ProductList(cached.ofLot(), offline = true))
                 } else {
                     res
                 }

@@ -83,4 +83,6 @@ data class BlockchainStatus(
     val registeredProofs: Long,
     val pendingProofs: Long,
     val registrationFailures: Long,
+    /** Rede das provas; nulo com a blockchain desligada (ou num servidor que ainda não a informa). */
+    val chainId: Long? = null,
 )

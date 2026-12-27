@@ -43,11 +43,12 @@ class ProductDetailViewModelTest {
         Product("p1", name, "sku-1", null, null, null, "CREATED"), events, pending = emptyList(), fromCache = false, eventsUnknown = false,
     )
 
-    private fun vm(loadDetail: suspend () -> ApiResult<ProductDetail>) = ProductDetailViewModel(
+    private fun vm(loadChainId: suspend () -> Long? = { null }, loadDetail: suspend () -> ApiResult<ProductDetail>) = ProductDetailViewModel(
         loadDetail = loadDetail,
         loadVerification = { ApiResult.Failure(ApiError.Network) },
         queue = MutableStateFlow(emptyList<OutboxEntity>()),
         session = flowOf(null),
+        loadChainId = loadChainId,
     )
 
     private fun shownName(vm: ProductDetailViewModel) = (vm.state.value as DetailState.Loaded).detail.product.name
@@ -67,6 +68,30 @@ class ProductDetailViewModelTest {
         runCurrent()
 
         assertEquals("Novo", shownName(vm))
+    }
+
+    @Test
+    fun `a rede do link e pedida so quando ha transacao, uma vez, e nao segura a tela`() = runTest(main) {
+        var tx: String? = null
+        val asked = mutableListOf<CompletableDeferred<Long?>>()
+        val vm = vm(loadChainId = { CompletableDeferred<Long?>().also { asked += it }.await() }) { ApiResult.Ok(detail(events = listOf(event("e1", tx)))) }
+        runCurrent()
+        assertEquals("prova pendente não tem link", 0, asked.size)
+
+        tx = "0x" + "b".repeat(64)
+        vm.load(quiet = true)
+        runCurrent()
+        assertEquals("a tela aparece sem esperar a rede", tx, (vm.state.value as DetailState.Loaded).detail.events.single().onChainTxHash)
+        vm.load(quiet = true)
+        runCurrent()
+        assertEquals("um pedido por vez, mesmo com outra carga no meio", 1, asked.size)
+        asked.single().complete(11_155_111)
+        runCurrent()
+        assertEquals(11_155_111L, vm.chainId.value)
+
+        vm.load()
+        runCurrent()
+        assertEquals("já sabe a rede: não pergunta de novo", 1, asked.size)
     }
 
     @Test

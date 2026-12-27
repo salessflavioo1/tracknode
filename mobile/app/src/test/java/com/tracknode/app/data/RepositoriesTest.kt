@@ -230,6 +230,22 @@ class RepositoriesTest {
     }
 
     @Test
+    fun `filtro por lote aceita parte do texto, sem diferenciar maiuscula nem acento, com e sem rede`() = runBlocking {
+        val body = "[${productJson("p1", "Lote Teste3")},${productJson("p2", "Lote Verão")},${productJson("p3", "28")}]"
+        val repo = productRepo()
+        suspend fun ids(lot: String) = (repo.list(lot) as ApiResult.Ok).value.items.map { it.id }
+
+        repeat(3) { server.enqueue(ok(body)) }
+        assertEquals(listOf("p1"), ids("teste3"))
+        assertEquals(listOf("p2"), ids(" VERAO "))
+        assertEquals(emptyList<String>(), ids("inexistente"))
+
+        server.close()
+        assertEquals(listOf("p1", "p2"), ids("lote"))
+        assertEquals("sem filtro, a lista volta inteira", listOf("p1", "p2", "p3"), (repo.list(null) as ApiResult.Ok).value.items.map { it.id })
+    }
+
+    @Test
     fun `sem rede e sem nada guardado e erro, nao lista vazia`() = runBlocking {
         server.close()
         assertEquals(ApiResult.Failure(ApiError.Network), productRepo().list(null))

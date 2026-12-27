@@ -879,7 +879,7 @@ func TestContratoStatusDaBlockchain(t *testing.T) {
 		t.Run("chaves documentadas, tipos e rede no ar", func(t *testing.T) {
 			c.t = t
 			st := status()
-			wantKeys(t, "status", st, "enabled", "reachable", "contractVerified", "currentBlock", "totalProofs", "registeredProofs", "pendingProofs", "registrationFailures")
+			wantKeys(t, "status", st, "enabled", "reachable", "contractVerified", "currentBlock", "totalProofs", "registeredProofs", "pendingProofs", "registrationFailures", "chainId")
 			if st["enabled"] != true || st["reachable"] != true || st["contractVerified"] != true || st["currentBlock"].(float64) != 42 {
 				t.Errorf("status = %v", st)
 			}

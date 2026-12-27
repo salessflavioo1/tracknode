@@ -16,9 +16,11 @@ type fakeAPI struct {
 
 func (f fakeAPI) Status(context.Context) (Status, error) { return f.st, f.err }
 
-func get(api fakeAPI) *httptest.ResponseRecorder {
+func get(api fakeAPI) *httptest.ResponseRecorder { return getOnChain(api, 11155111) }
+
+func getOnChain(api fakeAPI, chainID int64) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
-	NewHandler(api).Register(mux, func(next http.Handler) http.Handler { return next })
+	NewHandler(api, chainID).Register(mux, func(next http.Handler) http.Handler { return next })
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/blockchain/status", nil))
 	return w
@@ -30,7 +32,7 @@ func TestStatusHandlerJSON(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body)
 	}
-	for _, want := range []string{`"enabled":true`, `"reachable":true`, `"contractVerified":true`, `"currentBlock":7812450`, `"totalProofs":12`, `"registeredProofs":10`, `"pendingProofs":2`, `"registrationFailures":1`} {
+	for _, want := range []string{`"enabled":true`, `"reachable":true`, `"contractVerified":true`, `"currentBlock":7812450`, `"totalProofs":12`, `"registeredProofs":10`, `"pendingProofs":2`, `"registrationFailures":1`, `"chainId":11155111`} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("faltou %s em %s", want, w.Body)
 		}
@@ -40,6 +42,12 @@ func TestStatusHandlerJSON(t *testing.T) {
 func TestStatusHandlerBlocoNuloQuandoARedeNaoResponde(t *testing.T) {
 	w := get(fakeAPI{st: Status{Enabled: true, TotalProofs: 3, PendingProofs: 3}})
 	if !strings.Contains(w.Body.String(), `"currentBlock":null`) || !strings.Contains(w.Body.String(), `"reachable":false`) {
+		t.Fatalf("corpo: %s", w.Body)
+	}
+}
+
+func TestStatusHandlerSemRedeQuandoABlockchainEstaDesligada(t *testing.T) {
+	if w := getOnChain(fakeAPI{}, 0); !strings.Contains(w.Body.String(), `"chainId":null`) {
 		t.Fatalf("corpo: %s", w.Body)
 	}
 }

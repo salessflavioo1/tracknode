@@ -28,3 +28,6 @@ fun qrMatrix(text: String): QrMatrix {
 
 /** "SKU · Lote X", como nas demais telas. */
 fun Product.skuAndLot(): String = listOfNotNull(sku, lotCode?.let { "Lote $it" }).joinToString(" · ")
+
+/** Texto que acompanha a imagem da etiqueta no compartilhamento. O link fica sozinho na última linha, para virar link. */
+fun Product.shareText(url: String): String = "$name\n${skuAndLot()}\n\nVerifique o histórico deste produto:\n$url"

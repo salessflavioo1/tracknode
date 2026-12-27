@@ -23,7 +23,7 @@ Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale c
 - **Offline:** leituras vêm do Room. Evento criado sem rede entra na fila com o `clientEventId` gerado no aparelho e o WorkManager envia quando houver conexão; reenviar nunca duplica. Recusa do servidor (403, 422...) fica visível como "não enviado".
 - **Selo:** o texto diz o resultado (Íntegro, Prova pendente, Adulterado); a cor só reforça.
 - **QR:** `https://<host>/v/<uuid>` abre o produto (App Link); EAN-13 e SKU viram busca por SKU.
-- **Etiqueta:** o detalhe do produto abre a tela "QR code" (todos os perfis, também sem rede se o produto já foi baixado), que gera `https://<appLinkHost>/v/<uuid>` e compartilha ou imprime a etiqueta. O domínio é o do build: não imprima etiquetas definitivas com um APK de teste.
+- **Etiqueta:** o detalhe do produto abre a tela "QR code" (todos os perfis, também sem rede se o produto já foi baixado), que gera `https://<appLinkHost>/v/<uuid>` e compartilha (a imagem com o link da página pública na legenda) ou imprime a etiqueta. O domínio é o do build: não imprima etiquetas definitivas com um APK de teste.
 
 ## Testes instrumentais
 Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. 18 testes.
@@ -56,5 +56,6 @@ Lições que viraram regra:
 - **Keystore não aceita IV escolhido por quem chama** (`Caller-provided IV not permitted`): deixe o provedor gerar (`AesGcmBox`).
 - **Ler o corpo da resposta é leitura de rede bloqueante**: `HttpExecutor` roda em `Dispatchers.IO`, senão respostas em pedaços dão `NetworkOnMainThreadException` na thread principal.
 - **`PreviewView` do CameraX em modo padrão (SurfaceView) vaza por cima de telas roláveis**: use `COMPATIBLE`.
+- **O release passa pelo R8, os testes não:** o ML Kit perdeu um construtor criado por reflexão e o app fechava ao abrir a aba Escanear, só no APK distribuído. A regra está em `proguard-rules.pro` e o build de release confere os construtores. Antes de distribuir um APK, instale o próprio release e abra as quatro abas.
 - Não instalamos o emulador no CI: ele fica para a máquina de quem mexe nesses pontos.
 - O card "Blockchain" da tela Início mostra "Tentativas com falha", não provas: cada rodada do reenvio com a rede fora conta uma.
