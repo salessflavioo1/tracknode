@@ -42,4 +42,12 @@ class ProductQrTest {
         assertEquals("CAF-1", p.skuAndLot())
         assertEquals("CAF-1 · Lote L1", p.copy(lotCode = "L1").skuAndLot())
     }
+
+    @Test
+    fun `o texto compartilhado leva o mesmo link do QR, sozinho na ultima linha`() {
+        val url = productPublicUrl("h.example", id)
+        val text = Product(id, "Café", "CAF-1", null, "L1", null, "CREATED").shareText(url)
+        assertEquals("Café\nCAF-1 · Lote L1\n\nVerifique o histórico deste produto:\n$url", text)
+        assertEquals(read(qrMatrix(url)), text.lines().last())
+    }
 }
