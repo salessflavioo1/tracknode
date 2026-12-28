@@ -150,12 +150,12 @@ type RefreshToken struct {
 
 type User struct {
 	ID                string
-	Email             string
 	PasswordHash      string
 	Role              string
 	Active            bool
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	CompanyID         sql.NullString
+	Email             string
 	PrivacyAcceptedAt sql.NullTime
 }

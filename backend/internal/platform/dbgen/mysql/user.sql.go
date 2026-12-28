@@ -24,7 +24,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id string) (int64, error) {
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE id = ?
+SELECT id, password_hash, role, active, created_at, updated_at, company_id, email, privacy_accepted_at FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -32,20 +32,20 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
 		&i.PasswordHash,
 		&i.Role,
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompanyID,
+		&i.Email,
 		&i.PrivacyAcceptedAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE email = ?
+SELECT id, password_hash, role, active, created_at, updated_at, company_id, email, privacy_accepted_at FROM users WHERE email = ?
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -53,20 +53,20 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
 		&i.PasswordHash,
 		&i.Role,
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompanyID,
+		&i.Email,
 		&i.PrivacyAcceptedAt,
 	)
 	return i, err
 }
 
 const getUserForUpdate = `-- name: GetUserForUpdate :one
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE id = ? FOR UPDATE
+SELECT id, password_hash, role, active, created_at, updated_at, company_id, email, privacy_accepted_at FROM users WHERE id = ? FOR UPDATE
 `
 
 func (q *Queries) GetUserForUpdate(ctx context.Context, id string) (User, error) {
@@ -74,13 +74,13 @@ func (q *Queries) GetUserForUpdate(ctx context.Context, id string) (User, error)
 	var i User
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
 		&i.PasswordHash,
 		&i.Role,
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompanyID,
+		&i.Email,
 		&i.PrivacyAcceptedAt,
 	)
 	return i, err
@@ -118,7 +118,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE company_id = ? ORDER BY email
+SELECT id, password_hash, role, active, created_at, updated_at, company_id, email, privacy_accepted_at FROM users WHERE company_id = ? ORDER BY email
 `
 
 func (q *Queries) ListUsers(ctx context.Context, companyID sql.NullString) ([]User, error) {
@@ -132,13 +132,13 @@ func (q *Queries) ListUsers(ctx context.Context, companyID sql.NullString) ([]Us
 		var i User
 		if err := rows.Scan(
 			&i.ID,
-			&i.Email,
 			&i.PasswordHash,
 			&i.Role,
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompanyID,
+			&i.Email,
 			&i.PrivacyAcceptedAt,
 		); err != nil {
 			return nil, err
