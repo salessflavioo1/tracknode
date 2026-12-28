@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactElement } from 'react'
 import { NotFoundView, VerificationPage } from '../pages/verification'
+import { PrivacyPage } from '../pages/privacy'
 import { PageShell } from '../shared/ui/PageShell'
 import { parseRoute } from './routes'
 
@@ -19,6 +20,7 @@ export function App({ pathname }: Readonly<{ pathname: string }>): ReactElement 
     // Só na página inicial: quem chega pelo QR é o cliente, não a empresa.
     <PageShell footerLink={route.kind === 'home' && <a href="/painel">Acesso da empresa</a>}>
       {route.kind === 'verify' && <VerificationPage key={route.productId} productId={route.productId} />}
+      {route.kind === 'privacy' && <PrivacyPage />}
       {route.kind === 'unknown' && <NotFoundView />}
       {route.kind === 'home' && <HomeHint />}
     </PageShell>

@@ -42,6 +42,6 @@ export const event = (over: Partial<VerifiedEvent> = {}): VerifiedEvent => ({
 })
 
 export const report = (over: Partial<VerificationReport> = {}): VerificationReport => ({
-  product: { id: 'p1', name: 'Café', sku: '1', origin: null, lotCode: null, description: null, status: 'CREATED', companyName: null, collection: null, serialNumber: null, editionSize: null, attributes: [], photoUrl: null },
+  product: { id: 'p1', name: 'Café', sku: '1', origin: null, lotCode: null, description: null, status: 'CREATED', companyName: null, collection: null, serialNumber: null, editionSize: null, attributes: [], photoUrl: null, ownership: null },
   seal: 'INTACT', checkedAt: '2026-12-05T14:32:10.000000Z', chainId: 11155111, events: [event()], ...over,
 })

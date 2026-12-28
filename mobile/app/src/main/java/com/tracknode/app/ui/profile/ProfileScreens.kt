@@ -187,7 +187,7 @@ fun UsersScreen(onBack: () -> Unit) {
 @Composable
 private fun RoleChips(selected: Role, enabled: Boolean = true, onSelect: (Role) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Role.entries.forEach { r -> FilterChip(selected = selected == r, onClick = { onSelect(r) }, enabled = enabled, shape = RoundedCornerShape(10.dp), label = { Text(r.label) }, colors = appChipColors(), border = appChipBorder(selected == r),
+        Role.entries.filter { it != Role.CUSTOMER }.forEach { r -> FilterChip(selected = selected == r, onClick = { onSelect(r) }, enabled = enabled, shape = RoundedCornerShape(10.dp), label = { Text(r.label) }, colors = appChipColors(), border = appChipBorder(selected == r),
             leadingIcon = if (selected == r) { { Icon(Icons.Filled.Check, contentDescription = "Selecionado") } } else null) }
     }
 }

@@ -189,6 +189,39 @@ describe('página de verificação', () => {
     expect(screen.getByText('Adulterado · os dados não conferem com a prova')).toBeInTheDocument()
   })
 
+  it('item com dono: diz que tem dono e como comprar com segurança', async () => {
+    stubFetch(json(200, reportJson({ product: itemJson({ ownership: { hasOwner: true, notice: null, noticeAt: null } }), events: [eventJson({ stage: 'OWNERSHIP', status: 'CLAIMED', location: null })] })))
+    renderApp()
+    expect(await screen.findByText('Tem dono')).toBeInTheDocument()
+    expect(screen.getByText(/Peça ao dono para transferi-lo pelo app/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Posse · Registrado por um dono' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('aviso de roubo aparece sem mudar o selo', async () => {
+    stubFetch(json(200, reportJson({ product: itemJson({ ownership: { hasOwner: true, notice: 'STOLEN', noticeAt: '2026-12-27T21:40:00.000000Z' } }) })))
+    renderApp()
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByRole('heading', { name: 'O dono avisou que este item foi roubado' })).toBeInTheDocument()
+    expect(alert).toHaveTextContent('Desde 27/12/2026. Não compre.')
+    expect(screen.getByRole('heading', { name: 'Íntegro' })).toBeInTheDocument()
+    expect(screen.getByText(/continuam sem alteração/)).toBeInTheDocument()
+  })
+
+  it('aviso em item adulterado não diz que os registros estão sem alteração', async () => {
+    stubFetch(json(200, reportJson({ seal: 'TAMPERED', product: itemJson({ ownership: { hasOwner: true, notice: 'LOST', noticeAt: null } }) })))
+    renderApp()
+    expect(await screen.findByRole('heading', { name: 'O dono avisou que este item foi perdido' })).toBeInTheDocument()
+    expect(screen.queryByText(/continuam sem alteração/)).not.toBeInTheDocument()
+  })
+
+  it('posse não consultada (null) não vira "sem dono"', async () => {
+    stubFetch(json(200, reportJson({ product: itemJson({ ownership: null }) })))
+    renderApp()
+    await screen.findByRole('heading', { level: 1, name: 'Jaqueta X' })
+    expect(screen.queryByText('Posse')).not.toBeInTheDocument()
+  })
+
   it('home: orienta a ler o QR e não consulta o servidor', () => {
     const f = vi.fn()
     vi.stubGlobal('fetch', f)

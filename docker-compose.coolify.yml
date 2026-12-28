@@ -19,6 +19,12 @@ services:
       PLATFORM_EMAIL: ${PLATFORM_EMAIL:-}
       PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:-}
       PHOTOS_DIR: /var/lib/tracknode/photos
+      # Sem SMTP_HOST, o cadastro de cliente e a recuperação de senha ficam desligados (runbook, seção 1).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       RATE_LIMIT: "true"
       # Redes internas do Docker e do Coolify: o Traefik do Coolify (10.x) e o nginx (web, 172.x)
       # ficam na frente da API, que só é alcançável por eles (sem porta publicada).

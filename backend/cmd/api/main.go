@@ -16,6 +16,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/files"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpserver"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/httpx"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/mailer"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
 )
 
@@ -65,7 +66,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	a, err := newApp(cfg.Dialect, db.NewManager(conn), chain, authOpts{
-		Hasher: auth.NewBcryptHasher(), Tokens: tokens, AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL,
+		Hasher: auth.NewBcryptHasher(), Tokens: tokens, AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL, CodeKey: cfg.JWTSecret,
 	})
 	if err != nil {
 		return err
@@ -78,6 +79,18 @@ func run(log *slog.Logger) error {
 	} else {
 		defer func() { _ = disk.Close() }()
 		a.catalog.WithPhotos(catalogPhotos{disk})
+	}
+
+	if cfg.Mail == nil {
+		log.Warn("SMTP_HOST ausente: cadastro de cliente e troca de senha por e-mail desligados")
+	} else {
+		sender, err := mailer.NewSMTP(*cfg.Mail)
+		if err != nil {
+			return err
+		}
+		queue := mailer.NewQueue(sender, log)
+		go queue.Run(ctx)
+		a.users.WithMailer(authMailer{queue})
 	}
 
 	if created, err := a.bootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
@@ -96,6 +109,7 @@ func run(log *slog.Logger) error {
 	}
 
 	go a.retryProofs(ctx, log, cfg.RetryInterval)
+	go a.purgeCodes(ctx, log)
 
 	var chainID int64 // a página pública leva ao explorador da rede das provas
 	if cfg.Chain != nil {
@@ -127,6 +141,22 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	return nil
+}
+
+// purgeCodes apaga de hora em hora os códigos de e-mail vencidos, com o endereço de quem não terminou o cadastro.
+func (a *app) purgeCodes(ctx context.Context, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := a.users.PurgeCodes(ctx); err != nil {
+				log.Warn("códigos de e-mail vencidos não apagados", "erro", err)
+			}
+		}
+	}
 }
 
 // retryProofs reenvia periodicamente as provas pendentes. Falha da blockchain só gera aviso.

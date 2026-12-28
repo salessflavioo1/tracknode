@@ -20,6 +20,7 @@ type Guards struct {
 	Admin         httpx.Middleware // Authenticated + RequireActiveAdmin (perfil conferido no banco)
 	Read          httpx.Middleware // Authenticated + RequireCompany: leitura dos dados da própria empresa
 	Platform      httpx.Middleware // Authenticated + RequirePlatform (perfil conferido no banco)
+	Customer      httpx.Middleware // Authenticated + RequireCustomer (perfil conferido no banco)
 }
 
 // Handler traduz HTTP para o service. Não tem regra de negócio.
@@ -27,6 +28,8 @@ type Handler struct {
 	svc          *Service
 	loginGuard   httpx.Middleware
 	refreshGuard httpx.Middleware
+	codeGuard    httpx.Middleware
+	codeSends    *CodeSends
 	failures     FailureLimiter
 	failureKey   func(*http.Request) string
 }
@@ -55,9 +58,15 @@ func WithLoginFailureLimiter(l FailureLimiter, origin func(*http.Request) string
 	return func(h *Handler) { h.failures, h.failureKey = l, origin }
 }
 
+// WithCodeGuard envolve as rotas que mandam ou conferem código por e-mail (ex.: limite por IP).
+func WithCodeGuard(mw httpx.Middleware) HandlerOption { return func(h *Handler) { h.codeGuard = mw } }
+
+// WithCodeSends limita quantos códigos saem por e-mail.
+func WithCodeSends(l CodeSends) HandlerOption { return func(h *Handler) { h.codeSends = &l } }
+
 func NewHandler(svc *Service, opts ...HandlerOption) *Handler {
 	identity := func(next http.Handler) http.Handler { return next }
-	h := &Handler{svc: svc, loginGuard: identity, refreshGuard: identity}
+	h := &Handler{svc: svc, loginGuard: identity, refreshGuard: identity, codeGuard: identity}
 	for _, o := range opts {
 		o(h)
 	}
@@ -73,6 +82,7 @@ func (h *Handler) Guards() Guards {
 		Admin:         func(next http.Handler) http.Handler { return authn(h.svc.RequireActiveAdmin()(next)) },
 		Read:          func(next http.Handler) http.Handler { return authn(h.svc.RequireCompany()(next)) },
 		Platform:      func(next http.Handler) http.Handler { return authn(h.svc.RequirePlatform()(next)) },
+		Customer:      func(next http.Handler) http.Handler { return authn(h.svc.RequireCustomer()(next)) },
 	}
 }
 
@@ -82,6 +92,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/auth/refresh", h.refreshGuard(http.HandlerFunc(h.refresh)))
 	mux.Handle("POST /api/v1/auth/logout", h.refreshGuard(http.HandlerFunc(h.logout)))
 	h.registerPanel(mux)
+	h.registerCustomer(mux, g.Customer)
 	mux.Handle("GET /api/v1/auth/me", g.Authenticated(http.HandlerFunc(h.me)))
 
 	mux.Handle("GET /api/v1/users", g.Admin(http.HandlerFunc(h.listUsers)))
@@ -94,7 +105,7 @@ type userJSON struct {
 	Email     string  `json:"email"`
 	Role      Role    `json:"role"`
 	Active    bool    `json:"active"`
-	CompanyID *string `json:"companyId"` // null na conta da plataforma
+	CompanyID *string `json:"companyId"` // null na plataforma e no cliente
 }
 
 func toUserJSON(u User) userJSON {

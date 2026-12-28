@@ -76,7 +76,7 @@ func testAuthOpts(t *testing.T) authOpts {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return authOpts{Hasher: auth.BcryptHasher{Cost: bcrypt.MinCost}, Tokens: tokens}
+	return authOpts{Hasher: auth.BcryptHasher{Cost: bcrypt.MinCost}, Tokens: tokens, CodeKey: []byte("chave-de-teste")}
 }
 
 func newTestApp(t *testing.T, e dbtest.Env, chain proof.ChainRegistry) *app {

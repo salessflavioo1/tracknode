@@ -1,11 +1,11 @@
-import { useState, type ReactElement } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { stageLabel, type Company } from '../../../entities/company'
-import { useIssueCodes, useItem, useItemEvents, type Item, type ItemEvent } from '../../../entities/item'
+import { useIssueCodes, useItem, useItemEvents, useItemOwnership, type Item, type ItemEvent } from '../../../entities/item'
 import { useVerification, type VerificationState } from '../../../entities/verification'
 import { CodeSheets, QrSheets, usePrint, type Label } from '../../../features/print-sheets'
 import { RegisterStage } from '../../../features/register-stage'
-import { formatWhen } from '../../../shared/lib/when'
-import { Badge, Button, Failure, Head, Loaded, useLeaveWarning } from '../../../shared/ui/panel'
+import { formatDay, formatWhen } from '../../../shared/lib/when'
+import { Alert, Badge, Button, Failure, Head, Loaded, useLeaveWarning } from '../../../shared/ui/panel'
 
 export function ItemPage({ id, company, writable }: Readonly<{ id: string; company: Company; writable: boolean }>): ReactElement {
   return <Loaded query={useItem(id)}>{(i) => <ItemView item={i} company={company} writable={writable} />}</Loaded>
@@ -131,11 +131,43 @@ function ItemView({ item, company, writable }: Readonly<{ item: Item; company: C
               )}
             </dl>
           </section>
-          {writable && !cancelled && <SecretCode label={label} onPrint={(code) => print(<CodeSheets labels={[label]} codes={new Map([[item.id, code]])} />)} />}
+          <Possession id={item.id}>
+            {writable && !cancelled && <SecretCode label={label} onPrint={(code) => print(<CodeSheets labels={[label]} codes={new Map([[item.id, code]])} />)} />}
+          </Possession>
         </div>
       </div>
       {area}
     </>
+  )
+}
+
+const NOTICE_LABEL: Readonly<Record<string, string>> = { LOST: 'perdido', STOLEN: 'roubado' }
+
+/** Se o item tem dono, nunca quem é. `children`: a emissão do código, que só cabe enquanto não há dono. */
+function Possession({ id, children }: Readonly<{ id: string; children: ReactNode }>): ReactElement {
+  const query = useItemOwnership(id)
+  const title = query.data === undefined ? 'Posse' : !query.data.hasOwner ? 'Posse: sem dono' : `Posse: tem dono${query.data.since === null ? '' : ` desde ${formatDay(query.data.since)}`}`
+  return (
+    <section className="p-card p-stack">
+      <h2 className="p-h2">{title}</h2>
+      <Loaded query={query}>
+        {(o) =>
+          o.hasOwner ? (
+            <>
+              {o.notice !== null && (
+                <Alert>
+                  O dono avisou que este item foi {NOTICE_LABEL[o.notice] ?? o.notice}
+                  {o.noticeAt !== null && ` em ${formatDay(o.noticeAt)}`}.
+                </Alert>
+              )}
+              <p className="p-note">Por privacidade, o TrackNode não mostra quem é. Um código novo só pode ser emitido se o dono devolver o item pelo app.</p>
+            </>
+          ) : (
+            children
+          )
+        }
+      </Loaded>
+    </section>
   )
 }
 
@@ -145,8 +177,7 @@ function SecretCode({ label, onPrint }: Readonly<{ label: Label; onPrint: (code:
   const code = issue.data?.[0]?.secretCode
   useLeaveWarning(code !== undefined)
   return (
-    <section className="p-card p-stack">
-      <h2 className="p-h2">Código secreto</h2>
+    <>
       {code !== undefined ? (
         <>
           <span className="secret">{code}</span>
@@ -157,7 +188,7 @@ function SecretCode({ label, onPrint }: Readonly<{ label: Label; onPrint: (code:
         </>
       ) : (
         <>
-          <p className="p-note">Se o cartão se perdeu ou nunca foi impresso, emita outro. O anterior deixa de valer.</p>
+          <p className="p-note">O cliente registra o item no app com o código secreto. Se a etiqueta se perdeu, emita outro: o código anterior deixa de valer.</p>
           <Failure error={issue.error} />
           {asking ? (
             <div className="p-actions">
@@ -173,6 +204,6 @@ function SecretCode({ label, onPrint }: Readonly<{ label: Label; onPrint: (code:
           )}
         </>
       )}
-    </section>
+    </>
   )
 }

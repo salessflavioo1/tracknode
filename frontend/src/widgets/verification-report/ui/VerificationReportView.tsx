@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { eventsCountLabel, ProductFacts, ProductPhoto, ProductTitle, SealBanner, TimelineEvent, type VerificationReport } from '../../../entities/verification'
+import { eventsCountLabel, OwnerNotice, ProductFacts, ProductPhoto, ProductTitle, SealBanner, TimelineEvent, type VerificationReport } from '../../../entities/verification'
 import { RecheckButton } from '../../../features/recheck-verification'
 import { pluralize } from '../../../shared/lib/format'
 import { eventWindow } from '../model/visibleEvents'
@@ -13,11 +13,12 @@ export function VerificationReportView({ report, refreshing, onRecheck }: Props)
 
   return (
     <div className="report">
+      <OwnerNotice ownership={report.product.ownership} />
       <ProductPhoto product={report.product} />
       <SealBanner seal={report.seal} checkedAt={report.checkedAt} />
       <div className="report__story">
         <ProductTitle product={report.product} />
-        <ProductFacts product={report.product} />
+        <ProductFacts product={report.product} seal={report.seal} />
         <section className="report__timeline" aria-labelledby="timeline-title">
           <div className="report__timeline-head">
             <h2 id="timeline-title">Linha do tempo</h2>

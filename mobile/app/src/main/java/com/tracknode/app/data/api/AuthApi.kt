@@ -12,9 +12,28 @@ class AuthApi(private val http: HttpExecutor, private val json: Json) {
     suspend fun refresh(refreshToken: String): ApiResult<SessionDto> =
         call("POST", seg("auth", "refresh"), json.encodeToString(RefreshRequest.serializer(), RefreshRequest(refreshToken)))
 
-    suspend fun logout(refreshToken: String): ApiResult<Unit> {
+    suspend fun logout(refreshToken: String): ApiResult<Unit> =
+        command(seg("auth", "logout"), json.encodeToString(RefreshRequest.serializer(), RefreshRequest(refreshToken)))
+
+    /** Pede o código por e-mail. A resposta é a mesma, exista ou não a conta. */
+    suspend fun requestSignup(email: String): ApiResult<Unit> = requestCode("signup", email)
+
+    suspend fun requestPasswordReset(email: String): ApiResult<Unit> = requestCode("password-reset", email)
+
+    suspend fun confirmSignup(email: String, code: String, password: String): ApiResult<SessionDto> = call(
+        "POST", seg("auth", "signup", "confirm"),
+        json.encodeToString(ConfirmSignupRequest.serializer(), ConfirmSignupRequest(email, code, password, acceptedPrivacy = true)),
+    )
+
+    suspend fun confirmPasswordReset(email: String, code: String, password: String): ApiResult<SessionDto> =
+        call("POST", seg("auth", "password-reset", "confirm"), json.encodeToString(ConfirmResetRequest.serializer(), ConfirmResetRequest(email, code, password)))
+
+    private suspend fun requestCode(route: String, email: String): ApiResult<Unit> =
+        command(seg("auth", route), json.encodeToString(EmailRequest.serializer(), EmailRequest(email)))
+
+    private suspend fun command(segments: List<String>, body: String): ApiResult<Unit> {
         val reply = try {
-            http.send("POST", seg("auth", "logout"), json = json.encodeToString(RefreshRequest.serializer(), RefreshRequest(refreshToken)))
+            http.send("POST", segments, json = body)
         } catch (_: IOException) {
             return ApiResult.Failure(ApiError.Network)
         }

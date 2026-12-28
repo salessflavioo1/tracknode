@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { labelOf, PRODUCT_STATUS_LABEL } from '../model/labels'
-import type { ProductInfo } from '../model/types'
+import type { ProductInfo, Seal } from '../model/types'
 import './ProductSummary.css'
 
 type Props = Readonly<{ product: ProductInfo }>
@@ -34,7 +34,8 @@ export function ProductTitle({ product }: Props): ReactElement {
   )
 }
 
-export function ProductFacts({ product }: Props): ReactElement {
+export function ProductFacts({ product, seal }: Props & Readonly<{ seal: Seal }>): ReactElement {
+  const { ownership } = product
   return (
     <section className="facts" aria-label="Dados do produto">
       <dl className="product__facts">
@@ -45,7 +46,14 @@ export function ProductFacts({ product }: Props): ReactElement {
         {product.lotCode !== null && <div><dt>Lote</dt><dd className="mono">{product.lotCode}</dd></div>}
         {product.origin !== null && <div><dt>Origem</dt><dd>{product.origin}</dd></div>}
         <div><dt>Situação</dt><dd>{labelOf(PRODUCT_STATUS_LABEL, product.status)}</dd></div>
+        {ownership !== null && <div><dt>Posse</dt><dd>{ownership.hasOwner ? 'Tem dono' : 'Sem dono registrado'}</dd></div>}
       </dl>
+      {ownership?.hasOwner === true && ownership.notice === null && (
+        <p className="product__description">Está comprando este item? Peça ao dono para transferi-lo pelo app. Sem a transferência, ele continua no nome de outra pessoa.</p>
+      )}
+      {ownership !== null && ownership.notice !== null && seal === 'INTACT' && (
+        <p className="product__description">O selo fala dos registros do item, que continuam sem alteração.</p>
+      )}
       {product.description !== null && <p className="product__description">{product.description}</p>}
     </section>
   )

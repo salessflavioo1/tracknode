@@ -10,6 +10,7 @@ export const STAGE_LABEL: Readonly<Record<string, string>> = {
   RECEIPT: 'Recebimento',
   DELIVERY: 'Entrega',
   EXCEPTION: 'Exceção',
+  OWNERSHIP: 'Posse',
 }
 
 export const PRODUCT_STATUS_LABEL: Readonly<Record<string, string>> = {

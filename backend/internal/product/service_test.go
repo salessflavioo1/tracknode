@@ -29,6 +29,9 @@ func (r *fakeRepo) Insert(_ context.Context, p Product) error {
 	r.bySKU[p.SKU], r.byID[p.ID] = p, p
 	return nil
 }
+func (r *fakeRepo) FindByIDForUpdate(ctx context.Context, id string) (Product, error) {
+	return r.FindByID(ctx, id)
+}
 func (r *fakeRepo) FindByID(_ context.Context, id string) (Product, error) {
 	if p, ok := r.byID[id]; ok {
 		return p, nil

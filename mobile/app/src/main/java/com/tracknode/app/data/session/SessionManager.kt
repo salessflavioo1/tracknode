@@ -53,7 +53,31 @@ class SessionManager(
      * sessão recém-aberta (nada fica gravado no aparelho).
      */
     suspend fun login(email: String, password: String, discardOthersQueue: Boolean = false): ApiResult<Unit> {
-        val res = auth.login(email, password)
+        return open(auth.login(email, password), discardOthersQueue)
+    }
+
+    suspend fun requestSignup(email: String): ApiResult<Unit> = auth.requestSignup(email)
+
+    suspend fun requestPasswordReset(email: String): ApiResult<Unit> = auth.requestPasswordReset(email)
+
+    /** A conta de cliente nasce com o código do e-mail e já entra. */
+    suspend fun confirmSignup(email: String, code: String, password: String): ApiResult<Unit> = open(auth.confirmSignup(email, code, password), false)
+
+    suspend fun confirmPasswordReset(email: String, code: String, password: String): ApiResult<Unit> = open(auth.confirmPasswordReset(email, code, password), false)
+
+    /** Sessão nova da mesma conta (troca de senha), sob o lock da renovação para um refresh em andamento não a sobrescrever. */
+    suspend fun replace(session: SessionDto): ApiResult<Unit> = lock.withLock {
+        try {
+            store.write(session.toStored())
+            ApiResult.Ok(Unit)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ApiResult.Failure(ApiError.Storage)
+        }
+    }
+
+    private suspend fun open(res: ApiResult<SessionDto>, discardOthersQueue: Boolean): ApiResult<Unit> {
         if (res !is ApiResult.Ok) return res as ApiResult.Failure
         if (!discardOthersQueue) {
             val others = othersQueued(res.value.user.id)

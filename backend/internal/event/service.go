@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,6 +41,8 @@ type Products interface {
 	// CheckOwned devolve ErrProductNotFound se o produto não existe ou é de outra empresa.
 	CheckOwned(ctx context.Context, companyID, productID string) error
 	ApplyStatus(ctx context.Context, companyID, productID, productStatus string) (ProductSnapshot, error)
+	// Lock trava a linha do produto e devolve o cadastro, sem mudar a situação e sem conferir a empresa.
+	Lock(ctx context.Context, productID string) (ProductSnapshot, error)
 }
 
 // Proofs é a porta para o módulo de prova. Record grava a prova local na transação do ctx
@@ -96,53 +99,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 		if err != nil {
 			return fmt.Errorf("atualizar produto: %w", err)
 		}
-		// Corrente de provas (decisão prova-v2-encadeada): com a linha do produto já travada, o último evento é estável até o commit.
-		now := s.now()
-		prevHash := ""
-		prev, err := s.repo.LatestByProductForUpdate(ctx, in.ProductID)
-		switch {
-		case err == nil:
-			if !allowedAfter(prev.Status, in.Status) {
-				return fmt.Errorf("%w: %s não pode vir depois de %s", ErrOutOfOrder, in.Status, prev.Status)
-			}
-			found, err := s.proofs.Lookup(ctx, []string{prev.ID})
-			if err != nil {
-				return fmt.Errorf("buscar prova do evento anterior: %w", err)
-			}
-			p, ok := found[prev.ID]
-			if !ok {
-				// O evento anterior existe sem prova legível (apagada ou estragada no banco): recomeçar a corrente
-				// com prevHash vazio deixaria apagar o histórico anterior sem rastro. Melhor não gravar.
-				return fmt.Errorf("%w: evento anterior %s sem prova legível", ErrBrokenChain, prev.ID)
-			}
-			prevHash = p.Hash
-			// A linha do tempo é ordenada por OccurredAt: ele nunca volta atrás no mesmo produto, mesmo que o
-			// relógio do servidor volte, senão a ordem da corrente e a da verificação divergiriam.
-			if !now.After(prev.OccurredAt) {
-				now = prev.OccurredAt.Add(time.Microsecond)
-			}
-		case errors.Is(err, ErrNotFound):
-		default:
-			return fmt.Errorf("buscar evento anterior: %w", err)
-		}
 		e := Event{
 			ID: uuid.NewString(), ProductID: in.ProductID, Status: in.Status, Stage: tr.Stage,
-			Location: in.Location, Description: in.Description, OccurredAt: now, RecordedAt: in.RecordedAt.UTC().Truncate(time.Microsecond),
-			LatitudeE5: in.LatitudeE5, LongitudeE5: in.LongitudeE5, AccuracyCm: in.AccuracyCm,
-			ClientEventID: in.ClientEventID, CreatedAt: now,
+			Location: in.Location, Description: in.Description, RecordedAt: in.RecordedAt.UTC().Truncate(time.Microsecond),
+			LatitudeE5: in.LatitudeE5, LongitudeE5: in.LongitudeE5, AccuracyCm: in.AccuracyCm, ClientEventID: in.ClientEventID,
 		}
-		if err := s.repo.Insert(ctx, e); err != nil {
-			return fmt.Errorf("gravar evento: %w", err)
-		}
-		if err := s.proofs.Record(ctx, ProofInput{
-			EventID: e.ID, ProductID: e.ProductID, Status: string(e.Status), Location: e.Location, Description: e.Description,
-			OccurredAt: e.OccurredAt, LatitudeE5: e.LatitudeE5, LongitudeE5: e.LongitudeE5,
-			Product: snap, PrevHash: prevHash,
-		}); err != nil {
-			return fmt.Errorf("gravar prova: %w", err)
-		}
-		created = e
-		return nil
+		created, err = s.append(ctx, e, snap)
+		return err
 	})
 	if errors.Is(err, ErrDuplicateClientEvent) {
 		// Duas requisições com o mesmo clientEventId correram juntas: a outra venceu.
@@ -161,6 +124,91 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 	}
 	s.attachProof(ctx, &created)
 	return created, nil
+}
+
+// append põe o evento no fim da linha do tempo e grava a prova. Roda na transação do ctx, com a linha do produto já
+// travada por quem chama; preenche o instante, que é o do servidor.
+func (s *Service) append(ctx context.Context, e Event, snap ProductSnapshot) (Event, error) {
+	// Corrente de provas (decisão prova-v2-encadeada): com a linha do produto já travada, o último evento é estável até o commit.
+	now := s.now()
+	prevHash := ""
+	prev, err := s.repo.LatestByProductForUpdate(ctx, e.ProductID)
+	switch {
+	case err == nil:
+		if err := s.checkOrder(ctx, prev, e); err != nil {
+			return Event{}, err
+		}
+		found, err := s.proofs.Lookup(ctx, []string{prev.ID})
+		if err != nil {
+			return Event{}, fmt.Errorf("buscar prova do evento anterior: %w", err)
+		}
+		p, ok := found[prev.ID]
+		if !ok {
+			// O evento anterior existe sem prova legível (apagada ou estragada no banco): recomeçar a corrente
+			// com prevHash vazio deixaria apagar o histórico anterior sem rastro. Melhor não gravar.
+			return Event{}, fmt.Errorf("%w: evento anterior %s sem prova legível", ErrBrokenChain, prev.ID)
+		}
+		prevHash = p.Hash
+		// A linha do tempo é ordenada por OccurredAt: ele nunca volta atrás no mesmo produto, mesmo que o
+		// relógio do servidor volte, senão a ordem da corrente e a da verificação divergiriam.
+		if !now.After(prev.OccurredAt) {
+			now = prev.OccurredAt.Add(time.Microsecond)
+		}
+	case errors.Is(err, ErrNotFound):
+	default:
+		return Event{}, fmt.Errorf("buscar evento anterior: %w", err)
+	}
+	e.OccurredAt, e.CreatedAt = now, now
+	if err := s.repo.Insert(ctx, e); err != nil {
+		return Event{}, fmt.Errorf("gravar evento: %w", err)
+	}
+	if err := s.proofs.Record(ctx, ProofInput{
+		EventID: e.ID, ProductID: e.ProductID, Status: string(e.Status), Location: e.Location, Description: e.Description,
+		OccurredAt: e.OccurredAt, LatitudeE5: e.LatitudeE5, LongitudeE5: e.LongitudeE5,
+		Product: snap, PrevHash: prevHash,
+	}); err != nil {
+		return Event{}, fmt.Errorf("gravar prova: %w", err)
+	}
+	return e, nil
+}
+
+// checkOrder confere a ordem das etapas (decisão ordem-das-etapas). Mudança de dono não é etapa: não é barrada por ela, e
+// a etapa nova se compara com a última da equipe, mesmo que o item tenha mudado de dono depois.
+func (s *Service) checkOrder(ctx context.Context, prev, next Event) error {
+	if next.Stage == StageOwnership {
+		return nil
+	}
+	if prev.Stage == StageOwnership {
+		all, err := s.repo.ListByProduct(ctx, next.ProductID)
+		if err != nil {
+			return fmt.Errorf("buscar a última etapa: %w", err)
+		}
+		i := slices.IndexFunc(all, func(e Event) bool { return e.Stage != StageOwnership })
+		if i < 0 {
+			return nil
+		}
+		prev = all[i]
+	}
+	if !allowedAfter(prev.Status, next.Status) {
+		return fmt.Errorf("%w: %s não pode vir depois de %s", ErrOutOfOrder, next.Status, prev.Status)
+	}
+	return nil
+}
+
+// RecordOwnership registra na linha do tempo que o item mudou de dono, sem dizer de quem nem para quem. Roda na
+// transação do ctx, aberta pelo módulo de posse.
+func (s *Service) RecordOwnership(ctx context.Context, productID string, status Status) error {
+	if status != StatusClaimed && status != StatusTransferred {
+		return fmt.Errorf("%w: status de posse %q desconhecido", ErrInvalid, status)
+	}
+	snap, err := s.products.Lock(ctx, productID)
+	if err != nil {
+		return fmt.Errorf("travar produto: %w", err)
+	}
+	_, err = s.append(ctx, Event{
+		ID: uuid.NewString(), ProductID: productID, Status: status, Stage: StageOwnership, RecordedAt: s.now(), ClientEventID: uuid.NewString(),
+	}, snap)
+	return err
 }
 
 // attachProof preenche a prova do evento para a resposta. Falha aqui não falha o Create: o evento

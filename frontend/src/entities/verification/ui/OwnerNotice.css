@@ -1,0 +1,5 @@
+.owner-notice { grid-area: notice; display: flex; gap: 14px; padding: var(--gutter); margin-bottom: 16px; background: #7f1d1d; color: #fff; }
+.owner-notice svg { flex: none; }
+.owner-notice h2 { font: 700 20px/26px var(--font-ui); text-wrap: balance; }
+.owner-notice p { margin-top: 4px; font: 400 14px/20px var(--font-ui); }
+@media (min-width: 960px) { .owner-notice { margin-bottom: 32px; border-radius: var(--radius-card); } }

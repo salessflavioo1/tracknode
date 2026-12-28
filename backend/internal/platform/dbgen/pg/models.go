@@ -32,6 +32,17 @@ type Company struct {
 	ItemLabelPlural       string
 }
 
+type EmailCode struct {
+	Email       string
+	Purpose     string
+	CodeHash    string
+	Attempts    int32
+	SentAt      time.Time
+	ExpiresAt   time.Time
+	WindowStart time.Time
+	WindowSends int32
+}
+
 type Event struct {
 	ID            string
 	ProductID     string
@@ -62,6 +73,20 @@ type ItemCode struct {
 	ProductID string
 	CodeHash  string
 	IssuedAt  time.Time
+}
+
+type ItemOwner struct {
+	ProductID string
+	UserID    string
+	Since     time.Time
+	Notice    sql.NullString
+	NoticeAt  sql.NullTime
+}
+
+type ItemTransfer struct {
+	ProductID string
+	CodeHash  string
+	ExpiresAt time.Time
 }
 
 type Product struct {
@@ -124,12 +149,13 @@ type RefreshToken struct {
 }
 
 type User struct {
-	ID           string
-	Email        string
-	PasswordHash string
-	Role         string
-	Active       bool
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	CompanyID    sql.NullString
+	ID                string
+	Email             string
+	PasswordHash      string
+	Role              string
+	Active            bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	CompanyID         sql.NullString
+	PrivacyAcceptedAt sql.NullTime
 }

@@ -15,6 +15,7 @@ import com.tracknode.app.data.session.SessionManager
 import com.tracknode.app.data.session.StoredSession
 import com.tracknode.app.domain.Role
 import com.tracknode.app.domain.User
+import com.tracknode.app.domain.inviteQrText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -32,11 +33,11 @@ import org.junit.Before
 import org.junit.Test
 
 /** Container de teste: os ViewModels recebem [AppDeps], então rodam na JVM com fakes no lugar do Room e do Keystore. */
-class TestDeps : AppDeps {
+class TestDeps(baseUrl: String = "http://127.0.0.1:9/", session: StoredSession? = StoredSession("acc", Long.MAX_VALUE, "ref", User("u1", "op@x.example", Role.OPERATOR, true))) : AppDeps {
     private val json = Json { ignoreUnknownKeys = true }
-    private val http = HttpExecutor(OkHttpClient(), "http://127.0.0.1:9/".toHttpUrl()) // estes testes não usam a rede
+    private val http = HttpExecutor(OkHttpClient(), baseUrl.toHttpUrl()) // sem baseUrl, o teste não usa a rede
     override val outboxDao = FakeOutboxDao()
-    override val sessionStore = InMemorySessionStore(StoredSession("acc", Long.MAX_VALUE, "ref", User("u1", "op@x.example", Role.OPERATOR, true)))
+    override val sessionStore = InMemorySessionStore(session)
     override val sessions = SessionManager(AuthApi(http, json), sessionStore)
     override val api = TrackNodeApi(http, sessions, json)
     val productDao = FakeProductDao()
@@ -89,6 +90,23 @@ class OtherViewModelsTest {
         vm.handle("11111111-1111-4111-a111-111111111111", fromCamera = true, nowMs = 1) { opened += it }
         assertEquals(1, opened.size)
         assertEquals(null, vm.state.value.error)
+    }
+
+    @Test
+    fun `convite de transferencia so abre para quem pode receber`() {
+        val qr = inviteQrText("K7QM-4XRT-9BWE")
+        val received = mutableListOf<String>()
+        val customer = ScanViewModel(TestDeps(), visitor = true)
+        customer.handle(qr, fromCamera = true, nowMs = 0, invite = { received += it }) { error("não é produto") }
+        assertEquals(listOf("K7QM4XRT9BWE"), received)
+        assertEquals(null, customer.state.value.error)
+
+        val visitor = ScanViewModel(TestDeps(), visitor = true)
+        visitor.handle(qr, fromCamera = true, nowMs = 0) { error("não é produto") }
+        assertTrue(visitor.state.value.error!!.contains("Entre na sua conta"))
+        val team = ScanViewModel(TestDeps())
+        team.handle(qr, fromCamera = true, nowMs = 0) { error("não é produto") }
+        assertTrue(team.state.value.error!!.contains("Só uma conta de cliente"))
     }
 
     @Test

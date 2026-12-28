@@ -1,4 +1,4 @@
-import { list, nullable, num, object, record, str, type Decoded } from '../../../shared/lib/decode'
+import { bool, list, nullable, num, object, record, str, type Decoded } from '../../../shared/lib/decode'
 
 const fields = {
   id: str,
@@ -28,6 +28,9 @@ export type Summary = Decoded<typeof decodeSummary>
 
 export const decodeItemEvent = object({ id: str, status: str, location: nullable(str), description: nullable(str), timestamp: str, onChainTxHash: nullable(str) })
 export type ItemEvent = Decoded<typeof decodeItemEvent>
+
+export const decodeOwnership = object({ hasOwner: bool, since: nullable(str), notice: nullable(str), noticeAt: nullable(str) })
+export type ItemOwnership = Decoded<typeof decodeOwnership>
 
 export const decodeBatch = object({
   results: list(object({ productId: str, event: nullable(object({ id: str })), error: nullable(object({ code: str, message: str })) })),

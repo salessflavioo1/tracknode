@@ -95,7 +95,7 @@ Empresa ── Coleção ── Modelo ── Item (tem o QR) ── Eventos ─
 - **Migrations:** nos dois dialetos, primeiro só com acréscimos (colunas opcionais), para o código anterior continuar funcionando num rollback. A troca do SKU único global pelo único por empresa vem depois, com backup manual antes. Os testes rodam nos quatro bancos.
 - **Painel:** no mesmo `frontend/`, em `/painel`, carregado à parte para não pesar na página pública. O access token fica em memória e o refresh em cookie `HttpOnly`, `Secure` e `SameSite=Strict`, com proteção contra CSRF. Isso complementa a decisão sessao-jwt-e-refresh; o app segue como está.
 - **App:** abre itens sem login e mostra a área da equipe ou a do cliente conforme a conta.
-- **E-mail:** criar conta de cliente exige confirmar o endereço e recuperar senha, o que pede um serviço de envio. Não existe hoje; entra na fase 4.
+- **E-mail:** criar conta de cliente exige confirmar o endereço e recuperar senha, o que pede um serviço de envio. Entrou na fase 4, por SMTP (decisão contas-de-cliente).
 
 ## 8. Fases
 
@@ -104,7 +104,7 @@ Empresa ── Coleção ── Modelo ── Item (tem o QR) ── Eventos ─
 | 1. Base | Empresas, isolamento, coleção, modelo, item numerado, prova v3 e ordem das etapas (API) | Duas empresas não se enxergam; QRs e provas antigas seguem iguais |
 | 2. Operação (na hml desde 2026-12-27, em validação) | Painel web, geração em lote, folhas de impressão, app da equipe ajustado | Uma coleção de 50 peças é criada, impressa e movimentada em hml |
 | 3. Consulta (na hml desde 2026-12-27, em validação) | App sem login; página pública com coleção, número e foto do modelo | Qualquer pessoa escaneia e vê a peça, com e sem app |
-| 4. Posse | Conta de cliente, código secreto, "Meus itens", transferência, perdido ou roubado | Uma peça é assumida e transferida entre duas contas em hml |
+| 4. Posse (na hml desde 2026-12-27, em validação) | Conta de cliente, código secreto, "Meus itens", transferência, perdido ou roubado | Uma peça é assumida e transferida entre duas contas em hml |
 
 - Cada fase é validada em hml antes da seguinte. Telas novas passam pelo desenho aprovado.
 - **O código secreto já é gerado na fase 2**, para as etiquetas impressas servirem na fase 4.
@@ -121,5 +121,5 @@ Antes de abrir contas a clientes reais: política de privacidade, consentimento 
 
 | Ponto | Até quando | Recomendação |
 |---|---|---|
-| Serviço de envio de e-mail | Fase 4 | Provedor pronto, com chave no Coolify |
+| Serviço de envio de e-mail | Antes de produção (em hml, Brevo grátis) | Provedor pronto, com chave no Coolify e domínio próprio |
 | Domínio definitivo | Primeira impressão real | Domínio próprio do TrackNode, comum a todas as empresas |

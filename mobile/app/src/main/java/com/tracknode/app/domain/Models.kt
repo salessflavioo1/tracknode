@@ -3,10 +3,13 @@ package com.tracknode.app.domain
 enum class Role(val label: String) {
     ADMIN("Administrador"),
     OPERATOR("Operador"),
-    AUDITOR("Auditor");
+    AUDITOR("Auditor"),
+
+    /** Conta de cliente, sem empresa: só os próprios itens. */
+    CUSTOMER("Cliente");
 
     /** O auditor só lê: cadastrar produto e registrar evento são ações de ADMIN e OPERATOR. */
-    val canWrite: Boolean get() = this != AUDITOR
+    val canWrite: Boolean get() = this == ADMIN || this == OPERATOR
     val canManageUsers: Boolean get() = this == ADMIN
 }
 
@@ -67,6 +70,8 @@ data class PublicItem(
     val report: VerificationReport,
     val events: List<TimelineEvent>,
     val chainId: Long?,
+    /** Nulo: o servidor não conseguiu consultar. */
+    val ownership: Ownership? = null,
 )
 
 /** Evento criado sem rede, esperando o WorkManager enviar. [rejection] preenchido = o servidor recusou. */

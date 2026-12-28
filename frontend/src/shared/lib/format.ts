@@ -7,6 +7,9 @@ export function formatDateTimeUtc(iso: string): string {
   return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} · ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`
 }
 
+/** "2026-12-05T11:20:00.123456Z" -> "05/12/2026". */
+export const formatDateUtc = (iso: string): string => formatDateTimeUtc(iso).split(' · ')[0] ?? iso
+
 /** Hash longo -> "9f3a1c…e07b52" (6 + 6 caracteres). Hash curto fica como está. */
 export function shortHash(hash: string, edge = 6): string {
   return hash.length <= edge * 2 + 1 ? hash : `${hash.slice(0, edge)}…${hash.slice(-edge)}`

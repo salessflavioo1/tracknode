@@ -11,8 +11,20 @@ import (
 	"time"
 )
 
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = ?
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE id = ?
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE id = ?
 `
 
 func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
@@ -27,12 +39,13 @@ func (q *Queries) GetUser(ctx context.Context, id string) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompanyID,
+		&i.PrivacyAcceptedAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE email = ?
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE email = ?
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -47,12 +60,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompanyID,
+		&i.PrivacyAcceptedAt,
 	)
 	return i, err
 }
 
 const getUserForUpdate = `-- name: GetUserForUpdate :one
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE id = ? FOR UPDATE
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE id = ? FOR UPDATE
 `
 
 func (q *Queries) GetUserForUpdate(ctx context.Context, id string) (User, error) {
@@ -67,23 +81,25 @@ func (q *Queries) GetUserForUpdate(ctx context.Context, id string) (User, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompanyID,
+		&i.PrivacyAcceptedAt,
 	)
 	return i, err
 }
 
 const insertUser = `-- name: InsertUser :exec
-INSERT INTO users (id, company_id, email, password_hash, role, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO users (id, company_id, email, password_hash, role, active, created_at, updated_at, privacy_accepted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertUserParams struct {
-	ID           string
-	CompanyID    sql.NullString
-	Email        string
-	PasswordHash string
-	Role         string
-	Active       bool
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID                string
+	CompanyID         sql.NullString
+	Email             string
+	PasswordHash      string
+	Role              string
+	Active            bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	PrivacyAcceptedAt sql.NullTime
 }
 
 func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
@@ -96,12 +112,13 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 		arg.Active,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.PrivacyAcceptedAt,
 	)
 	return err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, password_hash, role, active, created_at, updated_at, company_id FROM users WHERE company_id = ? ORDER BY email
+SELECT id, email, password_hash, role, active, created_at, updated_at, company_id, privacy_accepted_at FROM users WHERE company_id = ? ORDER BY email
 `
 
 func (q *Queries) ListUsers(ctx context.Context, companyID sql.NullString) ([]User, error) {
@@ -122,6 +139,7 @@ func (q *Queries) ListUsers(ctx context.Context, companyID sql.NullString) ([]Us
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompanyID,
+			&i.PrivacyAcceptedAt,
 		); err != nil {
 			return nil, err
 		}

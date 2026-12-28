@@ -1,25 +1,14 @@
 package com.tracknode.app.ui.login
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import com.tracknode.app.ui.common.BrandWordmark
-import com.tracknode.app.ui.common.ScreenHeader
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,46 +16,37 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tracknode.app.ui.LoginViewModel
+import com.tracknode.app.ui.common.ActionScreen
+import com.tracknode.app.ui.common.ErrorText
+import com.tracknode.app.ui.common.MainButton
+import com.tracknode.app.ui.common.PasswordField
+import com.tracknode.app.ui.common.PlainButton
 import com.tracknode.app.ui.containerViewModel
 
 @Composable
-fun LoginScreen(onBack: () -> Unit) {
+fun LoginScreen(onBack: () -> Unit, onSignup: () -> Unit, onForgot: (email: String) -> Unit) {
     val vm = containerViewModel { LoginViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val expired by vm.sessionExpired.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        ScreenHeader("Entrar como equipe", onBack)
-        Column(
-            // imePadding antes da rolagem: com a tela de borda a borda, o Android não a encolhe e o teclado cobria a senha.
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
-        ) {
-            BrandWordmark(large = true)
-            Text("Rastreabilidade com prova de integridade", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (expired) Text("Sessão expirada. Entre de novo.", color = MaterialTheme.colorScheme.tertiary)
-            OutlinedTextField(
-                value = state.email, onValueChange = vm::onEmail, label = { Text("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
-            )
-            OutlinedTextField(
-                value = state.password, onValueChange = vm::onPassword, label = { Text("Senha") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { vm.submit() }),
-            )
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(onClick = vm::submit, enabled = state.canSubmit, modifier = Modifier.fillMaxWidth()) {
-                if (state.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Entrar")
-            }
-        }
+    ActionScreen("Entrar", onBack, actions = {
+        MainButton("Entrar", vm::submit, enabled = state.canSubmit, busy = state.loading)
+        PlainButton("Criar conta", onSignup)
+    }) {
+        if (expired) Text("Sessão expirada. Entre de novo.", color = MaterialTheme.colorScheme.tertiary)
+        Text("Uma entrada só, para clientes e para a equipe das empresas.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = state.email, onValueChange = vm::onEmail, label = { Text("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
+        )
+        PasswordField(state.password, vm::onPassword, "Senha", onDone = vm::submit)
+        TextButton(onClick = { vm.forgotPassword(onForgot) }, enabled = !state.loading, contentPadding = PaddingValues(0.dp)) { Text("Esqueci a senha") }
+        ErrorText(state.error)
     }
     state.othersQueued?.let { n ->
         AlertDialog(

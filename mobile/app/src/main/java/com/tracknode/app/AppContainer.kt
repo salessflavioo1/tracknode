@@ -85,6 +85,9 @@ class AppContainer(context: Context) : AppDeps {
     /** Item aberto por um QR (App Link), até a tela navegar: a ficha pública sem conta, a da equipe com ela. */
     val pendingDeepLink = MutableStateFlow<String?>(null)
 
+    /** Item em que a pessoa tocou "Este item é meu" antes de ter entrado: abre de novo depois do login. */
+    val afterLogin = MutableStateFlow<String?>(null)
+
     override suspend fun logout() {
         sessions.logout()
         wipeLocalData()

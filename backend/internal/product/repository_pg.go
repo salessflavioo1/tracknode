@@ -40,6 +40,11 @@ func (r *PGRepository) FindByID(ctx context.Context, id string) (Product, error)
 	return fromPG(row, err)
 }
 
+func (r *PGRepository) FindByIDForUpdate(ctx context.Context, id string) (Product, error) {
+	row, err := r.q(ctx).GetProductForUpdate(ctx, id)
+	return fromPG(row, err)
+}
+
 func (r *PGRepository) FindInCompany(ctx context.Context, companyID, id string) (Product, error) {
 	row, err := r.q(ctx).GetCompanyProduct(ctx, dbpg.GetCompanyProductParams{CompanyID: companyID, ID: id})
 	return fromPG(row, err)

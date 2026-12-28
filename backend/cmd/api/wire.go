@@ -17,6 +17,7 @@ import (
 	"github.com/salessflavioo1/tracknode/backend/internal/ownership"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/files"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/mailer"
 	"github.com/salessflavioo1/tracknode/backend/internal/product"
 	"github.com/salessflavioo1/tracknode/backend/internal/proof"
 	"github.com/salessflavioo1/tracknode/backend/internal/verification"
@@ -40,6 +41,7 @@ type authOpts struct {
 	Tokens     auth.AccessTokens
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
+	CodeKey    []byte // chave do HMAC dos códigos enviados por e-mail
 }
 
 // newApp escolhe os repositories do dialeto ativo e liga os módulos pelas portas.
@@ -56,6 +58,7 @@ func newApp(d db.Dialect, m *db.Manager, chain proof.ChainRegistry, ao authOpts)
 type repos struct {
 	users     auth.Repository
 	sessions  auth.SessionRepository
+	codes     auth.CodeRepository
 	companies company.Repository
 	catalog   catalog.Repository
 	products  product.Repository
@@ -69,14 +72,14 @@ func newRepos(d db.Dialect, m *db.Manager) (repos, error) {
 	case db.Postgres:
 		ar := auth.NewPGRepository(m)
 		return repos{
-			users: ar, sessions: ar, companies: company.NewPGRepository(m), catalog: catalog.NewPGRepository(m),
+			users: ar, sessions: ar, codes: ar, companies: company.NewPGRepository(m), catalog: catalog.NewPGRepository(m),
 			products: product.NewPGRepository(m), events: event.NewPGRepository(m), proofs: proof.NewPGRepository(m),
 			ownership: ownership.NewPGRepository(m),
 		}, nil
 	case db.MySQL:
 		ar := auth.NewMySQLRepository(m)
 		return repos{
-			users: ar, sessions: ar, companies: company.NewMySQLRepository(m), catalog: catalog.NewMySQLRepository(m),
+			users: ar, sessions: ar, codes: ar, companies: company.NewMySQLRepository(m), catalog: catalog.NewMySQLRepository(m),
 			products: product.NewMySQLRepository(m), events: event.NewMySQLRepository(m), proofs: proof.NewMySQLRepository(m),
 			ownership: ownership.NewMySQLRepository(m),
 		}, nil
@@ -87,6 +90,7 @@ func newRepos(d db.Dialect, m *db.Manager) (repos, error) {
 func compose(m *db.Manager, r repos, chain proof.ChainRegistry, ao authOpts) (*app, error) {
 	userSvc, err := auth.NewService(auth.Deps{
 		Users: r.users, Companies: authCompanies{r.companies}, Sessions: r.sessions, Hasher: ao.Hasher, Tokens: ao.Tokens, Tx: m, AccessTTL: ao.AccessTTL, RefreshTTL: ao.RefreshTTL,
+		Codes: r.codes, CodeKey: ao.CodeKey,
 	})
 	if err != nil {
 		return nil, err
@@ -96,15 +100,18 @@ func compose(m *db.Manager, r repos, chain proof.ChainRegistry, ao authOpts) (*a
 	eventSvc := event.NewService(r.events, m, eventProducts{productSvc}, eventProofs{proofSvc})
 	proofSvc.WithTimeline(eventSvc) // o reenvio confere o elo na linha do tempo antes de anotá-lo on-chain (decisão sucessora-no-proofregistry)
 	productSvc.WithTimeline(productTimeline{eventSvc})
-	ownershipSvc := ownership.NewService(r.ownership, m, ownershipItems{productSvc})
 	companySvc := company.NewService(r.companies, m, companyAdmins{userSvc}, event.ValidStatus)
+	show := &showcase{companies: companySvc}
+	ownershipSvc := ownership.NewService(r.ownership, m, ownershipItems{productSvc, show}, ownershipAccounts{userSvc}, ownershipTimeline{eventSvc})
+	userSvc.WithPossessions(ownershipSvc)
 	catalogSvc := catalog.NewService(r.catalog, m, catalogItems{productSvc, eventSvc, ownershipSvc})
+	show.catalog = catalogSvc // depois, porque o catálogo depende da posse para emitir os códigos
 	return &app{
 		ownership: ownershipSvc,
 		users:     userSvc, products: productSvc, proofs: proofSvc, events: eventSvc,
 		companies: companySvc,
 		catalog:   catalogSvc,
-		verify:    verification.NewService(verificationProducts{productSvc, companySvc, catalogSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
+		verify:    verification.NewService(verificationProducts{productSvc, show, ownershipSvc}, verificationEvents{eventSvc}, verificationVerifier{proofSvc}),
 	}, nil
 }
 
@@ -142,6 +149,12 @@ func (a *app) bootstrapPlatform(ctx context.Context, email, password string) (bo
 func companyOf(ctx context.Context) string {
 	c, _ := auth.ClaimsFrom(ctx)
 	return c.CompanyID
+}
+
+// userOf dá a conta de quem fez o pedido, para os handlers que não conhecem o módulo auth.
+func userOf(ctx context.Context) string {
+	c, _ := auth.ClaimsFrom(ctx)
+	return c.UserID
 }
 
 // authCompanies adapta company.Repository à porta auth.Companies. Usa o repository, e não o service, porque o
@@ -250,11 +263,84 @@ func (t productTimeline) LastByProducts(ctx context.Context, ids []string) (map[
 	return out, nil
 }
 
+// showcase busca o que só serve para exibir um item: o nome da empresa e a foto do modelo. Nenhum dos dois entra na
+// prova, então falha ao buscá-los deixa a tela sem eles, nunca sem o item nem sem o selo.
+type showcase struct {
+	companies *company.Service
+	catalog   *catalog.Service
+}
+
+func (s *showcase) of(ctx context.Context, p product.Product) (companyName, photoURL string) {
+	co, err := s.companies.Get(ctx, p.CompanyID)
+	if err != nil {
+		slog.WarnContext(ctx, "item sem o nome da empresa", "produto", p.ID, "erro", err)
+	}
+	if p.ModelID == "" {
+		return co.Name, ""
+	}
+	m, err := s.catalog.Model(ctx, p.CompanyID, p.ModelID)
+	if err != nil {
+		slog.WarnContext(ctx, "item sem a foto do modelo", "produto", p.ID, "erro", err)
+	}
+	return co.Name, catalog.PhotoPath(m.PhotoID)
+}
+
+// ownershipAccounts adapta auth.Service à porta ownership.Accounts.
+type ownershipAccounts struct{ svc *auth.Service }
+
+func (a ownershipAccounts) Lock(ctx context.Context, userID string) error {
+	err := a.svc.LockCustomer(ctx, userID)
+	if errors.Is(err, auth.ErrForbidden) {
+		return ownership.ErrAccount
+	}
+	return err
+}
+
+// ownershipTimeline adapta event.Service à porta ownership.Timeline.
+type ownershipTimeline struct{ svc *event.Service }
+
+func (t ownershipTimeline) Record(ctx context.Context, productID string, c ownership.Change) error {
+	status := event.StatusClaimed
+	if c == ownership.Transferred {
+		status = event.StatusTransferred
+	}
+	err := t.svc.RecordOwnership(ctx, productID, status)
+	if errors.Is(err, event.ErrBrokenChain) {
+		return fmt.Errorf("%w: %v", ownership.ErrBrokenChain, err)
+	}
+	return err
+}
+
 // ownershipItems adapta product.Service à porta ownership.Items.
-type ownershipItems struct{ svc *product.Service }
+type ownershipItems struct {
+	svc  *product.Service
+	show *showcase
+}
+
+func (o ownershipItems) Lock(ctx context.Context, id string) (ownership.Item, error) {
+	return toOwnershipItem(o.svc.Lock(ctx, id))
+}
+
+func (o ownershipItems) Details(ctx context.Context, id string) (ownership.Details, error) {
+	p, err := o.svc.GetPublic(ctx, id)
+	if errors.Is(err, product.ErrNotFound) {
+		return ownership.Details{}, ownership.ErrItemNotFound
+	}
+	if err != nil {
+		return ownership.Details{}, err
+	}
+	companyName, photo := o.show.of(ctx, p)
+	return ownership.Details{
+		ID: p.ID, Name: p.Name, SKU: p.SKU, Status: string(p.CurrentStatus), Collection: p.Collection,
+		CompanyName: companyName, PhotoURL: photo, Serial: p.Serial, EditionSize: p.EditionSize,
+	}, nil
+}
 
 func (o ownershipItems) Find(ctx context.Context, companyID, id string) (ownership.Item, error) {
-	p, err := o.svc.Get(ctx, companyID, id)
+	return toOwnershipItem(o.svc.Get(ctx, companyID, id))
+}
+
+func toOwnershipItem(p product.Product, err error) (ownership.Item, error) {
 	if errors.Is(err, product.ErrNotFound) {
 		return ownership.Item{}, ownership.ErrItemNotFound
 	}
@@ -289,10 +375,25 @@ func (p eventProducts) ApplyStatus(ctx context.Context, companyID, productID, st
 	if err != nil {
 		return event.ProductSnapshot{}, fmt.Errorf("ler cadastro do produto: %w", err)
 	}
+	return toSnapshot(pr), nil
+}
+
+func (p eventProducts) Lock(ctx context.Context, productID string) (event.ProductSnapshot, error) {
+	pr, err := p.svc.Lock(ctx, productID)
+	if errors.Is(err, product.ErrNotFound) {
+		return event.ProductSnapshot{}, event.ErrProductNotFound
+	}
+	if err != nil {
+		return event.ProductSnapshot{}, err
+	}
+	return toSnapshot(pr), nil
+}
+
+func toSnapshot(pr product.Product) event.ProductSnapshot {
 	return event.ProductSnapshot{
 		Name: pr.Name, SKU: pr.SKU, Origin: pr.Origin, LotCode: pr.LotCode, Description: pr.Description, CompanyID: pr.CompanyID,
 		Collection: pr.Collection, ModelCode: pr.ModelCode, Serial: pr.Serial, EditionSize: pr.EditionSize, Attributes: pr.Attributes,
-	}, nil
+	}
 }
 
 // proofFields é o que entra na prova, montado do mesmo jeito na criação e na verificação: os dois caminhos passam
@@ -352,11 +453,16 @@ func (p catalogPhotos) Open(ctx context.Context, id string) (io.ReadSeekCloser, 
 	return f, err
 }
 
-// verificationProducts adapta product, company e catalog à porta verification.Products.
+// authMailer adapta mailer.Queue à porta auth.Mailer.
+type authMailer struct{ q *mailer.Queue }
+
+func (m authMailer) Enqueue(msg auth.Mail) error { return m.q.Enqueue(mailer.Message(msg)) }
+
+// verificationProducts adapta product, company, catalog e ownership à porta verification.Products.
 type verificationProducts struct {
 	svc       *product.Service
-	companies *company.Service
-	catalog   *catalog.Service
+	show      *showcase
+	ownership *ownership.Service
 }
 
 func (p verificationProducts) Get(ctx context.Context, id string) (verification.ProductInfo, error) {
@@ -367,21 +473,18 @@ func (p verificationProducts) Get(ctx context.Context, id string) (verification.
 	if err != nil {
 		return verification.ProductInfo{}, err
 	}
-	// Nome e foto não entram na prova: qualquer falha ao buscá-los deixa a página sem eles, nunca sem o selo.
-	co, err := p.companies.Get(ctx, pr.CompanyID)
-	if err != nil {
-		slog.WarnContext(ctx, "verificação sem o nome da empresa", "produto", id, "erro", err)
-	}
-	var photo string
-	if pr.ModelID != "" {
-		m, err := p.catalog.Model(ctx, pr.CompanyID, pr.ModelID)
-		if err != nil {
-			slog.WarnContext(ctx, "verificação sem a foto do modelo", "produto", id, "erro", err)
-		}
-		photo = catalog.PhotoPath(m.PhotoID)
+	companyName, photo := p.show.of(ctx, pr)
+	// A posse também não entra na prova: sem ela, a página sai do mesmo jeito, com o selo.
+	var own *verification.Ownership
+	if po, err := p.ownership.Public(ctx, pr.ID); err != nil {
+		slog.WarnContext(ctx, "verificação sem a posse", "produto", id, "erro", err)
+	} else if po == nil {
+		own = &verification.Ownership{}
+	} else {
+		own = &verification.Ownership{HasOwner: true, Notice: string(po.Notice), NoticeAt: po.NoticeAt}
 	}
 	return verification.ProductInfo{
-		CompanyName: co.Name, PhotoURL: photo,
+		CompanyName: companyName, PhotoURL: photo, Ownership: own,
 		ID: pr.ID, Name: pr.Name, SKU: pr.SKU, Origin: pr.Origin, LotCode: pr.LotCode, Description: pr.Description, Status: string(pr.CurrentStatus),
 		CompanyID: pr.CompanyID, Collection: pr.Collection, ModelCode: pr.ModelCode, Attributes: pr.Attributes, Serial: pr.Serial, EditionSize: pr.EditionSize,
 	}, nil

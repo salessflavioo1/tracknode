@@ -15,6 +15,8 @@ type Repository interface {
 	Insert(ctx context.Context, p Product) error
 	// FindByID não filtra por empresa: é da verificação pública. A equipe usa FindInCompany.
 	FindByID(ctx context.Context, id string) (Product, error)
+	// FindByIDForUpdate também não filtra por empresa, e trava o produto até o fim da transação.
+	FindByIDForUpdate(ctx context.Context, id string) (Product, error)
 	// FindInCompany devolve ErrNotFound também quando o produto é de outra empresa.
 	FindInCompany(ctx context.Context, companyID, id string) (Product, error)
 	FindBySKU(ctx context.Context, companyID, sku string) (Product, error)
@@ -126,7 +128,17 @@ func (s *Service) Get(ctx context.Context, companyID, id string) (Product, error
 	return p, nil
 }
 
-// GetPublic devolve o produto de qualquer empresa. Só a verificação pública usa.
+// Lock trava o produto de qualquer empresa até o fim da transação do ctx. É da posse: o cliente não pertence a
+// empresa nenhuma, e as mudanças de dono e as etapas do mesmo item ficam em fila.
+func (s *Service) Lock(ctx context.Context, id string) (Product, error) {
+	p, err := s.repo.FindByIDForUpdate(ctx, id)
+	if err != nil {
+		return Product{}, fmt.Errorf("travar produto: %w", err)
+	}
+	return p, nil
+}
+
+// GetPublic devolve o produto de qualquer empresa. Só a verificação pública e a posse usam.
 func (s *Service) GetPublic(ctx context.Context, id string) (Product, error) {
 	p, err := s.repo.FindByID(ctx, id)
 	if err != nil {

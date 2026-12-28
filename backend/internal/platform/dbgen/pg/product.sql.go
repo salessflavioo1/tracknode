@@ -161,6 +161,35 @@ func (q *Queries) GetProductBySKU(ctx context.Context, arg GetProductBySKUParams
 	return i, err
 }
 
+const getProductForUpdate = `-- name: GetProductForUpdate :one
+SELECT id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, company_id, model_id, collection_name, model_code, serial_number, edition_size, attributes FROM products WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Trava o item até o fim da transação: é o que põe em fila as mudanças de posse e as etapas do mesmo item.
+func (q *Queries) GetProductForUpdate(ctx context.Context, id string) (Product, error) {
+	row := q.db.QueryRowContext(ctx, getProductForUpdate, id)
+	var i Product
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Sku,
+		&i.Origin,
+		&i.LotCode,
+		&i.Description,
+		&i.CurrentStatus,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompanyID,
+		&i.ModelID,
+		&i.CollectionName,
+		&i.ModelCode,
+		&i.SerialNumber,
+		&i.EditionSize,
+		&i.Attributes,
+	)
+	return i, err
+}
+
 const insertProduct = `-- name: InsertProduct :exec
 INSERT INTO products (id, company_id, name, sku, origin, lot_code, description, current_status, created_at, updated_at, model_id, collection_name, model_code, serial_number, edition_size, attributes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `

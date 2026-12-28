@@ -11,6 +11,8 @@ export const EVENT_STATUS_LABEL: Readonly<Record<string, string>> = {
   SOLD: 'Vendido',
   RETURNED: 'Devolvido',
   CANCELLED: 'Cancelado',
+  CLAIMED: 'Registrado por um dono',
+  TRANSFERRED: 'Transferido para outro dono',
 }
 
 /** Valor desconhecido aparece como veio, nunca como "undefined". */

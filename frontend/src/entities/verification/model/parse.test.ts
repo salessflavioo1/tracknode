@@ -33,6 +33,7 @@ describe('parseReport', () => {
     ['texto', 'ok'],
     ['foto de outro endereço', reportJson({ product: itemJson({ photoUrl: 'https://outro.example/x.jpg' }) })],
     ['característica sem valor', reportJson({ product: itemJson({ attributes: [{ name: 'Cor' }] }) })],
+    ['aviso desconhecido', reportJson({ product: itemJson({ ownership: { hasOwner: true, notice: 'BURNED', noticeAt: null } }) })],
     ['sem produto', reportJson({ product: undefined })],
     ['selo desconhecido', reportJson({ seal: 'VERDE' })],
     ['selo de evento NONE', reportJson({ events: [eventJson({ seal: 'NONE' })] })],

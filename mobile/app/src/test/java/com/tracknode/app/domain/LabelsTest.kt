@@ -17,8 +17,8 @@ class LabelsTest {
     }
 
     // Espelho de event.transitions e product.Status no back-end (docs/api.md).
-    private val backendEventStatus = listOf("CREATED", "MANUFACTURED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_HUB", "STORED", "DELIVERED", "SOLD", "RETURNED", "CANCELLED")
-    private val backendStages = listOf("ORIGIN", "TRANSPORT", "RECEIPT", "DELIVERY", "EXCEPTION")
+    private val backendEventStatus = listOf("CREATED", "MANUFACTURED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "ARRIVED_AT_HUB", "STORED", "DELIVERED", "SOLD", "RETURNED", "CANCELLED", "CLAIMED", "TRANSFERRED")
+    private val backendStages = listOf("ORIGIN", "TRANSPORT", "RECEIPT", "DELIVERY", "EXCEPTION", "OWNERSHIP")
     private val backendProductStatus = listOf("CREATED", "IN_PRODUCTION", "IN_TRANSIT", "IN_WAREHOUSE", "DELIVERED", "SOLD", "RETURNED", "CANCELLED")
 
     @Test
@@ -45,15 +45,16 @@ class LabelsTest {
     @Test
     fun `auditor nao escreve e so admin gerencia usuarios`() {
         assertTrue(Role.ADMIN.canWrite && Role.OPERATOR.canWrite)
-        assertFalse(Role.AUDITOR.canWrite)
+        assertFalse(Role.AUDITOR.canWrite || Role.CUSTOMER.canWrite)
         assertTrue(Role.ADMIN.canManageUsers)
-        assertFalse(Role.OPERATOR.canManageUsers || Role.AUDITOR.canManageUsers)
+        assertFalse(Role.OPERATOR.canManageUsers || Role.AUDITOR.canManageUsers || Role.CUSTOMER.canManageUsers)
     }
 
     @Test
     fun `valores desconhecidos da API caem no lado seguro`() {
         assertEquals(Role.AUDITOR, "ROOT".toRole()) // menor privilégio
         assertEquals(Role.OPERATOR, "OPERATOR".toRole())
+        assertEquals(Role.CUSTOMER, "CUSTOMER".toRole())
         assertEquals(Seal.PENDING, "VERDE".toSeal()) // nunca vira "íntegro" por engano
         assertEquals(Seal.TAMPERED, "TAMPERED".toSeal())
     }

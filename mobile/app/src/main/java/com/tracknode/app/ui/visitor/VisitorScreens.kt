@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -15,16 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -34,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tracknode.app.core.formatWhen
 import com.tracknode.app.domain.EVENT_STATUS_LABEL
+import com.tracknode.app.domain.Ownership
 import com.tracknode.app.domain.PublicItem
 import com.tracknode.app.domain.Seal
 import com.tracknode.app.domain.SealCopy
@@ -49,6 +46,12 @@ import com.tracknode.app.ui.common.ErrorWithRetry
 import com.tracknode.app.ui.common.EventCard
 import com.tracknode.app.ui.common.ItemNumber
 import com.tracknode.app.ui.common.LoadingBox
+import com.tracknode.app.ui.common.MainButton
+import com.tracknode.app.ui.common.NoteBox
+import com.tracknode.app.ui.common.OwnerNoticeBlock
+import com.tracknode.app.ui.common.PhotoBackground
+import com.tracknode.app.ui.common.PlainButton
+import com.tracknode.app.ui.common.SecondButton
 import com.tracknode.app.ui.common.ScreenHeader
 import com.tracknode.app.ui.common.SealBlock
 import com.tracknode.app.ui.common.TimelineHeader
@@ -58,7 +61,7 @@ import kotlinx.coroutines.withContext
 
 /** Abertura do app para quem não entrou. */
 @Composable
-fun WelcomeScreen(onScan: () -> Unit, onTeam: () -> Unit) {
+fun WelcomeScreen(onScan: () -> Unit, onLogin: () -> Unit, onSignup: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
         BrandWordmark()
@@ -74,16 +77,21 @@ fun WelcomeScreen(onScan: () -> Unit, onTeam: () -> Unit) {
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Escanear QR") }
-            OutlinedButton(onClick = onTeam, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Entrar como equipe") }
+            MainButton("Escanear QR", onScan)
+            SecondButton("Entrar", onLogin)
+            PlainButton("Criar conta", onSignup)
         }
     }
 }
 
-/** O mesmo que a página do QR mostra, sem conta. [onScanAnother] nulo: aberta de dentro das abas da equipe. */
+/**
+ * O mesmo que a página do QR mostra. [onScanAnother] nulo: aberta de dentro das abas da equipe. [onClaim] nulo: quem vê não
+ * pode ficar com o item. [onOpenMine]: a conta que entrou pode já ser a dona, e aí o item abre nos dela.
+ */
 @Composable
-fun PublicItemScreen(productId: String, onBack: () -> Unit, onScanAnother: (() -> Unit)? = null) {
-    val vm = containerViewModel { PublicItemViewModel(it, productId) }
+fun PublicItemScreen(productId: String, onBack: () -> Unit, onScanAnother: (() -> Unit)? = null, onClaim: (() -> Unit)? = null, onOpenMine: (() -> Unit)? = null) {
+    val vm = containerViewModel { PublicItemViewModel(it, productId, checkMine = onOpenMine != null) }
+    val mine by vm.mine.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val photo by vm.photo.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
@@ -98,15 +106,22 @@ fun PublicItemScreen(productId: String, onBack: () -> Unit, onScanAnother: (() -
                 }
                 is PublicState.Loaded -> {
                     ModelPhoto(photo)
-                    ItemStory(s.item)
+                    ItemStory(s.item, mine, canClaim = onClaim != null)
                 }
             }
         }
-        if (onScanAnother != null) OutlinedButton(
-            onClick = onScanAnother, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 52.dp),
-        ) { Text("Escanear outro") }
+        val item = (state as? PublicState.Loaded)?.item
+        val claimable = onClaim != null && item?.canBeClaimed() == true
+        if (onScanAnother != null || claimable || mine) Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (mine && onOpenMine != null) MainButton("Abrir nos meus itens", onOpenMine)
+            else if (claimable) MainButton("Este item é meu", onClaim)
+            if (onScanAnother != null) SecondButton("Escanear outro", onScanAnother)
+        }
     }
 }
+
+/** Sem dono (consultado agora) e não cancelado. */
+private fun PublicItem.canBeClaimed(): Boolean = ownership?.hasOwner == false && product.currentStatus != "CANCELLED"
 
 @Composable
 private fun ModelPhoto(bytes: ByteArray?) {
@@ -115,20 +130,18 @@ private fun ModelPhoto(bytes: ByteArray?) {
         value = bytes?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     }
     image?.let {
-        Image(it, contentDescription = "Foto do modelo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(220.dp).background(PHOTO_BACKGROUND))
+        Image(it, contentDescription = "Foto do modelo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(220.dp).background(PhotoBackground))
         Text("Foto ilustrativa do modelo.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-/** O fundo claro da página pública: as fotos de produto costumam ter fundo branco. */
-private val PHOTO_BACKGROUND = Color(0xFFDFE5EE)
-
 @Composable
-private fun ItemStory(item: PublicItem) {
+private fun ItemStory(item: PublicItem, mine: Boolean, canClaim: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val p = item.product
     val checks = item.report.events.associateBy { it.eventId }
     Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item.ownership?.let { o -> o.notice?.let { OwnerNoticeBlock(it, o.noticeAt) } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val muted = MaterialTheme.typography.bodyMedium
             item.fromText().ifEmpty { null }?.let { Text(it, style = muted, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant) }
@@ -142,6 +155,7 @@ private fun ItemStory(item: PublicItem) {
         }
         val summary = SealCopy.summary(item.report.seal, item.report.events.count { it.seal == Seal.TAMPERED })
         SealBlock(item.report.seal, detail = "$summary Conferência: ${formatWhen(item.report.checkedAt)}.")
+        item.ownership?.let { OwnershipNote(it, mine, canClaim && item.canBeClaimed()) }
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TimelineHeader(item.events.size)
             if (item.events.isEmpty()) Text("Nenhuma etapa registrada.", color = scheme.onSurfaceVariant)
@@ -150,4 +164,12 @@ private fun ItemStory(item: PublicItem) {
             }
         }
     }
+}
+
+@Composable
+private fun OwnershipNote(o: Ownership, mine: Boolean, canClaim: Boolean) = when {
+    mine -> NoteBox("Este item é seu", "Ele está registrado em seu nome.")
+    o.hasOwner -> NoteBox("Tem dono", "Está comprando este item? Peça ao dono para transferi-lo pelo app. Sem a transferência, ele continua no nome de outra pessoa.")
+    canClaim -> NoteBox("Sem dono registrado", "Comprou este item? Registre-o em seu nome com o código secreto que veio com ele.")
+    else -> NoteBox("Sem dono registrado", "Ninguém registrou este item em seu nome.")
 }

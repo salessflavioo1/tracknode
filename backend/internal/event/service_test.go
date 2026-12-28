@@ -107,6 +107,11 @@ func (p *fakeProducts) ApplyStatus(_ context.Context, _, id, status string) (Pro
 	return snapshot, nil
 }
 
+func (p *fakeProducts) Lock(_ context.Context, id string) (ProductSnapshot, error) {
+	p.called = append(p.called, "lock:"+id)
+	return snapshot, p.err
+}
+
 func (p *fakeProducts) CheckOwned(_ context.Context, companyID, _ string) error {
 	if companyID != emp {
 		return ErrProductNotFound
@@ -486,5 +491,42 @@ func TestCreateManyRecusaSoOItemQueNaoCabe(t *testing.T) {
 		if _, err := svc.CreateMany(context.Background(), req); !errors.Is(err, ErrInvalid) || repo.inserts != 0 {
 			t.Errorf("%s: err=%v gravados=%d", name, err, repo.inserts)
 		}
+	}
+}
+
+// Mudança de dono não é etapa: não muda a situação do produto, não é barrada pela ordem nem a atrapalha.
+func TestRecordOwnership(t *testing.T) {
+	ctx := context.Background()
+	repo, products, proofs := newFakeRepo(), &fakeProducts{}, &fakeProofs{known: map[string]ProofInfo{}}
+	s := NewService(repo, &fakeTx{}, products, proofs)
+	at := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	repo.byID["venda"] = Event{ID: "venda", ProductID: "p", Status: "SOLD", Stage: StageDelivery, OccurredAt: at}
+	proofs.known["venda"] = ProofInfo{Hash: "abc"}
+	s.now = func() time.Time { return at } // relógio parado: o evento novo ainda fica depois
+	if err := s.RecordOwnership(ctx, "p", "SOLD"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("status de etapa = %v", err)
+	}
+	if err := s.RecordOwnership(ctx, "p", StatusClaimed); err != nil {
+		t.Fatal(err)
+	}
+	last, _ := repo.LatestByProductForUpdate(ctx, "p")
+	if last.Status != StatusClaimed || last.Stage != StageOwnership || last.Description != "" || proofs.recorded[0].PrevHash != "abc" {
+		t.Fatalf("evento = %+v, prova = %+v", last, proofs.recorded)
+	}
+	if len(products.called) != 1 || products.called[0] != "lock:p" {
+		t.Errorf("a situação do produto não muda: %v", products.called)
+	}
+	proofs.known[last.ID] = ProofInfo{Hash: "def"}
+	in := CreateInput{CompanyID: emp, ProductID: "p", RecordedAt: at, ClientEventID: "c1000000-0000-4000-a000-000000000001"}
+	in.Status = "MANUFACTURED"
+	if _, err := s.Create(ctx, in); !errors.Is(err, ErrOutOfOrder) {
+		t.Errorf("fabricar depois de vendido = %v, quero a mesma recusa de antes de ter dono", err)
+	}
+	in.Status = "RETURNED"
+	if _, err := s.Create(ctx, in); err != nil {
+		t.Errorf("devolução de item com dono = %v", err)
+	}
+	if ValidStatus("CLAIMED") {
+		t.Error("a equipe não registra posse")
 	}
 }

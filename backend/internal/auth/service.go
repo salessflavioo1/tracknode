@@ -24,6 +24,8 @@ type Repository interface {
 	// FindByIDForUpdate e LockActiveAdmins travam as linhas lidas até o fim da transação.
 	FindByIDForUpdate(ctx context.Context, id string) (User, error)
 	LockActiveAdmins(ctx context.Context, companyID string) ([]string, error)
+	// Delete apaga a conta e as sessões dela.
+	Delete(ctx context.Context, id string) error
 }
 
 // PasswordHasher esconde o algoritmo de hash (bcrypt hoje) do service.
@@ -70,6 +72,8 @@ type Deps struct {
 	Tx         TxRunner
 	AccessTTL  time.Duration // padrão 15 min
 	RefreshTTL time.Duration // padrão 30 dias
+	Codes      CodeRepository
+	CodeKey    []byte // chave do HMAC dos códigos enviados por e-mail
 }
 
 type Service struct {
@@ -84,6 +88,10 @@ type Service struct {
 	now        func() time.Time
 	// dummyHash é comparado quando o e-mail não existe, para o tempo de resposta não revelar quais e-mails estão cadastrados.
 	dummyHash string
+	codes     CodeRepository
+	codeKey   []byte
+	mailer    Mailer      // nil = cadastro de cliente e troca de senha por e-mail desligados
+	ownership Possessions // ligado depois da construção, porque o módulo de posse depende deste
 }
 
 func NewService(d Deps) (*Service, error) {
@@ -99,7 +107,7 @@ func NewService(d Deps) (*Service, error) {
 	}
 	return &Service{
 		repo: d.Users, companies: d.Companies, sessions: d.Sessions, hasher: d.Hasher, tokens: d.Tokens, tx: d.Tx,
-		accessTTL: d.AccessTTL, refreshTTL: d.RefreshTTL, dummyHash: dummy,
+		accessTTL: d.AccessTTL, refreshTTL: d.RefreshTTL, dummyHash: dummy, codes: d.Codes, codeKey: d.CodeKey,
 		now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
 	}, nil
 }
@@ -128,7 +136,7 @@ func (s *Service) EnsurePlatformUser(ctx context.Context, email, password string
 	existing, err := s.repo.FindByEmail(ctx, u.Email)
 	if err == nil {
 		if existing.Role != RolePlatform {
-			return false, fmt.Errorf("%w: o e-mail da plataforma já é de uma conta de empresa", ErrEmailConflict)
+			return false, fmt.Errorf("%w: o e-mail da plataforma já é de outra conta", ErrEmailConflict)
 		}
 		if s.hasher.Verify(existing.PasswordHash, password) == nil {
 			return false, nil
@@ -157,12 +165,12 @@ func (s *Service) EnsurePlatformUser(ctx context.Context, email, password string
 	return true, nil
 }
 
-// enabled diz se a conta pode ter sessão e gravar agora: ela e a empresa dela precisam estar ativas.
+// enabled diz se a conta pode ter sessão e gravar agora: ela e a empresa dela, se houver, precisam estar ativas.
 func (s *Service) enabled(ctx context.Context, u User) (bool, error) {
 	if !u.Active || !(Claims{CompanyID: u.CompanyID, Role: u.Role}).consistent() {
 		return false, nil
 	}
-	if u.Role == RolePlatform {
+	if u.CompanyID == "" {
 		return true, nil
 	}
 	ok, err := s.companies.Active(ctx, u.CompanyID)

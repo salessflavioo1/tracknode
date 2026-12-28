@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.net.Uri
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
@@ -42,10 +44,13 @@ import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import kotlinx.coroutines.launch
 import com.tracknode.app.data.session.StoredSession
+import com.tracknode.app.domain.Role
 import com.tracknode.app.ui.appContainer
 import com.tracknode.app.ui.common.AppIcons
 import com.tracknode.app.ui.home.HomeScreen
 import com.tracknode.app.ui.login.LoginScreen
+import com.tracknode.app.ui.login.ResetPasswordScreen
+import com.tracknode.app.ui.login.SignupScreen
 import com.tracknode.app.ui.visitor.PublicItemScreen
 import com.tracknode.app.ui.visitor.WelcomeScreen
 import com.tracknode.app.ui.products.NewEventScreen
@@ -63,7 +68,7 @@ private sealed interface Gate {
     data class LoggedIn(val session: StoredSession) : Gate
 }
 
-/** Sem sessão: consulta pública e a entrada da equipe. Com sessão: as quatro abas. A decisão vem do armazenamento, então sair ou expirar troca a tela sozinho. */
+/** Sem sessão: consulta pública, entrar e criar conta. Com sessão: as abas da equipe ou as do cliente. A decisão vem do armazenamento, então sair ou expirar troca a tela sozinho. */
 @Composable
 fun AppRoot() {
     val container = appContainer()
@@ -77,7 +82,13 @@ fun AppRoot() {
     when (val g = gate) {
         Gate.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         Gate.LoggedOut -> VisitorShell()
-        is Gate.LoggedIn -> MainShell(g.session)
+        is Gate.LoggedIn -> {
+            LaunchedEffect(Unit) { // o item em que tocaram "Este item é meu" antes de entrar
+                container.afterLogin.value?.let { container.pendingDeepLink.value = it }
+                container.afterLogin.value = null
+            }
+            if (g.session.user.role == Role.CUSTOMER) CustomerShell(g.session) else MainShell(g.session)
+        }
     }
 }
 
@@ -89,14 +100,24 @@ private fun VisitorShell() {
     val pendingLink by container.pendingDeepLink.collectAsStateWithLifecycle()
 
     NavHost(nav, startDestination = "welcome") {
-        composable("welcome") { WelcomeScreen(onScan = { nav.navigate("scan") }, onTeam = { nav.navigate("login") }) }
+        composable("welcome") { WelcomeScreen(onScan = { nav.navigate("scan") }, onLogin = { nav.navigate("login") }, onSignup = { nav.navigate("signup") }) }
         composable("scan") { ScanScreen(onOpenProduct = { nav.navigate("item/$it") }, onBack = { nav.popBackStack() }) }
         composable("item/{id}", listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-            PublicItemScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onScanAnother = { nav.navigate("scan") { popUpTo("welcome") } })
+            val id = entry.arguments?.getString("id").orEmpty()
+            PublicItemScreen(
+                id, onBack = { nav.popBackStack() }, onScanAnother = { nav.navigate("scan") { popUpTo("welcome") } },
+                onClaim = { container.afterLogin.value = id; nav.navigate("login") },
+            )
         }
-        composable("login") { LoginScreen(onBack = { nav.popBackStack() }) }
+        composable("login") {
+            LoginScreen(onBack = { nav.popBackStack() }, onSignup = { nav.navigate("signup") { launchSingleTop = true } }, onForgot = { nav.navigate("reset/${Uri.encode(it)}") })
+        }
+        composable("signup") { SignupScreen(onBack = { nav.popBackStack() }, onHaveAccount = { nav.navigate("login") { popUpTo("signup") { inclusive = true }; launchSingleTop = true } }) }
+        composable("reset/{email}", listOf(navArgument("email") { type = NavType.StringType })) { entry ->
+            ResetPasswordScreen(entry.arguments?.getString("email").orEmpty(), onBack = { nav.popBackStack() })
+        }
     }
-    // Sessão que expirou é da equipe: volta direto ao login, com o aviso.
+    // Sessão que expirou: volta direto ao login, com o aviso.
     var expiredHandled by rememberSaveable { mutableStateOf(false) } // só uma vez: girar a tela não traz o login de volta
     LaunchedEffect(Unit) {
         if (container.sessions.expired.value && !expiredHandled) nav.navigate("login") { launchSingleTop = true }
@@ -110,7 +131,7 @@ private fun VisitorShell() {
     }
 }
 
-private data class Tab(val graph: String, val start: String, val label: String?, val icon: ImageVector)
+internal data class Tab(val graph: String, val start: String, val label: String?, val icon: ImageVector)
 
 private val TABS = listOf(
     Tab("tab_home", "home", "Início", AppIcons.Home),
@@ -141,7 +162,7 @@ private fun MainShell(session: StoredSession) {
         pendingLink?.let { id ->
             container.pendingDeepLink.value = null
             // Primeiro a raiz da aba (o leitor), depois o produto por cima: assim "voltar" e tocar na aba levam ao leitor.
-            nav.navigate("tab_scan") { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true }
+            nav.openTab("tab_scan", restore = false)
             nav.navigate("scan/product/$id")
         }
     }
@@ -149,32 +170,7 @@ private fun MainShell(session: StoredSession) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar {
-                TABS.forEach { tab ->
-                    val selected = backStack?.destination?.hierarchy?.any { it.route == tab.graph } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            // Tocar na aba já aberta a reinicia na raiz; em outra aba, retoma a pilha em que ela estava.
-                            if (selected) nav.navigate(tab.graph) {
-                                popUpTo(tab.graph) { inclusive = true }
-                                launchSingleTop = true
-                            } else nav.navigate(tab.graph) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(tab.icon, contentDescription = null) },
-                        label = { Text(tab.label ?: company.itemLabelPlural, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    )
-                }
-            }
+            TabBar(TABS, nav, backStack) { it.label ?: company.itemLabelPlural }
         },
     ) { padding ->
         // Só a parte de baixo (barra de abas): o topo é tratado por cada tela, senão o recuo da barra de status contaria duas vezes.
@@ -208,6 +204,39 @@ private fun MainShell(session: StoredSession) {
             }
         }
     }
+}
+
+@Composable
+internal fun TabBar(tabs: List<Tab>, nav: NavHostController, current: NavBackStackEntry?, label: (Tab) -> String) {
+    NavigationBar {
+        tabs.forEach { tab ->
+            val selected = current?.destination?.hierarchy?.any { it.route == tab.graph } == true
+            NavigationBarItem(
+                selected = selected,
+                onClick = {
+                    // Tocar na aba já aberta a reinicia na raiz; em outra aba, retoma a pilha em que ela estava.
+                    if (selected) nav.navigate(tab.graph) {
+                        popUpTo(tab.graph) { inclusive = true }
+                        launchSingleTop = true
+                    } else nav.openTab(tab.graph)
+                },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(label(tab), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+        }
+    }
+}
+
+/** Troca de aba guardando a pilha da que fica. Sem [restore], a nova começa na raiz. */
+internal fun NavHostController.openTab(graph: String, restore: Boolean = true) = navigate(graph) {
+    popUpTo(this@openTab.graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = restore
 }
 
 /** Detalhe do produto e registro de evento, repetidos em cada aba para que cada uma tenha a própria pilha. */

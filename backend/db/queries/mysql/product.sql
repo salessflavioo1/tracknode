@@ -5,6 +5,10 @@ INSERT INTO products (id, company_id, name, sku, origin, lot_code, description, 
 -- name: GetProduct :one
 SELECT * FROM products WHERE id = ?;
 
+-- Trava o item até o fim da transação: é o que põe em fila as mudanças de posse e as etapas do mesmo item.
+-- name: GetProductForUpdate :one
+SELECT * FROM products WHERE id = ? FOR UPDATE;
+
 -- name: GetCompanyProduct :one
 SELECT * FROM products WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id);
 

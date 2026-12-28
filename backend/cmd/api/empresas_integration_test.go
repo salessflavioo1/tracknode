@@ -250,7 +250,7 @@ func TestMigracaoComDadosAnteriores(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
 		ctx := context.Background()
 		// O dbtest entrega o banco já migrado: apaga tudo e sobe só até a 0006.
-		for _, tb := range []string{"item_codes", "proofs", "events", "products", "item_batches", "product_models", "collections", "refresh_tokens", "users", "companies", "schema_migrations"} {
+		for _, tb := range []string{"item_transfers", "item_owners", "email_codes", "item_codes", "proofs", "events", "products", "item_batches", "product_models", "collections", "refresh_tokens", "users", "companies", "schema_migrations"} {
 			e.Exec(t, "DROP TABLE "+tb)
 		}
 		dir := path.Join("migrations", string(e.Dialect))

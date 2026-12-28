@@ -1,4 +1,4 @@
-.report { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'photo' 'title' 'seal' 'facts' 'caption' 'timeline' 'actions' 'how'; align-items: start; }
+.report { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'notice' 'photo' 'title' 'seal' 'facts' 'caption' 'timeline' 'actions' 'how'; align-items: start; }
 .report > .seal { grid-area: seal; }
 .report__story { display: contents; } /* no celular o selo entra entre o nome e os dados */
 .report__timeline { grid-area: timeline; padding: 32px var(--gutter) 0; }
@@ -15,7 +15,7 @@
 .report__how p { font: 400 14px/22px var(--font-ui); color: var(--muted); }
 
 @media (min-width: 960px) {
-  .report { grid-template-columns: 400px minmax(0, 1fr); column-gap: 72px; grid-template-rows: auto auto auto auto 1fr auto; grid-template-areas: 'photo story' 'caption story' 'seal story' 'actions story' '. story' '. how'; padding: 48px 0 0; }
+  .report { grid-template-columns: 400px minmax(0, 1fr); column-gap: 72px; grid-template-rows: auto auto auto auto auto 1fr auto; grid-template-areas: 'notice notice' 'photo story' 'caption story' 'seal story' 'actions story' '. story' '. how'; padding: 48px 0 0; }
   .report__story { display: block; grid-area: story; }
   .report__timeline { padding: 0; }
   .report__actions { padding: 24px 0 0; }

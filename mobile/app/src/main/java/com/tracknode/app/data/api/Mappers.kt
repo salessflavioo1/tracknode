@@ -4,6 +4,10 @@ import com.tracknode.app.domain.BlockchainStatus
 import com.tracknode.app.domain.Attribute
 import com.tracknode.app.domain.Company
 import com.tracknode.app.domain.EventCheck
+import com.tracknode.app.domain.ItemCard
+import com.tracknode.app.domain.OwnedItem
+import com.tracknode.app.domain.OwnerNotice
+import com.tracknode.app.domain.Ownership
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.PublicItem
 import com.tracknode.app.domain.Role
@@ -50,7 +54,7 @@ fun PublicItemDto.toDomain() = PublicItem(
         Product(id, name, sku, origin, lotCode, description, status, collection, serialNumber, editionSize, attributes.map { Attribute(it.name, it.value) })
     },
     companyName = product.companyName,
-    photoId = product.photoUrl?.substringAfterLast('/')?.ifBlank { null },
+    photoId = product.photoUrl.toPhotoId(),
     report = VerificationReport(seal.toSeal(), checkedAt, events.map { EventCheck(it.id, it.seal.toSeal(), it.onChainChecked) }),
     events = events.map {
         TimelineEvent(
@@ -59,4 +63,15 @@ fun PublicItemDto.toDomain() = PublicItem(
         )
     },
     chainId = chainId,
+    ownership = product.ownership?.let { Ownership(it.hasOwner, it.notice?.toNotice(), it.noticeAt) },
 )
+
+private fun String?.toPhotoId(): String? = this?.substringAfterLast('/')?.ifBlank { null }
+
+private fun String.toNotice(): OwnerNotice? = OwnerNotice.entries.firstOrNull { it.name == this }
+
+fun OwnedItemDto.toCard() = ItemCard(
+    Product(productId, name, sku, null, null, null, status, collection, serialNumber, editionSize), companyName, photoUrl.toPhotoId(),
+)
+
+fun OwnedItemDto.toDomain() = OwnedItem(toCard(), since, notice?.toNotice(), noticeAt, transferExpiresAt)

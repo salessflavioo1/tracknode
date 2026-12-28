@@ -37,7 +37,7 @@ class ItemsTest {
     fun `etapas da empresa com os nomes dela, sempre com devolvido e cancelado`() {
         val company = Company("Peça", "Peças", listOf(Step("SOLD", "Vendida"), Step("STORED", "No ateliê")))
         assertEquals("na ordem da cadeia", listOf("STORED", "SOLD", "RETURNED", "CANCELLED"), company.offeredStages)
-        assertEquals(EVENT_STATUS_LABEL.keys - "CREATED", Company.DEFAULT.offeredStages.toSet())
+        assertEquals("a posse não é etapa da equipe", EVENT_STATUS_LABEL.keys - setOf("CREATED", "CLAIMED", "TRANSFERRED"), Company.DEFAULT.offeredStages.toSet())
         assertEquals("No ateliê", company.stageOf(jacket))
         assertEquals("Em trânsito", company.stageLabel("IN_TRANSIT"))
         assertEquals("sem a última etapa vale o status geral", "Em armazém", company.stageOf(jacket.copy(lastStatus = null)))

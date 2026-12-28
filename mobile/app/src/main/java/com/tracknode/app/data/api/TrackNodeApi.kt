@@ -4,9 +4,13 @@ import com.tracknode.app.data.session.RefreshOutcome
 import com.tracknode.app.data.session.SessionManager
 import com.tracknode.app.domain.BlockchainStatus
 import com.tracknode.app.domain.Company
+import com.tracknode.app.domain.ItemCard
+import com.tracknode.app.domain.OwnedItem
+import com.tracknode.app.domain.OwnerNotice
 import com.tracknode.app.domain.Product
 import com.tracknode.app.domain.PublicItem
 import com.tracknode.app.domain.TimelineEvent
+import com.tracknode.app.domain.TransferInvite
 import com.tracknode.app.domain.User
 import com.tracknode.app.domain.VerificationReport
 import kotlinx.serialization.DeserializationStrategy
@@ -75,6 +79,53 @@ class TrackNodeApi(
 
     suspend fun updateUser(id: String, req: UpdateUserRequest): ApiResult<User> =
         send("PATCH", seg("users", id), json.encodeToString(UpdateUserRequest.serializer(), req), UserDto.serializer()).map { it.toDomain() }
+
+    // ---- conta de cliente e posse (decisões contas-de-cliente e posse-dos-itens) ----
+
+    suspend fun myItems(): ApiResult<List<OwnedItem>> =
+        get(seg("my", "items"), serializer = ListSerializer(OwnedItemDto.serializer())).map { l -> l.map { it.toDomain() } }
+
+    suspend fun myItem(id: String): ApiResult<OwnedItem> = get(seg("my", "items", id), serializer = OwnedItemDto.serializer()).map { it.toDomain() }
+
+    suspend fun claim(productId: String, secretCode: String): ApiResult<OwnedItem> =
+        send("POST", seg("my", "items"), json.encodeToString(ClaimRequest.serializer(), ClaimRequest(productId, secretCode)), OwnedItemDto.serializer()).map { it.toDomain() }
+
+    suspend fun release(productId: String): ApiResult<Unit> = command("POST", seg("my", "items", productId, "release"))
+
+    suspend fun setNotice(productId: String, notice: OwnerNotice): ApiResult<Unit> =
+        command("PUT", seg("my", "items", productId, "notice"), json.encodeToString(NoticeRequest.serializer(), NoticeRequest(notice.name)))
+
+    suspend fun clearNotice(productId: String): ApiResult<Unit> = command("DELETE", seg("my", "items", productId, "notice"))
+
+    suspend fun startTransfer(productId: String): ApiResult<TransferInvite> =
+        authed("POST", seg("my", "items", productId, "transfer"), emptyMap(), null, InviteDto.serializer()).map { TransferInvite(it.code, it.expiresAt) }
+
+    suspend fun cancelTransfer(productId: String): ApiResult<Unit> = command("DELETE", seg("my", "items", productId, "transfer"))
+
+    suspend fun previewTransfer(code: String): ApiResult<ItemCard> =
+        send("POST", seg("transfers", "preview"), json.encodeToString(CodeRequest.serializer(), CodeRequest(code)), OwnedItemDto.serializer()).map { it.toCard() }
+
+    suspend fun acceptTransfer(code: String): ApiResult<OwnedItem> =
+        send("POST", seg("transfers", "accept"), json.encodeToString(CodeRequest.serializer(), CodeRequest(code)), OwnedItemDto.serializer()).map { it.toDomain() }
+
+    /** O servidor encerra as outras sessões e devolve uma nova, que substitui a guardada. */
+    suspend fun changePassword(current: String, new: String): ApiResult<Unit> {
+        val body = json.encodeToString(ChangePasswordRequest.serializer(), ChangePasswordRequest(current, new))
+        return when (val r = send("POST", seg("account", "password"), body, SessionDto.serializer())) {
+            is ApiResult.Failure -> r
+            is ApiResult.Ok -> sessions.replace(r.value)
+        }
+    }
+
+    suspend fun deleteAccount(password: String): ApiResult<Unit> =
+        command("POST", seg("account", "delete"), json.encodeToString(PasswordRequest.serializer(), PasswordRequest(password)))
+
+    /** Rota que não devolve corpo. */
+    private suspend fun command(method: String, segments: List<String>, body: String? = null): ApiResult<Unit> =
+        when (val r = authedReply(method, segments, emptyMap(), body)) {
+            is ApiResult.Failure -> r
+            is ApiResult.Ok -> if (r.value.status in 200..299) ApiResult.Ok(Unit) else ApiResult.Failure(r.value.toHttpError(json))
+        }
 
     private suspend fun <T> get(segments: List<String>, query: Map<String, String> = emptyMap(), serializer: DeserializationStrategy<T>): ApiResult<T> =
         authed("GET", segments, query, null, serializer)

@@ -32,6 +32,8 @@ const (
 	StageReceipt   Stage = "RECEIPT"
 	StageDelivery  Stage = "DELIVERY"
 	StageException Stage = "EXCEPTION"
+	// StageOwnership: mudança de dono (decisão posse-dos-itens). Não é etapa da equipe e não muda a situação do produto.
+	StageOwnership Stage = "OWNERSHIP"
 )
 
 // transition liga o status do evento à etapa e ao status que o produto assume (mesma tabela do protótipo).
@@ -54,7 +56,14 @@ var transitions = map[Status]transition{
 	"CANCELLED":        {StageException, "CANCELLED"},
 }
 
-// ValidStatus diz se s é um status de evento conhecido.
+// Eventos de posse. Ficam fora de transitions de propósito: a equipe não os registra nem os escolhe como etapa. Nunca
+// levam dado da pessoa.
+const (
+	StatusClaimed     Status = "CLAIMED"
+	StatusTransferred Status = "TRANSFERRED"
+)
+
+// ValidStatus diz se s é um status que a equipe pode registrar.
 func ValidStatus(s string) bool {
 	_, ok := transitions[Status(s)]
 	return ok

@@ -38,6 +38,7 @@ var (
 	timestampKeys = map[string]bool{
 		"createdAt": true, "updatedAt": true, "accessExpiresAt": true, "refreshExpiresAt": true,
 		"recordedAt": true, "checkedAt": true, "timestamp": true,
+		"since": true, "noticeAt": true, "transferExpiresAt": true, "expiresAt": true,
 	}
 )
 
@@ -245,7 +246,8 @@ func ctEvent(clientID, status string) map[string]any {
 
 func TestContratoAcessoPorPerfil(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, e dbtest.Env) {
-		w := newCTWorld(t, e)
+		w, box := newPosseWorld(t, e)
+		cust := customer(t, w, box, "cliente@cliente.example")
 		w.c.semEnvelope["/.well-known/assetlinks.json"] = true // ver TestContratoRotaInexistenteUsaEnvelope
 
 		const (
@@ -254,6 +256,7 @@ func TestContratoAcessoPorPerfil(t *testing.T) {
 			write    = "ADMIN, OPERATOR"
 			admin    = "ADMIN"
 			platform = "PLATFORM"
+			buyer    = "CUSTOMER"
 		)
 		noProduct := "00000000-0000-4000-a000-000000000000"
 		cases := []struct {
@@ -297,10 +300,27 @@ func TestContratoAcessoPorPerfil(t *testing.T) {
 			{platform, "GET", "/api/v1/companies", nil},
 			{platform, "POST", "/api/v1/companies", map[string]any{}},
 			{platform, "PATCH", "/api/v1/companies/" + noProduct, map[string]any{}},
+			{any_, "GET", "/api/v1/products/" + noProduct + "/ownership", nil},
+			{public, "POST", "/api/v1/auth/signup", map[string]any{}},
+			{public, "POST", "/api/v1/auth/signup/confirm", map[string]any{}},
+			{public, "POST", "/api/v1/auth/password-reset", map[string]any{}},
+			{public, "POST", "/api/v1/auth/password-reset/confirm", map[string]any{}},
+			{buyer, "POST", "/api/v1/account/password", map[string]any{}},
+			{buyer, "POST", "/api/v1/account/delete", map[string]any{}},
+			{buyer, "GET", "/api/v1/my/items", nil},
+			{buyer, "POST", "/api/v1/my/items", map[string]any{}},
+			{buyer, "GET", "/api/v1/my/items/" + noProduct, nil},
+			{buyer, "POST", "/api/v1/my/items/" + noProduct + "/release", nil},
+			{buyer, "PUT", "/api/v1/my/items/" + noProduct + "/notice", map[string]any{}},
+			{buyer, "DELETE", "/api/v1/my/items/" + noProduct + "/notice", nil},
+			{buyer, "POST", "/api/v1/my/items/" + noProduct + "/transfer", nil},
+			{buyer, "DELETE", "/api/v1/my/items/" + noProduct + "/transfer", nil},
+			{buyer, "POST", "/api/v1/transfers/preview", map[string]any{}},
+			{buyer, "POST", "/api/v1/transfers/accept", map[string]any{}},
 			{public, "GET", "/.well-known/assetlinks.json", nil},
 			{public, "GET", "/api/v1/public/verifications/" + w.pid, nil},
 		}
-		roles := []struct{ name, tok string }{{"anônimo", ""}, {"AUDITOR", w.aud}, {"OPERATOR", w.oper}, {"ADMIN", w.admin}, {"PLATFORM", w.platform}}
+		roles := []struct{ name, tok string }{{"anônimo", ""}, {"AUDITOR", w.aud}, {"OPERATOR", w.oper}, {"ADMIN", w.admin}, {"PLATFORM", w.platform}, {"CUSTOMER", cust}}
 
 		for _, cs := range cases {
 			for _, r := range roles {
@@ -310,14 +330,16 @@ func TestContratoAcessoPorPerfil(t *testing.T) {
 				case public:
 					wantAllowed = true
 				case any_:
-					// a conta da plataforma não é de empresa nenhuma: só vê a si mesma
-					wantAllowed = r.tok != "" && (r.name != "PLATFORM" || cs.path == "/api/v1/auth/me")
+					// plataforma e cliente não são de empresa nenhuma: aqui, só veem a si mesmos
+					wantAllowed = r.tok != "" && (r.name != "PLATFORM" && r.name != "CUSTOMER" || cs.path == "/api/v1/auth/me")
 				case write:
 					wantAllowed = r.name == "OPERATOR" || r.name == "ADMIN"
 				case admin:
 					wantAllowed = r.name == "ADMIN"
 				case platform:
 					wantAllowed = r.name == "PLATFORM"
+				case buyer:
+					wantAllowed = r.name == "CUSTOMER"
 				}
 				code := resp.ErrCode()
 				denied := resp.Status == 403 || (resp.Status == 401 && (code == "unauthorized" || code == "forbidden"))
@@ -799,7 +821,7 @@ func TestContratoVerificacaoPublica(t *testing.T) {
 			rep := r.Obj(t)
 			wantKeys(t, "relatório", rep, "product", "seal", "checkedAt", "chainId", "events")
 			wantKeys(t, "relatório.product", rep["product"].(map[string]any), "id", "name", "sku", "origin", "lotCode", "description", "status",
-				"collection", "serialNumber", "editionSize", "attributes", "companyName", "photoUrl")
+				"collection", "serialNumber", "editionSize", "attributes", "companyName", "photoUrl", "ownership")
 			evs := rep["events"].([]any)
 			if len(evs) != 1 {
 				t.Fatalf("events = %v", evs)

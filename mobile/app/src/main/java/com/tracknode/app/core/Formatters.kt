@@ -25,6 +25,13 @@ fun formatWhen(iso: String, zone: ZoneId = ZoneId.systemDefault(), now: Instant 
     iso
 }
 
+/** "27 dez 2026", no fuso do aparelho. */
+fun formatDay(iso: String, zone: ZoneId = ZoneId.systemDefault()): String = try {
+    Instant.parse(iso).atZone(zone).let { "${it.dayOfMonth} ${MONTHS[it.monthValue - 1]} ${it.year}" }
+} catch (_: DateTimeParseException) {
+    iso
+}
+
 /** Cinco casas decimais sem "-0.00000". */
 fun fixed5(value: Double): String {
     val scaled = (abs(value) * 1e5).roundToLong()

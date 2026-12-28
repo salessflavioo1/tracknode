@@ -55,7 +55,12 @@ func (s *Service) RequirePlatform() httpx.Middleware {
 	return s.requireCurrentRole(func(r Role) bool { return r == RolePlatform })
 }
 
-// RequireCompany barra quem não é da equipe de uma empresa (a conta da plataforma). Vale pelo token, como toda
+// RequireCustomer deixa passar só conta de cliente, conferida no banco. Use depois de Authenticated.
+func (s *Service) RequireCustomer() httpx.Middleware {
+	return s.requireCurrentRole(func(r Role) bool { return r == RoleCustomer })
+}
+
+// RequireCompany barra quem não é da equipe de uma empresa (plataforma e cliente). Vale pelo token, como toda
 // leitura. Use depois de Authenticated.
 func (s *Service) RequireCompany() httpx.Middleware {
 	return func(next http.Handler) http.Handler {

@@ -76,3 +76,24 @@ test('item numerado com foto cabe no celular; foto que não abre some', async ({
   await expect(page.getByRole('heading', { level: 1, name: 'Jaqueta X' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Foto do modelo Jaqueta X' })).toHaveCount(0)
 })
+
+test('item com dono e aviso de roubo cabem no celular', async ({ page }) => {
+  await simula(page, 200, reportJson({ product: itemJson({ photoUrl: null, ownership: { hasOwner: true, notice: null, noticeAt: null } }), events: [eventJson({ stage: 'OWNERSHIP', status: 'CLAIMED', location: null })] }))
+  await page.goto(`/v/${ID}`)
+  await expect(page.getByText('Tem dono')).toBeVisible()
+  await semRolagemLateral(page)
+  await page.screenshot({ path: '../artifacts/screenshots/posse-pagina-tem-dono.png', fullPage: true })
+
+  await simula(page, 200, reportJson({ product: itemJson({ photoUrl: null, ownership: { hasOwner: true, notice: 'STOLEN', noticeAt: '2026-12-27T21:40:00.000000Z' } }) }))
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('foi roubado')
+  await semRolagemLateral(page)
+  await page.screenshot({ path: '../artifacts/screenshots/posse-pagina-roubo.png', fullPage: true })
+})
+
+test('política de privacidade abre pelo endereço que o app usa', async ({ page }) => {
+  await page.goto('/privacidade')
+  await expect(page.getByRole('heading', { level: 1, name: 'Política de privacidade' })).toBeVisible()
+  await semRolagemLateral(page)
+  await page.screenshot({ path: '../artifacts/screenshots/politica-de-privacidade.png', fullPage: true })
+})

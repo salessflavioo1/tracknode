@@ -26,6 +26,7 @@ O que vale na operação e não está no `AGENTS.md` (regras), no `docs/runbook.
 - **Empresas e itens numerados (0007 a 0009, decisões empresas-isoladas e itens-numerados):** faça backup manual antes. A 0007 leva o que existe para a empresa inicial, e a 0009 troca a unicidade global do SKU pela unicidade por empresa. Rollback só do código continua funcionando enquanto existir só a empresa inicial: o código anterior grava nela, mas não separa empresas. **Com uma segunda empresa, não volte o código para antes da 0007:** ele mostraria os dados de todas para todas.
 - **Operação do painel (0010, decisão codigo-secreto):** só acrescenta. O rollback do código para a fase 1 é seguro; itens gerados nesse intervalo ficam sem código secreto até alguém pedir um novo no painel (`POST /item-codes`). No MySQL e na MariaDB, a tabela `item_codes` herda a ordenação padrão do servidor, que precisa ser a mesma de quando o banco foi criado: num servidor atualizado que mudou esse padrão, a chave estrangeira é recusada e a API não sobe.
 - **Foto do modelo (0011, decisão foto-do-modelo):** só acrescenta a coluna `photo_id`; o rollback do código é seguro. Os arquivos ficam no volume `photos` do `docker-compose.coolify.yml`, fora do banco: apagar o volume apaga as fotos, sem afetar provas nem selos.
+- **Posse (0012, decisões contas-de-cliente e posse-dos-itens):** só acrescenta tabelas e o perfil `CUSTOMER`. O rollback do código é possível, mas o código anterior não conhece os eventos de posse nem as contas de cliente: use só por pouco tempo.
 
 ## 3. Blockchain e contrato
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/salessflavioo1/tracknode/backend/internal/platform/db"
+	"github.com/salessflavioo1/tracknode/backend/internal/platform/mailer"
 )
 
 // Config vem só de variáveis de ambiente; segredos nunca ficam no repositório.
@@ -31,9 +32,10 @@ type Config struct {
 	RateLimit        bool
 	TrustedProxy     []netip.Prefix
 	CORSOrigins      []string
-	HSTSMaxAge       time.Duration // 0 = Strict-Transport-Security desligado (dev em HTTP)
-	PhotosDir        string        // pasta das fotos dos modelos; vazia = fotos desligadas
-	AndroidLink      *AndroidLink  // nil = /.well-known/assetlinks.json responde 404
+	HSTSMaxAge       time.Duration  // 0 = Strict-Transport-Security desligado (dev em HTTP)
+	PhotosDir        string         // pasta das fotos dos modelos; vazia = fotos desligadas
+	Mail             *mailer.Config // nil = cadastro de cliente e troca de senha por e-mail desligados
+	AndroidLink      *AndroidLink   // nil = /.well-known/assetlinks.json responde 404
 }
 
 type ChainConfig struct {
@@ -91,6 +93,9 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	if cfg.AndroidLink, err = parseAndroidLink(getenv("ANDROID_APP_PACKAGE"), getenv("ANDROID_CERT_SHA256")); err != nil {
 		return Config{}, err
 	}
+	if cfg.Mail, err = parseMail(getenv); err != nil {
+		return Config{}, err
+	}
 	if (cfg.PlatformEmail == "") != (cfg.PlatformPassword == "") {
 		return Config{}, errors.New("PLATFORM_EMAIL e PLATFORM_PASSWORD devem ser definidos juntos")
 	}
@@ -121,6 +126,25 @@ func loadConfig(getenv func(string) string) (Config, error) {
 		cfg.Chain = c
 	}
 	return cfg, nil
+}
+
+// parseMail lê o servidor de saída. Sem SMTP_HOST, o envio fica desligado; pela metade, a partida falha.
+func parseMail(getenv func(string) string) (*mailer.Config, error) {
+	c := mailer.Config{Host: getenv("SMTP_HOST"), Port: 587, Username: getenv("SMTP_USERNAME"), Password: getenv("SMTP_PASSWORD"), From: getenv("MAIL_FROM")}
+	if c.Host == "" {
+		return nil, nil
+	}
+	if c.From == "" || (c.Username == "") != (c.Password == "") {
+		return nil, errors.New("SMTP_HOST exige MAIL_FROM, e SMTP_USERNAME e SMTP_PASSWORD devem ser definidos juntos")
+	}
+	if raw := getenv("SMTP_PORT"); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < 1 || port > 65535 {
+			return nil, fmt.Errorf("SMTP_PORT inválido: %q", raw)
+		}
+		c.Port = port
+	}
+	return &c, nil
 }
 
 // parseProxies aceita CIDRs ou IPs soltos separados por vírgula (ex.: "10.0.0.0/8, 192.168.1.5").

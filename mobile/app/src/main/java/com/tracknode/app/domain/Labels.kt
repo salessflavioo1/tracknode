@@ -7,6 +7,7 @@ val STAGE_LABEL: Map<String, String> = mapOf(
     "RECEIPT" to "Recebimento",
     "DELIVERY" to "Entrega",
     "EXCEPTION" to "Exceção",
+    "OWNERSHIP" to "Posse",
 )
 
 val EVENT_STATUS_LABEL: Map<String, String> = mapOf(
@@ -21,6 +22,8 @@ val EVENT_STATUS_LABEL: Map<String, String> = mapOf(
     "SOLD" to "Vendido",
     "RETURNED" to "Devolvido",
     "CANCELLED" to "Cancelado",
+    "CLAIMED" to "Registrado por um dono",
+    "TRANSFERRED" to "Transferido para outro dono",
 )
 
 val PRODUCT_STATUS_LABEL: Map<String, String> = mapOf(

@@ -42,19 +42,18 @@ import com.tracknode.app.ui.ScanViewModel
 import com.tracknode.app.ui.common.ScreenHeader
 import com.tracknode.app.ui.containerViewModel
 
-/** [onBack] só existe para quem não tem conta: aí a tela lê apenas o QR. */
+/** [visitor]: cliente ou sem conta, que só leem o QR. [onInvite] nulo: quem não pode receber um item vê o motivo. */
 @Composable
-fun ScanScreen(onOpenProduct: (String) -> Unit, onBack: (() -> Unit)? = null) {
-    val visitor = onBack != null
+fun ScanScreen(onOpenProduct: (String) -> Unit, onBack: (() -> Unit)? = null, visitor: Boolean = onBack != null, onInvite: ((String) -> Unit)? = null) {
     val vm = containerViewModel { ScanViewModel(it, visitor) }
     val s by vm.state.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Escanear", onBack, large = !visitor)
+        ScreenHeader("Escanear", onBack, large = onBack == null)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (visitor) "Aponte a câmera para o QR da etiqueta." else "Aponte a câmera para o QR do TrackNode ou para o código de barras do item.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (onInvite != null) "Aponte a câmera para o QR da etiqueta ou de um convite." else if (visitor) "Aponte a câmera para o QR da etiqueta." else "Aponte a câmera para o QR do TrackNode ou para o código de barras do item.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             CameraAccess(denied = if (visitor) "Sem acesso à câmera. Permita o uso da câmera para ler o QR." else "Sem acesso à câmera. Permita o uso da câmera para ler o QR ou digite o código abaixo.") {
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                    CameraScanner(onCode = { raw -> vm.handle(raw, fromCamera = true, open = onOpenProduct) }, modifier = Modifier.fillMaxSize())
+                    CameraScanner(onCode = { raw -> vm.handle(raw, fromCamera = true, invite = onInvite, open = onOpenProduct) }, modifier = Modifier.fillMaxSize())
                     Canvas(Modifier.fillMaxSize(0.58f)) { drawCorners() }
                 }
             }

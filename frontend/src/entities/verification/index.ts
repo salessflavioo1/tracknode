@@ -1,6 +1,7 @@
 export * from './model'
 export { useVerification, verificationKeys, fetchVerification } from './api'
 export type { UseVerification, VerificationState } from './api'
+export { OwnerNotice } from './ui/OwnerNotice'
 export { SealBanner } from './ui/SealBanner'
 export { ProductFacts, ProductPhoto, ProductTitle } from './ui/ProductSummary'
 export { TimelineEvent } from './ui/TimelineEvent'

@@ -7,8 +7,175 @@ package dbmysql
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
+
+const deleteItemCode = `-- name: DeleteItemCode :exec
+DELETE FROM item_codes WHERE product_id = ?
+`
+
+func (q *Queries) DeleteItemCode(ctx context.Context, productID string) error {
+	_, err := q.db.ExecContext(ctx, deleteItemCode, productID)
+	return err
+}
+
+const deleteItemOwner = `-- name: DeleteItemOwner :exec
+DELETE FROM item_owners WHERE product_id = ?
+`
+
+func (q *Queries) DeleteItemOwner(ctx context.Context, productID string) error {
+	_, err := q.db.ExecContext(ctx, deleteItemOwner, productID)
+	return err
+}
+
+const deleteItemTransfer = `-- name: DeleteItemTransfer :exec
+DELETE FROM item_transfers WHERE product_id = ?
+`
+
+func (q *Queries) DeleteItemTransfer(ctx context.Context, productID string) error {
+	_, err := q.db.ExecContext(ctx, deleteItemTransfer, productID)
+	return err
+}
+
+const deleteUserItems = `-- name: DeleteUserItems :exec
+DELETE FROM item_owners WHERE user_id = ?
+`
+
+func (q *Queries) DeleteUserItems(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteUserItems, userID)
+	return err
+}
+
+const getItemCode = `-- name: GetItemCode :one
+SELECT code_hash FROM item_codes WHERE product_id = ?
+`
+
+func (q *Queries) GetItemCode(ctx context.Context, productID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getItemCode, productID)
+	var code_hash string
+	err := row.Scan(&code_hash)
+	return code_hash, err
+}
+
+const getItemTransferByHash = `-- name: GetItemTransferByHash :one
+SELECT product_id, code_hash, expires_at FROM item_transfers WHERE code_hash = ?
+`
+
+func (q *Queries) GetItemTransferByHash(ctx context.Context, codeHash string) (ItemTransfer, error) {
+	row := q.db.QueryRowContext(ctx, getItemTransferByHash, codeHash)
+	var i ItemTransfer
+	err := row.Scan(&i.ProductID, &i.CodeHash, &i.ExpiresAt)
+	return i, err
+}
+
+const getOwnedItem = `-- name: GetOwnedItem :one
+SELECT o.product_id, o.user_id, o.since, o.notice, o.notice_at, t.expires_at AS transfer_expires_at
+FROM item_owners o LEFT JOIN item_transfers t ON t.product_id = o.product_id
+WHERE o.product_id = ?
+`
+
+type GetOwnedItemRow struct {
+	ProductID         string
+	UserID            string
+	Since             time.Time
+	Notice            sql.NullString
+	NoticeAt          sql.NullTime
+	TransferExpiresAt sql.NullTime
+}
+
+func (q *Queries) GetOwnedItem(ctx context.Context, productID string) (GetOwnedItemRow, error) {
+	row := q.db.QueryRowContext(ctx, getOwnedItem, productID)
+	var i GetOwnedItemRow
+	err := row.Scan(
+		&i.ProductID,
+		&i.UserID,
+		&i.Since,
+		&i.Notice,
+		&i.NoticeAt,
+		&i.TransferExpiresAt,
+	)
+	return i, err
+}
+
+const insertItemOwner = `-- name: InsertItemOwner :exec
+INSERT INTO item_owners (product_id, user_id, since) VALUES (?, ?, ?)
+`
+
+type InsertItemOwnerParams struct {
+	ProductID string
+	UserID    string
+	Since     time.Time
+}
+
+func (q *Queries) InsertItemOwner(ctx context.Context, arg InsertItemOwnerParams) error {
+	_, err := q.db.ExecContext(ctx, insertItemOwner, arg.ProductID, arg.UserID, arg.Since)
+	return err
+}
+
+const listOwnedItems = `-- name: ListOwnedItems :many
+SELECT o.product_id, o.user_id, o.since, o.notice, o.notice_at, t.expires_at AS transfer_expires_at
+FROM item_owners o LEFT JOIN item_transfers t ON t.product_id = o.product_id
+WHERE o.user_id = ? ORDER BY o.since DESC, o.product_id
+`
+
+type ListOwnedItemsRow struct {
+	ProductID         string
+	UserID            string
+	Since             time.Time
+	Notice            sql.NullString
+	NoticeAt          sql.NullTime
+	TransferExpiresAt sql.NullTime
+}
+
+func (q *Queries) ListOwnedItems(ctx context.Context, userID string) ([]ListOwnedItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOwnedItems, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOwnedItemsRow
+	for rows.Next() {
+		var i ListOwnedItemsRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.UserID,
+			&i.Since,
+			&i.Notice,
+			&i.NoticeAt,
+			&i.TransferExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveItemOwner = `-- name: MoveItemOwner :execrows
+UPDATE item_owners SET user_id = ?, since = ?, notice = NULL, notice_at = NULL WHERE product_id = ?
+`
+
+type MoveItemOwnerParams struct {
+	UserID    string
+	Since     time.Time
+	ProductID string
+}
+
+// Ao mudar de dono, o aviso do anterior não acompanha o item.
+func (q *Queries) MoveItemOwner(ctx context.Context, arg MoveItemOwnerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, moveItemOwner, arg.UserID, arg.Since, arg.ProductID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
 
 const saveItemCode = `-- name: SaveItemCode :exec
 INSERT INTO item_codes (product_id, code_hash, issued_at) VALUES (?, ?, ?)
@@ -24,5 +191,37 @@ type SaveItemCodeParams struct {
 // Emitir de novo troca o código: o anterior deixa de valer.
 func (q *Queries) SaveItemCode(ctx context.Context, arg SaveItemCodeParams) error {
 	_, err := q.db.ExecContext(ctx, saveItemCode, arg.ProductID, arg.CodeHash, arg.IssuedAt)
+	return err
+}
+
+const saveItemTransfer = `-- name: SaveItemTransfer :exec
+INSERT INTO item_transfers (product_id, code_hash, expires_at) VALUES (?, ?, ?)
+ON DUPLICATE KEY UPDATE code_hash = VALUES(code_hash), expires_at = VALUES(expires_at)
+`
+
+type SaveItemTransferParams struct {
+	ProductID string
+	CodeHash  string
+	ExpiresAt time.Time
+}
+
+// Um convite por item: criar outro troca o anterior.
+func (q *Queries) SaveItemTransfer(ctx context.Context, arg SaveItemTransferParams) error {
+	_, err := q.db.ExecContext(ctx, saveItemTransfer, arg.ProductID, arg.CodeHash, arg.ExpiresAt)
+	return err
+}
+
+const setItemNotice = `-- name: SetItemNotice :exec
+UPDATE item_owners SET notice = ?, notice_at = ? WHERE product_id = ?
+`
+
+type SetItemNoticeParams struct {
+	Notice    sql.NullString
+	NoticeAt  sql.NullTime
+	ProductID string
+}
+
+func (q *Queries) SetItemNotice(ctx context.Context, arg SetItemNoticeParams) error {
+	_, err := q.db.ExecContext(ctx, setItemNotice, arg.Notice, arg.NoticeAt, arg.ProductID)
 	return err
 }

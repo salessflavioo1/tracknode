@@ -89,6 +89,22 @@ class LoginViewModel(private val c: AppDeps) : ViewModel() {
     val state: StateFlow<LoginState> = _state
     val sessionExpired: StateFlow<Boolean> = c.sessions.expired
 
+    /** Pede o código da senha nova para o e-mail já digitado. */
+    fun forgotPassword(onSent: (email: String) -> Unit) {
+        val email = _state.value.email.trim()
+        if (_state.value.loading) return
+        if ('@' !in email) {
+            _state.update { it.copy(error = "Digite o seu e-mail acima para receber o código.") }
+            return
+        }
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            val res = c.sessions.requestPasswordReset(email)
+            _state.update { it.copy(loading = false, error = (res as? ApiResult.Failure)?.error?.toCodeRequestMessage()) }
+            if (res is ApiResult.Ok) onSent(email)
+        }
+    }
+
     fun onEmail(v: String) = _state.update { it.copy(email = v, error = null) }
     fun onPassword(v: String) = _state.update { it.copy(password = v, error = null) }
 
@@ -256,7 +272,7 @@ class ProductsViewModel(private val c: AppDeps, private val searchOn: CoroutineD
         val code = parseScannedCode(raw)
         viewModelScope.launch {
             val res = when (code) {
-                ScannedCode.Empty -> return@launch
+                ScannedCode.Empty, is ScannedCode.Invite -> return@launch
                 is ScannedCode.ProductId -> loaded.firstOrNull { it.id == code.id }?.let { ApiResult.Ok(it) } ?: c.products.product(code.id)
                 is ScannedCode.Sku -> loaded.firstOrNull { it.sku == code.sku }?.let { ApiResult.Ok(it) } ?: c.products.lookupSku(code.sku)
             }
@@ -469,7 +485,10 @@ sealed interface PublicState {
     data class Failed(val message: String) : PublicState
 }
 
-class PublicItemViewModel(private val c: AppDeps, private val productId: String) : ViewModel() {
+/** [checkMine]: conta de cliente, em que o item pode ser da própria pessoa. */
+class PublicItemViewModel(private val c: AppDeps, private val productId: String, private val checkMine: Boolean = false) : ViewModel() {
+    private val _mine = MutableStateFlow(false)
+    val mine: StateFlow<Boolean> = _mine
     private val _state = MutableStateFlow<PublicState>(PublicState.Loading)
     val state: StateFlow<PublicState> = _state
     private val _photo = MutableStateFlow<ByteArray?>(null)
@@ -484,6 +503,8 @@ class PublicItemViewModel(private val c: AppDeps, private val productId: String)
         viewModelScope.launch {
             when (val res = c.api.publicItem(productId)) {
                 is ApiResult.Ok -> {
+                    // Antes de mostrar: sem isso, o próprio dono veria "tem dono" e a tela mudaria em seguida.
+                    _mine.value = checkMine && res.value.ownership?.hasOwner == true && c.api.myItem(productId) is ApiResult.Ok
                     _state.value = PublicState.Loaded(res.value)
                     _photo.value = res.value.photoId?.let { c.api.photo(it) } // depois: a tela não espera pela foto
                 }
@@ -579,7 +600,7 @@ class NewEventViewModel(private val c: AppDeps, private val productIds: List<Str
 
 data class ScanState(val typed: String = "", val searching: Boolean = false, val error: String? = null)
 
-/** [visitor]: sem conta só o QR serve, porque a busca por código é da equipe. */
+/** [visitor]: cliente ou sem conta. Só o QR serve, porque a busca por código é da equipe. */
 class ScanViewModel(private val c: AppDeps, private val visitor: Boolean = false) : ViewModel() {
     private val _state = MutableStateFlow(ScanState())
     val state: StateFlow<ScanState> = _state
@@ -589,7 +610,7 @@ class ScanViewModel(private val c: AppDeps, private val visitor: Boolean = false
     fun onTyped(v: String) = _state.update { it.copy(typed = v, error = null) }
 
     /** [raw] vem da câmera ou do campo. A câmera repete a mesma leitura várias vezes: ignora repetição em 3 s. */
-    fun handle(raw: String, fromCamera: Boolean, nowMs: Long = System.currentTimeMillis(), open: (productId: String) -> Unit) {
+    fun handle(raw: String, fromCamera: Boolean, nowMs: Long = System.currentTimeMillis(), invite: ((code: String) -> Unit)? = null, open: (productId: String) -> Unit) {
         if (_state.value.searching) return
         if (fromCamera && raw == lastRaw && nowMs - lastAtMs < 3_000) return
         lastRaw = raw
@@ -599,6 +620,11 @@ class ScanViewModel(private val c: AppDeps, private val visitor: Boolean = false
             is ScannedCode.ProductId -> {
                 _state.update { it.copy(error = null) }
                 open(code.id)
+            }
+            is ScannedCode.Invite -> {
+                val refusal = if (visitor) "Este é um convite de transferência. Entre na sua conta para receber o item." else "Este é um convite de transferência. Só uma conta de cliente pode receber o item."
+                _state.update { it.copy(error = if (invite == null) refusal else null) }
+                invite?.invoke(code.code)
             }
             is ScannedCode.Sku -> if (visitor) _state.update { it.copy(error = "Este código não é um QR do TrackNode.") } else {
                 _state.update { it.copy(searching = true, error = null) }

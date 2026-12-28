@@ -48,9 +48,19 @@ func setPanelCookie(w http.ResponseWriter, value string, expires time.Time) {
 }
 
 func (h *Handler) panelLogin(w http.ResponseWriter, r *http.Request) {
-	if sess, ok := h.authenticate(w, r); ok {
-		respondPanel(w, sess)
+	sess, ok := h.authenticate(w, r)
+	if !ok {
+		return
 	}
+	if sess.User.Role == RoleCustomer { // o painel é da equipe; a sessão recém-aberta não fica valendo à toa
+		if err := h.svc.Logout(r.Context(), sess.RefreshToken); err != nil {
+			httpx.InternalError(w)
+			return
+		}
+		httpx.Error(w, http.StatusForbidden, "customer_account", "Esta conta é de cliente. Entre com ela no aplicativo TrackNode.")
+		return
+	}
+	respondPanel(w, sess)
 }
 
 func (h *Handler) panelRefresh(w http.ResponseWriter, r *http.Request) {

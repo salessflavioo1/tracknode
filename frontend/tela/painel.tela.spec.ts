@@ -128,3 +128,23 @@ test('foto do modelo: vai reduzida, em JPEG, e pode ser removida', async ({ page
   await page.getByRole('button', { name: 'Remover' }).click()
   await expect(page.getByRole('button', { name: 'Escolher foto' })).toBeVisible()
 })
+
+test('posse no painel: sem dono emite código; com dono, só diz desde quando', async ({ page }) => {
+  let posse: Readonly<Record<string, unknown>> = { hasOwner: false, since: null, notice: null, noticeAt: null }
+  await api(page, 'OPERATOR', {
+    [`GET /products/${ID(1)}`]: () => ({ body: item(1) }),
+    [`GET /products/${ID(1)}/events`]: () => ({ body: [{ id: 'e', status: 'CLAIMED', location: null, description: null, timestamp: '2026-12-27T12:10:00.000000Z', onChainTxHash: null }] }),
+    [`GET /products/${ID(1)}/ownership`]: () => ({ body: posse }),
+  })
+  await page.goto(`/painel/itens/${ID(1)}`)
+  await expect(page.getByRole('heading', { name: 'Posse: sem dono' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Emitir código novo' })).toBeVisible()
+  await expect(page.getByText('Registrado por um dono')).toBeVisible()
+  posse = { hasOwner: true, since: '2026-12-27T12:10:00.000000Z', notice: 'STOLEN', noticeAt: '2026-12-28T12:10:00.000000Z' }
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Posse: tem dono desde 27 dez 2026' })).toBeVisible()
+  await expect(page.getByText('foi roubado em 28 dez 2026')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Emitir código novo' })).toHaveCount(0)
+  await semRolagemLateral(page)
+  await page.screenshot({ path: '../artifacts/screenshots/posse-painel.png', fullPage: true })
+})

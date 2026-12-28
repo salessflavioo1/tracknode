@@ -9,7 +9,7 @@ pnpm tela         # teste de tela leve: página pública num celular emulado, AP
 pnpm e2e          # Playwright; exige a API no ar. Para o teste com dados: E2E_ADMIN_EMAIL e E2E_ADMIN_PASSWORD (contra E2E_BASE_URL também E2E_ALLOW_WRITES=1; nunca em prod)
 ```
 
-O QR impresso no produto aponta para `/v/{uuid}`. Em produção sirva `dist/` com *fallback* para `index.html` nesse caminho e a API na mesma origem (ou, só para a página pública, configure `CORS_ALLOWED_ORIGINS` no back-end). Fora de `/v/{uuid}` e `/painel`, nenhum caminho consulta o servidor.
+O QR impresso no produto aponta para `/v/{uuid}`. Em produção sirva `dist/` com *fallback* para `index.html` nesse caminho e a API na mesma origem (ou, só para a página pública, configure `CORS_ALLOWED_ORIGINS` no back-end). Fora de `/v/{uuid}` e `/painel`, nenhum caminho consulta o servidor. `/privacidade` é a política de privacidade, aberta também pelo app.
 
 O painel fica em `/painel` (link "Acesso da empresa" no rodapé da página inicial, nunca na do QR), num pacote separado que a página pública não baixa. Ele exige a API na mesma origem, por causa do cookie de sessão (decisão sessao-do-painel). `e2e/painel.spec.ts` percorre criar, gerar, imprimir e registrar com a API no ar; `tela/painel.tela.spec.ts` confere as telas com a API simulada.
 

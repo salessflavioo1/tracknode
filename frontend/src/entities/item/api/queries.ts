@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryString, request, requestPage } from '../../../shared/api/panel'
 import { list } from '../../../shared/lib/decode'
-import { decodeBatch, decodeCodes, decodeItem, decodeItemEvent, decodeListed, decodeSummary, type BatchResult, type IssuedCode, type ListedItem } from '../model/item'
+import { decodeBatch, decodeCodes, decodeItem, decodeItemEvent, decodeListed, decodeOwnership, decodeSummary, type BatchResult, type IssuedCode, type ListedItem } from '../model/item'
 
 export type ItemFilter = Readonly<{ q?: string; model?: string; collection?: string; status?: string }>
 const ROOT = ['items'] as const
@@ -23,6 +23,9 @@ export const useItem = (id: string) => useQuery({ queryKey: [...ROOT, 'one', id]
 
 export const useItemEvents = (id: string) =>
   useQuery({ queryKey: [...ROOT, 'events', id], queryFn: ({ signal }) => request('GET', `/products/${id}/events?limit=${SERVER_MAX}`, list(decodeItemEvent), undefined, signal) })
+
+export const useItemOwnership = (id: string) =>
+  useQuery({ queryKey: [...ROOT, 'ownership', id], queryFn: ({ signal }) => request('GET', `/products/${id}/ownership`, decodeOwnership, undefined, signal) })
 
 /** Todos os itens do filtro, página a página, até `max`. */
 export async function fetchAllItems(filter: ItemFilter, max: number): Promise<ReadonlyArray<ListedItem>> {

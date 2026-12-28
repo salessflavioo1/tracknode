@@ -21,7 +21,7 @@ func (r *PGRepository) q(ctx context.Context) *dbpg.Queries { return dbpg.New(r.
 func (r *PGRepository) Insert(ctx context.Context, u User) error {
 	err := r.q(ctx).InsertUser(ctx, dbpg.InsertUserParams{
 		ID: u.ID, CompanyID: db.NullString(u.CompanyID), Email: u.Email, PasswordHash: u.PasswordHash, Role: string(u.Role), Active: u.Active,
-		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
+		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt, PrivacyAcceptedAt: db.NullTime(u.PrivacyAcceptedAt),
 	})
 	if db.IsUniqueViolation(err) {
 		return ErrEmailConflict
@@ -82,6 +82,20 @@ func (r *PGRepository) Update(ctx context.Context, u User) error {
 	return nil
 }
 
+func (r *PGRepository) Delete(ctx context.Context, id string) error {
+	if err := r.q(ctx).DeleteUserRefreshTokens(ctx, id); err != nil {
+		return fmt.Errorf("apagar sessões do usuário: %w", err)
+	}
+	n, err := r.q(ctx).DeleteUser(ctx, id)
+	if err != nil {
+		return fmt.Errorf("apagar usuário: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func fromPG(row dbpg.User, err error) (User, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -95,7 +109,7 @@ func fromPG(row dbpg.User, err error) (User, error) {
 func toUserPG(row dbpg.User) User {
 	return User{
 		ID: row.ID, CompanyID: row.CompanyID.String, Email: row.Email, PasswordHash: row.PasswordHash, Role: Role(row.Role), Active: row.Active,
-		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
+		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(), PrivacyAcceptedAt: db.TimePtr(row.PrivacyAcceptedAt),
 	}
 }
 
@@ -142,6 +156,58 @@ func (r *PGRepository) RevokeFamily(ctx context.Context, familyID string, at tim
 func (r *PGRepository) RevokeUserSessions(ctx context.Context, userID string, at time.Time) error {
 	if _, err := r.q(ctx).RevokeUserRefreshTokens(ctx, dbpg.RevokeUserRefreshTokensParams{RevokedAt: db.NullTime(&at), UserID: userID}); err != nil {
 		return fmt.Errorf("revogar sessões do usuário: %w", err)
+	}
+	return nil
+}
+
+func (r *PGRepository) FindCodeForUpdate(ctx context.Context, email string, p CodePurpose) (EmailCode, error) {
+	row, err := r.q(ctx).GetEmailCodeForUpdate(ctx, dbpg.GetEmailCodeForUpdateParams{Email: email, Purpose: string(p)})
+	if errors.Is(err, sql.ErrNoRows) {
+		return EmailCode{}, ErrNotFound
+	}
+	if err != nil {
+		return EmailCode{}, fmt.Errorf("ler código de e-mail: %w", err)
+	}
+	return EmailCode{
+		Email: row.Email, Purpose: CodePurpose(row.Purpose), Hash: row.CodeHash, Attempts: int(row.Attempts),
+		SentAt: row.SentAt.UTC(), ExpiresAt: row.ExpiresAt.UTC(), WindowStart: row.WindowStart.UTC(), WindowSends: int(row.WindowSends),
+	}, nil
+}
+
+func (r *PGRepository) InsertCode(ctx context.Context, c EmailCode) error {
+	err := r.q(ctx).InsertEmailCode(ctx, dbpg.InsertEmailCodeParams{
+		Email: c.Email, Purpose: string(c.Purpose), CodeHash: c.Hash, Attempts: int32(c.Attempts),
+		SentAt: c.SentAt, ExpiresAt: c.ExpiresAt, WindowStart: c.WindowStart, WindowSends: int32(c.WindowSends),
+	})
+	if db.IsUniqueViolation(err) {
+		return ErrCodeConflict
+	}
+	if err != nil {
+		return fmt.Errorf("gravar código de e-mail: %w", err)
+	}
+	return nil
+}
+
+func (r *PGRepository) UpdateCode(ctx context.Context, c EmailCode) error {
+	if err := r.q(ctx).UpdateEmailCode(ctx, dbpg.UpdateEmailCodeParams{
+		CodeHash: c.Hash, Attempts: int32(c.Attempts), SentAt: c.SentAt, ExpiresAt: c.ExpiresAt,
+		WindowStart: c.WindowStart, WindowSends: int32(c.WindowSends), Email: c.Email, Purpose: string(c.Purpose),
+	}); err != nil {
+		return fmt.Errorf("atualizar código de e-mail: %w", err)
+	}
+	return nil
+}
+
+func (r *PGRepository) DeleteCodes(ctx context.Context, email string) error {
+	if err := r.q(ctx).DeleteEmailCodes(ctx, email); err != nil {
+		return fmt.Errorf("apagar códigos de e-mail: %w", err)
+	}
+	return nil
+}
+
+func (r *PGRepository) DeleteCodesBefore(ctx context.Context, t time.Time) error {
+	if err := r.q(ctx).DeleteOldEmailCodes(ctx, t); err != nil {
+		return fmt.Errorf("apagar códigos vencidos: %w", err)
 	}
 	return nil
 }

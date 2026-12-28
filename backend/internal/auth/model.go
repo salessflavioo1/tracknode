@@ -24,9 +24,12 @@ const (
 	RoleAuditor  Role = "AUDITOR"
 	// RolePlatform cria e desativa empresas. Não pertence a nenhuma e não vê os dados delas (decisão empresas-isoladas).
 	RolePlatform Role = "PLATFORM"
+	// RoleCustomer é a conta do cliente final, criada por ele mesmo no app. Não pertence a empresa nenhuma
+	// (decisão contas-de-cliente).
+	RoleCustomer Role = "CUSTOMER"
 )
 
-// Valid diz se é um perfil de equipe, o único tipo que a API deixa atribuir. RolePlatform fica de fora de propósito:
+// Valid diz se é um perfil de equipe, o único tipo que a API deixa atribuir. RolePlatform e RoleCustomer ficam de fora de propósito:
 // senão o administrador de uma empresa promoveria alguém a dono da plataforma.
 func (r Role) Valid() bool { return r == RoleAdmin || r == RoleOperator || r == RoleAuditor }
 
@@ -41,13 +44,15 @@ const (
 
 type User struct {
 	ID           string
-	CompanyID    string // nunca muda; vazio só na conta da plataforma
+	CompanyID    string // nunca muda; vazio nas contas da plataforma e de cliente
 	Email        string
 	PasswordHash string
 	Role         Role
 	Active       bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	// PrivacyAcceptedAt: quando o cliente aceitou a política de privacidade; nil nas contas de equipe.
+	PrivacyAcceptedAt *time.Time
 }
 
 // Claims é o que o access token carrega.
@@ -57,10 +62,10 @@ type Claims struct {
 	Role      Role
 }
 
-// consistent: equipe sempre tem empresa, e a plataforma nunca. Um token emitido antes de haver empresas não passa, e
+// consistent: equipe sempre tem empresa; plataforma e cliente, nunca. Um token emitido antes de haver empresas não passa, e
 // o cliente renova a sessão.
 func (c Claims) consistent() bool {
-	if c.Role == RolePlatform {
+	if c.Role == RolePlatform || c.Role == RoleCustomer {
 		return c.CompanyID == ""
 	}
 	return c.Role.Valid() && c.CompanyID != ""

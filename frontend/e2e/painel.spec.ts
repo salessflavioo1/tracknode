@@ -24,6 +24,10 @@ test('da entrada ao registro em vários itens', async ({ page }) => {
   test.setTimeout(60_000)
   const sufixo = crypto.randomUUID().slice(0, 6).toUpperCase()
   const grupo = `Inverno ${sufixo}`
+  // Com a janela visível (--headed), o diálogo de impressão do sistema travaria o teste.
+  let impressoes = 0
+  await page.exposeFunction('contarImpressao', () => void impressoes++)
+  await page.addInitScript('window.print = () => void window.contarImpressao()')
 
   await page.goto('/painel')
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible()
@@ -68,6 +72,7 @@ test('da entrada ao registro em vários itens', async ({ page }) => {
   await page.getByRole('button', { name: 'Imprimir QRs' }).click()
   await expect(page.locator('.print-area .tag svg')).toHaveCount(12)
   if (!remote) await page.pdf({ path: `${PASTA}/real-folha-qrs.pdf`, preferCSSPageSize: true })
+  await expect.poll(() => impressoes).toBe(2)
   await page.getByLabel('Já imprimi ou salvei').check()
   await page.getByRole('button', { name: 'Concluir' }).click()
 

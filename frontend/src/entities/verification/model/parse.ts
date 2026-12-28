@@ -1,5 +1,5 @@
 import { err, ok, type Result } from '../../../shared/lib/result'
-import type { EventSeal, Seal, VerificationReport, VerifiedEvent, ProductInfo } from './types'
+import type { EventSeal, Ownership, Seal, VerificationReport, VerifiedEvent, ProductInfo } from './types'
 
 type Obj = Readonly<Record<string, unknown>>
 
@@ -12,13 +12,20 @@ const strOrNull = (v: unknown): string | null | undefined => (v === null ? null 
 const SEALS: ReadonlyArray<Seal> = ['INTACT', 'PENDING', 'TAMPERED', 'NONE']
 const EVENT_SEALS: ReadonlyArray<EventSeal> = ['INTACT', 'PENDING', 'TAMPERED']
 
-/** Campos da fase 3: ausente conta como null, para a página abrir com um servidor ainda na versão anterior. */
+/** Campos das fases 3 e 4: ausente conta como null, para a página abrir com um servidor ainda na versão anterior. */
 const optional = <T>(v: unknown, read: (v: unknown) => T | undefined): T | null | undefined => (v === null || v === undefined ? null : read(v))
 
 function parseAttributes(v: unknown): ProductInfo['attributes'] | undefined {
   if (!Array.isArray(v)) return undefined
   const out = v.map((a: unknown) => (isObj(a) && typeof a['name'] === 'string' && typeof a['value'] === 'string' ? { name: a['name'], value: a['value'] } : undefined))
   return out.every((a) => a !== undefined) ? out : undefined
+}
+
+function parseOwnership(v: unknown): Ownership | undefined {
+  if (!isObj(v)) return undefined
+  const hasOwner = bool(v['hasOwner']), notice = strOrNull(v['notice']), noticeAt = strOrNull(v['noticeAt'])
+  if (hasOwner === undefined || noticeAt === undefined || (notice !== null && notice !== 'LOST' && notice !== 'STOLEN')) return undefined
+  return { hasOwner, notice, noticeAt }
 }
 
 const photoPath = (v: unknown): string | undefined => {
@@ -33,10 +40,10 @@ function parseProduct(v: unknown): ProductInfo | undefined {
   if (id === undefined || name === undefined || sku === undefined || status === undefined) return undefined
   if (origin === undefined || lotCode === undefined || description === undefined) return undefined
   const companyName = optional(v['companyName'], str), collection = optional(v['collection'], str), photoUrl = optional(v['photoUrl'], photoPath)
-  const serialNumber = optional(v['serialNumber'], num), editionSize = optional(v['editionSize'], num), attributes = optional(v['attributes'], parseAttributes)
+  const serialNumber = optional(v['serialNumber'], num), editionSize = optional(v['editionSize'], num), attributes = optional(v['attributes'], parseAttributes), ownership = optional(v['ownership'], parseOwnership)
   if (companyName === undefined || collection === undefined || photoUrl === undefined) return undefined
-  if (serialNumber === undefined || editionSize === undefined || attributes === undefined) return undefined
-  return { id, name, sku, origin, lotCode, description, status, companyName, collection, serialNumber, editionSize, attributes: attributes ?? [], photoUrl }
+  if (serialNumber === undefined || editionSize === undefined || attributes === undefined || ownership === undefined) return undefined
+  return { id, name, sku, origin, lotCode, description, status, companyName, collection, serialNumber, editionSize, attributes: attributes ?? [], photoUrl, ownership }
 }
 
 function parseEvent(v: unknown): VerifiedEvent | undefined {

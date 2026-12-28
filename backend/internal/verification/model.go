@@ -28,6 +28,15 @@ type ProductInfo struct {
 	Serial, EditionSize                          int
 	// Só exibição, fora da prova: o nome da empresa e o endereço da foto do modelo (vazio = sem foto).
 	CompanyName, PhotoURL string
+	// Ownership: nil = não foi possível consultar. Também fora da prova.
+	Ownership *Ownership
+}
+
+// Ownership diz só se o item tem dono e o que ele avisou, nunca quem é (decisão posse-dos-itens).
+type Ownership struct {
+	HasOwner bool
+	Notice   string // LOST, STOLEN ou vazio
+	NoticeAt *time.Time
 }
 
 // EventInfo traz do evento tudo o que entra na prova, mais os dados de exibição.

@@ -58,6 +58,10 @@ func (r *fakeRepo) List(_ context.Context, companyID string) ([]User, error) {
 func (r *fakeRepo) FindByIDForUpdate(ctx context.Context, id string) (User, error) {
 	return r.FindByID(ctx, id)
 }
+func (r *fakeRepo) Delete(_ context.Context, id string) error {
+	delete(r.byID, id)
+	return nil
+}
 func (r *fakeRepo) LockActiveAdmins(_ context.Context, companyID string) ([]string, error) {
 	var ids []string
 	for _, u := range r.byID {

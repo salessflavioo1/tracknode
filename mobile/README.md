@@ -1,4 +1,4 @@
-# TrackNode · app Android de operação
+# TrackNode · app Android
 
 Kotlin · Jetpack Compose (Material 3) · Room · WorkManager · CameraX + ML Kit · Android Keystore. Protótipo de referência: `docs/prototipo/tracknode-prototipo-app.html`. Contrato da API: `docs/api.md`.
 
@@ -19,7 +19,8 @@ A URL da API de debug vem de `gradle.properties` (`tracknode.apiBaseUrl.debug`);
 Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale com `./gradlew :app:installDebug -Ptracknode.apiBaseUrl.debug=http://localhost:8080/`. Use `localhost`: HTTP puro com `127.0.0.1` é bloqueado pela configuração de rede do app.
 
 ## Como funciona
-- **Sem conta:** qualquer pessoa escaneia o QR (ou abre o link dele) e vê a história do item. A equipe entra por "Entrar como equipe".
+- **Sem conta:** qualquer pessoa escaneia o QR (ou abre o link dele) e vê a história do item. Clientes e equipe entram por "Entrar", e a conta decide a área.
+- **Cliente:** cria a conta com um código de e-mail, registra itens com o código secreto, transfere por convite, avisa perda ou roubo e devolve à empresa (decisões contas-de-cliente e posse-dos-itens).
 - **Sessão:** access token curto + refresh de uso único (decisão sessao-jwt-e-refresh), guardados cifrados (AES-GCM com chave do Android Keystore). Erro de rede nunca desloga; só a recusa do refresh encerra a sessão.
 - **Offline:** leituras vêm do Room. Evento criado sem rede entra na fila com o `clientEventId` gerado no aparelho e o WorkManager envia quando houver conexão; reenviar nunca duplica. Recusa do servidor (403, 422...) fica visível como "não enviado".
 - **Selo:** o texto diz o resultado (Íntegro, Prova pendente, Adulterado); a cor só reforça.
@@ -28,7 +29,7 @@ Num celular conectado por cabo, rode `adb reverse tcp:8080 tcp:8080` e instale c
 - **Etiqueta:** o detalhe do produto abre a tela "QR code" (todos os perfis, também sem rede se o produto já foi baixado), que gera `https://<appLinkHost>/v/<uuid>` e compartilha (a imagem com o link da página pública na legenda) ou imprime a etiqueta. O domínio é o do build: não imprima etiquetas definitivas com um APK de teste.
 
 ## Testes instrumentais
-Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. **Atualização do banco** da versão 1 para a 2 sem perder a fila. 20 testes.
+Rodam no aparelho/emulador (`connectedDebugAndroidTest`): **Room** de verdade (ordenações, `REPLACE`, marcador de linha do tempo baixada, fila), **agendamento do WorkManager** (só com rede; evento novo durante uma rodada não se perde) e **decodificação de QR/EAN** pelo MESMO leitor de produção (`newBarcodeScanner()`): um código real é gerado com zxing e lido pelo ML Kit, o que o emulador não consegue pela câmera. **Atualização do banco** da versão 1 para a 2 sem perder a fila. 21 testes.
 
 ## Validado em aparelho físico
 Galaxy A56 (SM-A566E, Android 17), 2026-12-06: câmera abre e lê o QR e o código de barras (EAN-13) de uma embalagem, e o produto abre; a fila offline entrega o evento ao religar a conexão (sem duplicar, com a hora de registro do aparelho e a prova na blockchain); os testes instrumentais passam no aparelho. Para repetir o teste offline num celular conectado por cabo, remova a ponte (`adb reverse --remove tcp:8080`) para a API parecer fora do ar e recoloque (`adb reverse tcp:8080 tcp:8080`) para ela voltar; o modo avião não serve, porque o `adb reverse` continua pelo cabo.

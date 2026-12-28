@@ -158,7 +158,56 @@ data class PublicProductDto(
     val attributes: List<AttributeDto> = emptyList(),
     val companyName: String? = null,
     val photoUrl: String? = null,
+    val ownership: OwnershipDto? = null,
 )
+
+@Serializable
+data class OwnershipDto(val hasOwner: Boolean, val notice: String? = null, val noticeAt: String? = null)
+
+@Serializable
+data class OwnedItemDto(
+    val productId: String,
+    val name: String,
+    val sku: String,
+    val status: String,
+    val collection: String? = null,
+    val companyName: String? = null,
+    val photoUrl: String? = null,
+    val serialNumber: Int? = null,
+    val editionSize: Int? = null,
+    // Ausentes na prévia do convite, que mostra só o item.
+    val since: String = "",
+    val notice: String? = null,
+    val noticeAt: String? = null,
+    val transferExpiresAt: String? = null,
+)
+
+@Serializable
+data class EmailRequest(val email: String)
+
+@Serializable
+data class ConfirmSignupRequest(val email: String, val code: String, val password: String, val acceptedPrivacy: Boolean)
+
+@Serializable
+data class ConfirmResetRequest(val email: String, val code: String, val password: String)
+
+@Serializable
+data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
+
+@Serializable
+data class PasswordRequest(val password: String)
+
+@Serializable
+data class ClaimRequest(val productId: String, val secretCode: String)
+
+@Serializable
+data class CodeRequest(val code: String)
+
+@Serializable
+data class NoticeRequest(val notice: String)
+
+@Serializable
+data class InviteDto(val code: String, val expiresAt: String)
 
 @Serializable
 data class PublicEventDto(

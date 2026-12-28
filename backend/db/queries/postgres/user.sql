@@ -1,5 +1,5 @@
 -- name: InsertUser :exec
-INSERT INTO users (id, company_id, email, password_hash, role, active, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO users (id, company_id, email, password_hash, role, active, created_at, updated_at, privacy_accepted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: GetUser :one
 SELECT * FROM users WHERE id = $1;
@@ -20,3 +20,6 @@ SELECT id FROM users WHERE company_id = $1 AND role = 'ADMIN' AND active = TRUE 
 
 -- name: UpdateUser :execrows
 UPDATE users SET password_hash = $1, role = $2, active = $3, updated_at = $4 WHERE id = $5;
+
+-- name: DeleteUser :execrows
+DELETE FROM users WHERE id = $1;

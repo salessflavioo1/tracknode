@@ -44,6 +44,11 @@ func (r *MySQLRepository) FindByID(ctx context.Context, id string) (Product, err
 	return fromMySQL(row, err)
 }
 
+func (r *MySQLRepository) FindByIDForUpdate(ctx context.Context, id string) (Product, error) {
+	row, err := r.q(ctx).GetProductForUpdate(ctx, id)
+	return fromMySQL(row, err)
+}
+
 func (r *MySQLRepository) FindInCompany(ctx context.Context, companyID, id string) (Product, error) {
 	row, err := r.q(ctx).GetCompanyProduct(ctx, dbmysql.GetCompanyProductParams{CompanyID: companyID, ID: id})
 	return fromMySQL(row, err)

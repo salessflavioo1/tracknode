@@ -59,6 +59,25 @@ type productJSON struct {
 	Attributes   []attribute `json:"attributes"`
 	CompanyName  *string     `json:"companyName"`
 	PhotoURL     *string     `json:"photoUrl"`
+	// null quando a consulta da posse falhou: a página não afirma que o item está sem dono.
+	Ownership *ownershipJSON `json:"ownership"`
+}
+
+type ownershipJSON struct {
+	HasOwner bool    `json:"hasOwner"`
+	Notice   *string `json:"notice"`
+	NoticeAt *string `json:"noticeAt"`
+}
+
+func ownership(o *Ownership) *ownershipJSON {
+	if o == nil {
+		return nil
+	}
+	out := &ownershipJSON{HasOwner: o.HasOwner, Notice: httpx.Ptr(o.Notice)}
+	if o.NoticeAt != nil {
+		out.NoticeAt = httpx.Ptr(httpx.FormatTime(*o.NoticeAt))
+	}
+	return out
 }
 
 type attribute struct {
@@ -125,6 +144,7 @@ func toJSON(r Report, chainID *int64) reportJSON {
 			LotCode: httpx.Ptr(r.Product.LotCode), Description: httpx.Ptr(r.Product.Description), Status: r.Product.Status,
 			Collection: httpx.Ptr(r.Product.Collection), SerialNumber: positive(r.Product.Serial), EditionSize: positive(r.Product.EditionSize),
 			Attributes: attributes(r.Product.Attributes), CompanyName: httpx.Ptr(r.Product.CompanyName), PhotoURL: httpx.Ptr(r.Product.PhotoURL),
+			Ownership: ownership(r.Product.Ownership),
 		},
 		Seal: r.Seal, CheckedAt: httpx.FormatTime(r.CheckedAt), ChainID: chainID, Events: make([]eventReport, len(r.Events)),
 	}
